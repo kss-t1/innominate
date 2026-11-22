@@ -1,0 +1,6 @@
+INNOMINATE 1.6.2
+
+- Naprawiony blad w "Przypisz swoj lup": brakowało koloru ostrzezenia, przez co pojawial sie lua error przy wejsciu do zakladki.
+- Czerwone "REZERWACJE ZABLOKOWANE" pojawia sie tylko dla faktycznej blokady GM / Rady lub po realnym rozpoczeciu rajdu.
+- Dodany zolty stan "REZERWACJE NIEDOSTEPNE" dla sytuacji typu brak przydzialu do grupy / rezerwa / brak rajdu.
+- Grafika "Drzewo Rang" zachowuje ten sam styl HD, ale lewy, prawy i dolny brzeg zostaly wtopione w tlo okna.

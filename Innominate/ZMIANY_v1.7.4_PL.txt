@@ -1,0 +1,5 @@
+INNOMINATE 1.7.4
+- Przywrocono obramowania paneli i glownego okna z wersji 1.7.0.
+- Podium korzysta z oryginalnego typu ramki w kolorach medali.
+- Zachowano metalowe przyciski, czytelne checkboxy, animacje menu i wszystkie poprawki funkcjonalne.
+- Nie przywracano dodatkowej poswiaty ani podwojnych ozdob.

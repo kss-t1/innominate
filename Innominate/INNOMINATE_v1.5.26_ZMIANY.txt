@@ -1,0 +1,7 @@
+INNOMINATE v1.5.26
+
+- Lista czlonkow: nowe pole do wpisania pelnej nazwy i przycisk ZAPROS do gildii (wymaga rzeczywistych uprawnien WoW).
+- Grupy rajdowe: PPM na postaci -> Napisz szept; otwiera okno rozmowy bez automatycznego wysylania wiadomosci.
+- Zapisane dane, banner HD, rankingi i pozostale moduly pozostaja bez zmian.
+
+Wynik zaproszenia zalezy od uprawnien i serwera WoW Forever. Wyslanie prosby nie oznacza, ze gracz zaakceptowal zaproszenie.

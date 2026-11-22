@@ -1,0 +1,27 @@
+INNOMINATE v1.5.31 — NAPRAWA TWORZENIA GRUP
+
+NAPRAWIONE
+- „Zapisy na rajdy” > „Grupy...” > „Utwórz 2–10 grup”: poprawiony
+  zasięg funkcji makeTeamsFromConfirmed (linia 2276 poprzedniej wersji).
+- Tworzone grupy wykorzystują rozmiar wydarzenia (np. 10 miejsc na 2
+  grupy oznacza po 5 miejsc), nawet gdy jeszcze nie wszystkie miejsca
+  są potwierdzone.
+- Nie nadpisuje istniejących grup; respektuje limit 10 wspólnych
+  grup gildii, synchronizację i prawa do budowania.
+
+GUILDMAP
+- Wbudowany oryginalny GuildMap 1.5.2 używa komunikacji addonów
+  „GuildMapEx1” poprzez kanał GUILD.
+- Pracuje z graczami używającymi oryginalnego GuildMap 1.5.2 lub
+  zgodnej wersji, o ile gracze należą do tej samej gildii i przesyłają
+  swoje pozycje. Nie dotyczy addonów korzystających z innych protokołów.
+- Wbudowany moduł nadaje lokalizację co około 60 sekund. Inni gracze
+  mogą nadawać częściej; aktualność otrzymywanych punktów zależy od nich.
+
+INSTALACJA
+1. Zamknij WoW Forever.
+2. Zachowaj kopię dotychczasowego folderu Innominate oraz nie usuwaj WTF.
+3. Podmień cały folder AddOns/Innominate na folder z archiwum.
+4. Wyłącz oddzielny GuildMap, jeśli masz go zainstalowanego.
+
+Uwaga: kontrola statyczna. Nie testowano na żywym serwerze WoW Forever.

@@ -1,0 +1,14 @@
+INNOMINATE — zmiany 1.8.1–1.8.2
+
+v1.8.1
+- Wyrazne czerwone zaznaczenie aktywnej ikony klasy na liscie czlonkow.
+
+## v1.8.2 — Poprawki LFG/LFM i ikon klas (BEZ GUILDMAP)
+- Usprawniono odbior zgloszen LFG/LFM, ktore docieraja przed zaladowaniem listy gildii; ograniczony bufor (128 wpisow, 60 s), weryfikacja czlonkostwa przed wyswietleniem.
+- Uodporniono odczyt komunikatow na puste pola koncowe, zachowujac protokol 4 i zgodnosc formatu z v1.8.0–1.8.1.
+- Usprawniono licznik Inni: jeden przebieg kolejki na odswiezenie, jasna zielen, bez sortowania ani skanowania grupy dla kazdego dungeonu.
+- Zmiany kolejki maja wyzszy priorytet; zwykle ponowienia nadal co 120 s. Jedna wczesniejsza proba po nieudanej wysylce z kolejki. Nowe wysylki Finder odroczone podczas walki. Bez dodatkowych cyklicznych timerow lub zapytan o roster.
+- /innominate lfgdiag — diagnostyka lokalna na zadanie.
+- Poprawiono czerwone obramowanie aktywnej ikony klasy: cztery czytelne krawedzie, bez blednych sciezek tekstur i bez ramki przechwytujacej klikniecia.
+- Test: parser Lua 5.4 (81 plikow), symulacja odbioru, opoznionego rosteru, powtorzen, rezygnacji, wygasania, blokady, walki i priorytetow. Bez testu w WoW.
+

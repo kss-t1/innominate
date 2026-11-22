@@ -1,0 +1,17 @@
+INNOMINATE 1.5.40 — REGULAMIN, FREKWENCJA I REZERWACJE
+
+1. Kodeks Zakonu: usunięto przycisk Czytaj tekst. Grafika HD pozostaje.
+2. Drzewo Rang: sekcja Regulamin, pierwsza pozycja przed Wykluczeniami.
+3. Postępy bossów: przeniesiono do sekcji Rajdy pod Przypisz swój łup.
+4. Zasady w menu nazwano Regulamin.
+5. Frekwencja: mianownikiem liczby procentowej jest łączna liczba zatwierdzonych
+   rajdów w wybranym okresie, dla wszystkich graczy (lub wybranej drużyny).
+   2 rajdy i 2 obecności = 100%; 1 obecność = 50%.
+   Indywidualne usprawiedliwienia nadal wyłączają dany rajd z mianownika.
+   Zielony wynik od 75%, czerwony poniżej 50%.
+6. SoftRes: wcześniejsze wymuszenie zatwierdzenia frekwencji przez GM nie
+   blokuje NEED przed planowaną godziną startu. Wciąż obowiązuje ręczna
+   blokada GM i automatyczna od startu rajdu.
+
+Zachowaj kopię folderu WTF/SavedVariables przed aktualizacją.
+Po instalacji użyj /reload. Nie testowano bezpośrednio w kliencie WoW Forever.

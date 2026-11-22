@@ -1,0 +1,53 @@
+INNOMINATE v1.5.37 - RAJDY, FREKWENCJA, SOFTRES
+13 listopada 2026
+
+1) Obecnosc na rajdach / Rajdy
+   - Opiekun GM (faktyczny Guild Master, ranga 0) moze nacisnac "Zatwierdz wymus"
+     takze przed godzina rozpoczecia wydarzenia. Wymagane potwierdzenie decyzji.
+   - Zapis frekwencji jest zatwierdzany mimo trwania/planu rajdu.
+   - Przedwczesna finalizacja nie dopisuje automatycznie pozniejszych pomiarow;
+     w razie potrzeby nalezy ponownie zatwierdzic frekwencje.
+
+2) Obecnosc na rajdach / Gracze
+   - Szersze, wyrownane do srodka kolumny statystyk i procentu frekwencji.
+
+3) Przypisz swoj lup
+   - "Remis w randze: /roll".
+   - Wybor konkretnego rajdu oraz filtra grupy; dane na liscie wyswietlaja
+     pelna nazwe i date rajdu i przydzial do grupy.
+   - Kolor klasy rezerwujacego, frekwencja z zatwierdzonych rajdow
+     z ostatnich 90 dni ("—" = brak danych).
+   - Najechanie na przedmiot podswietla wiersz i otwiera tooltip przedmiotu.
+   - Rezerwacje blokowane automatycznie w chwili rozpoczecia wydarzenia.
+   - Przycisk "Blokuj zmiany" / "Odblokuj zmiany" dla GM, synchronizowany
+     w notatce wydarzenia jako techniczny znacznik SRLOCK1.
+   - Blokady pilnuje takze zwykly formularz zapisow na rajdy (bez obejscia
+     przez edycje notatki); zwykla zmiana statusu dalej mozliwa.
+
+4) Informacje o frekwencji
+   - Zapisy na rajdy: GS + Frekw. przy graczu.
+   - Grupy rajdowe: osobna kolumna "Frek. %" obok GS.
+   - Procent obliczany na podstawie jedynie zatwierdzonych rajdow z 90 dni.
+
+5) Powiadomienia o rezerwowanych przedmiotach
+   - Wykrywanie przez okno lootu lub wiadomosc systemowa gry.
+   - Jezeli przedmiot jest zarezerwowany przez kogos z tej samej,
+     zaplanowanej i aktualnie grajacej grupy, addon powiadamia o nim.
+   - Jeden oglaszajacy na planowana grupe (unikanie spamowania /raid).
+   - Gdy caly rzeczywisty raid nalezy do jednej planowanej grupy: /raid,
+     dodatkowo komunikat addonu, dzwiek u osob z tej grupy.
+   - Gdy w rzeczywistym raidzie sa rozne planowane grupy: prywatne wiadomosci
+     i komunikaty addonu tylko do czlonkow wlasciwej grupy; NIE ma mozliwosci
+     wyslac /raid wylacznie do jednej podgrupy w interfejsie Blizzard.
+   - Wymaga dzialajacej detekcji lootu w kliencie gry i addonu u oglaszajacego.
+   - Loot pozostaje do przydzielenia przez lidera: zadnego automatycznego
+     GiveMasterLoot ani przenoszenia przedmiotow.
+
+6) Okno
+   - Przycisk X w dawnym miejscu 1:1; 1:1 bezposrednio pod X.
+
+UWAGA: Wymagany restart klienta UI (/reload). Przed wymiana zachowaj kopie
+folderow AddOns/Innominate i WTF/SavedVariables. Wszyscy gracze korzystajacy
+z nowych blokad i alarmow powinni miec te sama wersje addonu.
+Sprawdzone: skladnia 133 plikow Lua, testy logiki SoftRes i symulacje
+powiadomien, w tym rajd z mieszanymi grupami. Nie testowano w dzialajacym WoW.

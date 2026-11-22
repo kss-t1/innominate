@@ -1,0 +1,45 @@
+INNOMINATE v1.5.30 – MAPA / ZAPISY / GRUPY
+
+INSTALACJA
+1. Zamknij WoW Forever.
+2. Zrob kopie folderu Interface/AddOns/Innominate oraz NIE usuwaj WTF.
+3. Zastap CALY folder Innominate folderem z ZIP.
+4. Wylacz osobno zainstalowany addon GuildMap 1.5.2 (jesli jest),
+   aby nie uruchamiac podwojnych bibliotek i podwojnej wymiany pozycji.
+5. Do wbudowanego GuildMap uzyj /innomap lub Ustawienia > GuildMap.
+
+ZMIANY
+- W Zapisy na rajdy GS obok nazw zapisanych, potwierdzonych i rezerwowych.
+  Brak odczytu GearScore oznacza '-'.
+- Przycisk 'Grupy...' w naglowku potwierdzonych (dla uprawnionych liderow
+  majacych tez prawo tworzenia grup). Tworzy 2-10 ZUPELNIE NOWYCH grup
+  z potwierdzonych; nie nadpisuje istniejacych. Dalsze reczne poprawki
+  skladow w Planerze rajdow. Wspolne dane synchronizowane przez Config.
+- Max 10 grup i prawo wystawiania nagrod dla wszystkich wymagaja
+  aktualizacji INNOMINATE u czlonkow gildii; starsze klienty moga
+  odrzucac czesc nowych danych. Grupy tworzone sa ze wspolnej
+  puli 10 miejsc, nie z osobnej puli dla kazdego wydarzenia.
+- Wyrazniejszy przycisk X, obok 1:1 w prawym gornym rogu.
+- Usunieto stare moduly warstw i poprzednia implementacje mapy.
+- Powiekszono Feniksa na minimapie.
+- Kazdy czlonek gildii moze wystawic nagrode PvP;
+  zatwierdzanie nadal tylko dla uprawnionych osob.
+- Szukanie druzyny: reczne ogloszenia /g na wybrany dungeon,
+  z liczba osob w aktualnym party i liczba wolnych miejsc (do 5).
+- Ikonki czatu: Rada O, Arcyrzemieslnik AR, Straznik O;
+  konfiguracja i wylaczenie pozostaja wylacznie dla Opiekuna (GM).
+- Wbudowany GuildMap 1.5.2 z jego oryginalnymi bibliotekami, teksturami,
+  panelem opcji i licencja; wysylanie pozycji co 60 s. Nie wymaga
+  osobnej instalacji GuildMap.
+
+OGRANICZENIA
+- Addon wymaga klienta z Blizzard_MapCanvas (oryginalne GuildMap tez wymaga).
+- Nie moglem sprawdzic zmian na zywo w WoW Forever, wiec jest to wersja
+  testowa. W razie bledu BugSack/BugGrabber prosze o pelny stack trace.
+- Zmiany typu /g oraz zaproszenia moga podlegac zabezpieczeniom klienta;
+  ta wersja nie obchodzi ograniczen Blizzard.
+- Uprawnienia do dodawania grup sa niezalezne od prawa Raid leader.
+
+ORYGINALNE ZRODLA GUILDMAP
+GuildMap 1.5.2 – Portalz, Devetik, MapMate. Zachowano dolaczone licencje
+MPL 2.0 (oraz pozostale informacje o prawach autorow).

@@ -1,0 +1,4 @@
+INNOMINATE 1.7.3 - WoW Style (bez GuildMap)
+- Usunieto automatyczny komunikat o utracie dostepu do addonu.
+- Zachowano ograniczenie dostepu do czlonkow gildii oraz komunikat przy recznej probie otwarcia bez uprawnien.
+- Wszystkie poprawki z wersji 1.7.2 pozostaja bez zmian.

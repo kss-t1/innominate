@@ -1,0 +1,18 @@
+INNOMINATE LITE 1.9.37 - ROSTER LEAN + SMOOTH SYNC DIAGNOSTICS
+
+POLSKI
+- Usunieto z Lite odczyty GetGuildRosterLastOnline; w obecnych aktywnych modulach nikt nie korzysta z pola lastOnlineDays. Zmniejsza to ilosc operacji podczas odczytu listy gildii, bez opozniania weryfikacji rang i uprawnien.
+- Odczyt GUID, nazwy, rangi i statusu online pozostaje aktualny przy kazdym odczycie Roster; historia rang zachowana.
+- Dodano szczegolowy profiler kolejek Smooth Sync: prepare, ask, receive, compare, adopt, maintenance. Podaje maksymalny czas pojedynczego zadania i liczbe wykonani >=3/8 ms.
+- Etykiety zadan przechowywane sa rownolegle z kolejka; bez dodatkowej tablicy tworzonej na kazdy fragment, zachowana kolejnosc FIFO, limity i priorytety.
+- Nowy licznik Roster Lite informuje, ile wywolan pobierania czasu offline zostalo pominietych.
+- Zachowano przerywalne przygotowywanie Config, transmisje podczas walki, reczne odswiezanie profesji oraz protokol sieciowy.
+
+ENGLISH
+- Removed unused GetGuildRosterLastOnline calls from Lite roster snapshots; rank, GUID, membership and online status still update immediately on every snapshot.
+- Added per-lane Smooth Sync timing (prepare, ask, receive, compare, adopt, maintenance) to identify individual expensive jobs instead of attributing the cost to the whole scheduler.
+- Queue labels use a parallel array to avoid an allocation for every job resume. Preserved FIFO ordering, shared budget and combat-time synchronization.
+- Added local roster diagnostics for skipped unused offline-age lookups.
+- Retained v1.9.36 incremental Config answers and manual profession snapshots.
+
+Validation: Lua syntax check (47 files), offline-roster simulation (475 members), scheduler FIFO and no duplicate-timer simulation. In-game performance still needs measuring. No new SavedVariables and no protocol changes.

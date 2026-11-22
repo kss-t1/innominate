@@ -1,0 +1,28 @@
+INNOMINATE v1.5.23 — GearScore w grupach rajdowych oraz rangi gildyjne
+
+1. Grupy rajdowe
+   - Nowa kolumna GS obok klasy/roli, z wynikiem INNOMINATE GearScore.
+   - Wynik z synchronizacji; znak '-' oznacza brak odczytu.
+   - Dodatkowe informacje o GS w podpowiedzi po najechaniu na postac.
+
+2. Lista czlonkow
+   - Oficer z prawami awansowania/degradacji i Guild Master widzi pod PPM
+     opcje wyboru rangi gildyjnej dla nizszej rangi.
+   - Wybor docelowej rangi otwiera oryginalne okno gildii i podaje instrukcje
+     wykonania zmiany. WoW Forever blokuje zmiane rang wykonywana bezposrednio
+     przez addon, dlatego addon nie udaje, ze zmiana zostala zapisana.
+   - Uprawnienia nadane w INNOMINATE do ustawiania roli Tank/Healer/DPS
+     nie daja uprawnien do zmian rang gildyjnych.
+
+3. Zarzad gildii
+   - Sekcja 'Uprawnienia rang gildyjnych (WoW)' ze stanem prawa
+     Promote / Demote dla kazdej rangi (jesli klient udostepnia odczyt).
+   - GM moze otworzyc oryginalne okno gildii i nadac prawa tam.
+   - Przy braku API klienta sekcja informuje, gdzie sprawdzic prawa.
+
+Wazne: Zmiane rangi oraz nadanie rzeczywistych uprawnien do awansowania
+przeprowadza sie w systemie gildii WoW Forever, a nie za posrednictwem
+uprawnien zsynchronizowanych przez addon INNOMINATE.
+
+Instalacja: zamknij gre, zachowaj kopie poprzedniego folderu Innominate,
+zastap go folderem z ZIP. Nie usuwaj folderu WTF.

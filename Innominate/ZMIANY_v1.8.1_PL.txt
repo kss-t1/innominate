@@ -1,0 +1,8 @@
+INNOMINATE v1.8.1
+
+- Poprawiono widocznosc zaznaczenia ikon klas na liscie czlonkow.
+- Aktywna klasa ma teraz wyrazna czerwona obramowke i subtelne czerwone podswietlenie tla.
+- Lekko zwiekszono czytelnosc aktywnej ikony klasy.
+- Bez zmian w funkcjach i pozostalych elementach interfejsu.
+
+Test: sprawdzono skladnie plikow Lua. Efekt wizualny do potwierdzenia w grze.

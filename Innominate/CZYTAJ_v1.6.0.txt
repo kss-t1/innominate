@@ -1,0 +1,5 @@
+INNOMINATE 1.6.0
+
+- Kodeks Zakonu: nowa wersja grafiki HD z dobudowanym dolnym fundamentem / podstawą oraz lekko powiększonym białym tekstem w punktach 1-11. Zachowany pierwotny styl, paleta i układ.
+- Przypisz swój łup: czerwona informacja "REZERWACJE ZABLOKOWANE" pojawia się już tylko wtedy, gdy GM / Rada faktycznie zablokowali zmiany albo raid naprawdę się rozpoczął.
+- W innych przypadkach addon pokazuje stan otwarty lub niedostępny zgodnie z rzeczywistą sytuacją.

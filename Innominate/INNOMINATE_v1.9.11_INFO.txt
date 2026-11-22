@@ -1,0 +1,11 @@
+INNOMINATE v1.9.11 — RAID SLEEP & MEMORY ANTI-STUTTER
+
+Instalacja:
+1. Wylacz World of Warcraft.
+2. Zrob kopie starego folderu Interface\AddOns\Innominate i SavedVariables\ForeverGuildDB.lua.
+3. Usun stary folder Interface\AddOns\Innominate, rozpakuj nowa wersje do Interface\AddOns.
+4. Nie usuwaj danych SavedVariables; zawieraja rajdy, frekwencje i historie gildii.
+5. Uruchom gre i wpisz /inno perf po kilku minutach pracy; wyswietli lokalne maksymalne czasy operacji.
+6. Przed publikacja w CurseForge sprawdz na 2-3 klientach: wejscie/wyjscie z raidu, frekwencje, master-loot, transakcje i przypomnienia.
+
+Wersja zachowuje usuniecie nagrod/wykluczen oraz brak audytu wersji innych graczy.

@@ -1,0 +1,50 @@
+INNOMINATE LITE v1.9.28 — SMOOTH QUEUE / ANTI-STUTTER
+
+POLSKI
+
+1. Przebudowa lokalnej kolejki Config A
+- Przetwarzanie kilku krotkich krokow korutyn w jednym cyklu zamiast tylko jednego kroku na timer.
+- Miekki budzet 1,75 ms na cykl i limit 12 wznowien. Po przekroczeniu budzetu kolejne kroki trafiaja do nastepnego cyklu/klatki.
+- Zwiekszenie przepustowosci lokalnej kolejki BEZ zwiekszania liczby wysylanych zapytan i pakietow do gildii.
+- Zachowana kolejnosc, pelna zawartosc odpowiedzi oraz deduplikacja identycznych pakietow.
+- Zmiany biezace (komunikaty C) nadal omijaja kolejke historii; pozostaja priorytetowe.
+
+2. Mniejsze porcje danych
+- Ograniczenie partii dekodowania/przyjmowania odpowiedzi z 6 do 3 rekordow i sprawdzanie czasu miedzy rekordami.
+- Rozdzielenie odswiezania widokow, powiadomien i resetow podczas finalizacji przyjetych danych.
+- Brak automatycznego wymuszania czyszczenia pamieci Lua.
+
+3. Bezpieczne dzialanie
+- Historia synchronizacji nadal pauzuje w walce i wznawia sie po niej.
+- Zadania po zmianie gildii albo utracie uprawnien nie sa przetwarzane.
+- Zachowany format komunikatow, SavedVariables i funkcjonalnosc wersji Lite 1.9.27.
+- Wciaz brak modulow raidowych, banku gildii, listy czlonkow, nagrod PvP, wykluczen i audytu wersji innych graczy.
+
+4. Nowy raport /inno perf
+- Liczba cykli przetwarzania, zatrzymania po przekroczeniu budzetu, maksymalny czas cyklu i kroku, maksymalna liczba krokow na cykl oraz liczba krokow trwajacych co najmniej 3 ms.
+- Pomiar lokalny, bez dodatkowej komunikacji z gildia.
+
+WAZNE
+Limit 1,75 ms jest miekki: nie mozna automatycznie przerwac pojedynczej funkcji Lua w polowie. Dodatkowe pomiary w WoW Forever pozostaja konieczne. Test symulacyjny nie jest gwarancja spadku liczby mikroprzyciec w grze.
+
+TEST
+/inno perf reset
+/inno perf watch 300
+Po zakonczeniu: /inno perf oraz /inno perf details
+Porownaj klatki >=35, >=50 i >=100 ms, rozmiar kolejki oraz najdluzsze pojedyncze kroki.
+
+ENGLISH — CURSEFORGE CHANGELOG
+
+INNOMINATE LITE v1.9.28 — Smooth Queue & Anti-Stutter
+
+- Reworked the historical Config answer queue to process multiple small coroutine steps per scheduler cycle instead of one step per timer.
+- Introduced a soft 1.75 ms processing budget per cycle with up to 12 coroutine resumes, keeping larger backlogs spread across frames.
+- Reduced incoming answer decoding and acceptance batches from 6 to 3 records, with more frequent time-budget checks.
+- Separated change notifications, listener updates and final reset notifications across cooperative steps when processing historical answers.
+- Improved local queue throughput without increasing addon-message transmission frequency.
+- Preserved packet order, duplicate suppression, current guild permission checks and historical data integrity.
+- Live guild changes remain independent of the historical queue; combat deferral remains enabled for historical synchronization.
+- Added queue-cycle diagnostics to /inno perf, including maximum cycle and step duration and budget stops.
+- Preserved all Lite features, existing SavedVariables and synchronization wire format.
+
+Validation: 47 Lua files parsed successfully. Simulated FIFO, duplicates, combat suspension/resume, guild changes and permissions. In-game testing is still required; per-cycle budget is soft and does not interrupt indivisible Lua functions.

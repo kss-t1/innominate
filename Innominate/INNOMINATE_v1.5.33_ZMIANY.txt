@@ -1,0 +1,33 @@
+INNOMINATE 1.5.33 — przywrócenie GuildMap, obsługa grup rajdowych i Titan Panel
+
+1) GuildMap: przywrócono natychmiastowe aktualizowanie znaczników po otrzymaniu
+   danych z kompatybilnego GuildMap (bez 15-sekundowego bufora). Własną pozycję
+   addon nadal nadaje z interwałem około 60 sekund. Przywrócono interakcję PPM
+   na znacznikach mapy i minimapy. Zaproszenie z mapy wykorzystuje zabezpieczony
+   przycisk /invite (jego wykonanie zależy od klienta WoW Forever).
+   Opcja "Invite (czat)" przygotowuje /invite <gracz> do zatwierdzenia Enterem.
+
+2) Planer rajdów: po kliknięciu PPM w nagłówek drużyny można wybrać usunięcie,
+   a następnie potwierdzić i zapisać zmianę. Istniejący przycisk "Usuń drużynę"
+   pozostał. Dostęp tylko dla osób mających rzeczywiste uprawnienie "Układaj
+   grupy rajdowe" (w tym GM).
+
+3) Zapisy na rajdy: w panelu potwierdzonych jest "Zmień grupę"; dostępne są
+   grupy utworzone dla aktualnego wydarzenia, "Wszystkie grupy" i "Bez przydziału".
+   Uprawniona osoba klika PPM na potwierdzonym członku i "Przypisz do Grupa N".
+   Menu "Grupy..." tworzy i usuwa grupy, nie kasując zapisów. Wymaga jednocześnie
+   praw "Lider rajdu" ORAZ "Układaj grupy rajdowe" (prawa przyznaje GM w
+   Zarządzie gildii, także Radzie).
+
+4) Titan Panel: dodano launcher INNOMINATE przez LibDataBroker. Lewy klik otwiera
+   addon, prawy przenosi do zapisów raidowych. Titan może wymagać wybrania nowej
+   pozycji w swoim menu dodatków/pluginów. Nie jest wymagany do pracy addonu.
+
+Ograniczenia: nie przetestowano bezpośrednio w uruchomionej grze WoW Forever.
+Zaproszenia grupowe zależą od ograniczeń zabezpieczonych przycisków klienta.
+Powiązanie grup z raidami rozpoznaje nazwy "<tytuł rajdu> / Grupa N"; ręczna
+zmiana tego prefiksu w Planerze usuwa skojarzenie w widoku zapisów.
+
+Nie kasować WTF ani SavedVariables. Zamknąć WoW przed aktualizacją i zachować
+kopię poprzedniego Innominate. Innominate to pojedynczy addon; oddzielny GuildMap
+należy wyłączyć, by nie uruchamiać dwóch kopii.

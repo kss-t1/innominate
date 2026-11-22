@@ -1,0 +1,5 @@
+INNOMINATE 1.6.3
+
+- Drzewo Rang: poprawiona grafika HD bez zmiany ukladu i bez utraty jakosci.
+- Boki oraz dol zostaly dopasowane znacznie subtelniej do tla okna, bez nadmiernego rozjasniania dolnej czesci.
+- Zachowane wszystkie poprawki z wersji 1.6.2, w tym naprawa bledu w zakladce "Przypisz swoj lup".

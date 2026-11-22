@@ -1,0 +1,11 @@
+INNOMINATE 1.9.6 - Osiagniecia i oszczedzanie transmisji
+
+- Osobna grafika Dokonanie dnia / 100 PD z przezroczystym tlem.
+- /inno test100 - test bez dopisywania punktow i bez zuzywania dziennej gratulacji.
+- Kroniki /g: wyswietla wynik wybranego okresu i Total score (Lifetime).
+- PvP LFG/LFM: ikonki Healera, DPS i Tanka, licznik realnego party.
+- Dodatkowe kolory czatu lokalnie u osob z INNOMINATE (nie na serwerze).
+- Optymalizacja: pauza komunikacji przy schowanym panelu oraz pelne wylaczenie transmisji.
+- Transmisja wszystkich prefiksow INNOMINATE objeta trybem oszczednym.
+
+Uwaga: przy wylaczonej synchronizacji roster lokalny i dane gildii moga byc nieaktualne.

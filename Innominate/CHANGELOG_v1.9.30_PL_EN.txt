@@ -1,0 +1,32 @@
+INNOMINATE LITE v1.9.30 — HITCH PROFILER
+
+POLSKI
+- Rozszerzono opcjonalny /inno perf watch o osobne czasy odbiorcow zdarzen WoW (Hook), powiadomien (Notify), timerow i wybranych skryptow OnUpdate.
+- Monitorowane zdarzenia moga byc analizowane oddzielnie wedlug pliku i numeru linii, jezeli klient udostepnia informacje debugowania.
+- Dodano pomiar calosci odswiezania widocznego interfejsu oraz jego poszczegolnych zakladek.
+- /inno perf details wyswietla do 15 najkosztowniejszych kategorii oraz niedawne operacje w oknie 150 ms przed dluga klatka.
+- Diagnostyka dziala tylko podczas testu i jest lokalna. Nie wysyla dodatkowych pakietow, nie czysci pamieci Lua i nie zmienia harmonogramu kolejki Config.
+- Pozostawiono bez zmian protokol gildyjny, SavedVariables, prawa dostepu, rankingi, profesje i funkcje Lite.
+- Wyniki nie dowodza automatycznie, ze addon jest przyczyna przyciecia: profiler nie mierzy bezposrednio pracy innych addonow i silnika WoW.
+
+ENGLISH
+- Expanded opt-in /inno perf watch instrumentation to individual WoW event handlers (Hook), notify subscribers, timers and selected OnUpdate scripts.
+- Individual callback source names and line numbers are included where the client's debug metadata is available.
+- Added a full visible UI refresh measurement alongside existing tab-level timings.
+- /inno perf details now shows up to 15 most expensive categories and nearby measured operations within 150 ms before long frames.
+- Diagnostics are local-only and only active during the test. No additional guild traffic, forced Lua GC or Config queue scheduling changes.
+- Retained the same guild wire protocol, SavedVariables structure, permissions, rankings, professions and Lite features.
+- Correlation is not proof of causality; unrelated addons and the WoW engine are outside this profiler's coverage.
+
+TEST
+/inno perf reset
+/inno perf watch 300
+After 5 minutes:
+/inno perf
+/inno perf details
+/inno comms
+
+VALIDATION
+- Parsed 47 Lua source files with texluac -p.
+- Tested optional callbacks, timers, event dispatch, change notifications and hitch reporting with a Lua test harness.
+- No live WoW Forever runtime test; test with a few volunteers before wide deployment.

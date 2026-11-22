@@ -1,0 +1,12 @@
+INNOMINATE 1.9.23 — mniej przyciec przy przejmowaniu zapisow po utracie uprawnien
+
+- Config adopt orphans: na koncie Guild Mastera sprawdzanie rekordow jest wykonywane porcjami (do 8 rekordow lub orientacyjnie 0,65 ms na porcje) i przekazywane do kolejnych klatek.
+- Nie dokonuje zmian podczas skanowania; weryfikuje aktualnosc stanu gildii, konfiguracji, uprawnien, rosteru i odlozonych rekordow przed zatwierdzeniem wyniku.
+- W razie zmian podczas skanowania anuluje stary wynik i wykonuje kolejne sprawdzenie.
+- W czasie walki nie kontynuuje ciezkiej pracy adopcji.
+- Aktualna sciezka przy manualnej edycji uprawnien zachowuje natychmiastowe, atomowe dzialanie.
+- /inno perf: nowy pomiar Config adopt scan batch (koszt poszczegolnych porcji).
+- Opcjonalne ukrycie wylacznie widoku "Lista czlonkow" w zakladce Optymalizacja; domyslnie nadal widoczny. Wspolny roster i uprawnienia nie sa wylaczane.
+- Zachowane inne moduly, format synchronizacji, SavedVariables, rankingi i diagnostyka.
+
+UWAGA: Budzet porcji jest miekki; koszt pojedynczej kontroli uprawnien moze przekroczyc prog. Zmiany wymagaja testu w grze.

@@ -1,0 +1,6 @@
+## v1.8.4 — Optymalizacja (BEZ GUILDMAP)
+- Dodano sekcje Optymalizacja w Ustawieniach.
+- Przeniesiono przelacznik wykrywania celow PvP z powiadomien czatu; zachowano dotychczasowa preferencje.
+- Dodano widoczne opisy obu stanow oraz szczegolowy tooltip o wydajnosci i recznych zgloszeniach.
+- Bez nowych timerow, zdarzen, komunikacji lub zmian w mechanizmie nagrod.
+

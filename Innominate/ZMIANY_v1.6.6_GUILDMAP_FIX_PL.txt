@@ -1,0 +1,26 @@
+INNOMINATE v1.6.6 - POPRAWKI WBUDOWANEGO GUILDMAP
+=====================================================
+
+1. Naprawiono LUA error GuildMapMW.lua:104 (nil vs number):
+   Nieprawidlowy/brakujacy procent HP w otrzymanych komunikatach
+   jest teraz ignorowany przy sprawdzaniu progu po pojedynku.
+2. Naprawiono GuildMapUI.lua:273 (iconSize nil):
+   Przywracanie brakujacych ustawien, sprawdzanie liczb i bezpieczne
+   wartosci domyslne dla ikon mapy i minimapy.
+3. Naprawiono inicjalizacje wbudowanego GuildMap:
+   ADDON_LOADED ma rozpoznawac glowny folder dodatku "Innominate",
+   a nie sciezke "Innominate\EmbeddedMap".
+4. Dodatkowo zabezpieczono alert HP przy odbiorze wiadomosci,
+   tworzenie ikon na mapie i otwieranie okna opcji.
+5. Zachowano poprawne ustawienia graczy. Nie trzeba czyscic
+   SavedVariables i nie trzeba osobno instalowac GuildMap.
+
+INSTALACJA
+- Wylacz gre.
+- Zamien katalog Innominate w Interface/AddOns na katalog z ZIP.
+- Nie mieszaj plikow starych wersji.
+- Uruchom gre i sprawdz panel Ustawienia > GuildMap.
+- Dla testu popros graczy z poprzednimi bledami o /reload i otwarcie opcji.
+
+UWAGA: poprawki przeszly kontrole statyczne. Dzialanie w grze
+musi zostac potwierdzone po instalacji, zwlaszcza na kliencie Forever.

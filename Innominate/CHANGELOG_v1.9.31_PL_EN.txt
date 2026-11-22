@@ -1,0 +1,15 @@
+INNOMINATE LITE 1.9.31 - ENCHANT TOOLTIPS
+
+PL
+- Naprawiono podpowiedzi dla receptur Enchantingu, ktore nie tworza przedmiotu.
+- Najechanie na enchant na liscie, w formularzu zamowienia lub na wybrana nazwe pokazuje efekt zaklecia dostepny w kliencie WoW.
+- Opis efektu jest wyrozniony na zielono, jesli klient udostepnia tekst zaklecia.
+- Dla receptur bez opisu probowane jest wyswietlenie standardowej podpowiedzi zaklecia.
+- Brak dodatkowych skanow w tle i zmian w protokole synchronizacji.
+
+EN
+- Fixed missing effect tooltips for Enchanting recipes that produce no item.
+- Hovering an enchant recipe, the selected recipe title or a request-form result now displays the client-provided spell effect.
+- Available effect descriptions are highlighted in green.
+- Falls back to the native WoW spell tooltip when a description is unavailable.
+- No new background scans or synchronization protocol changes.

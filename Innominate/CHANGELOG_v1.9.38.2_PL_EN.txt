@@ -1,0 +1,13 @@
+INNOMINATE LITE 1.9.38.2 - Stan odczytow Rzemiosla / Craft Read Coverage
+
+PL
+- Ranking Rzemiosla: nowa kolumna ODCZYT, pokazujaca liczbe postaci z zapisanymi profesjami (np. 2/3).
+- Niepelne wyniki sa podswietlone na pomaranczowo; stan odczytu pojawia sie tez na podium i w Twojej pozycji.
+- Podpowiedzi wyjasniaja, ze odczyt postaci nie gwarantuje kompletnej listy profesji.
+- Bez dodatkowych synchronizacji, skanowania gildii i odczytow profesji; mechanizm wstrzymywania danych bez zmian.
+
+EN
+- Crafting ranking: new READ column showing characters with saved profession snapshots (e.g. 2/3).
+- Incomplete snapshots are highlighted in orange; coverage is also shown on the podium and in your own standing.
+- Tooltips clarify that a character snapshot does not necessarily include all of their professions.
+- No added sync, guild scans or profession reads; background-pausing behaviour is unchanged.

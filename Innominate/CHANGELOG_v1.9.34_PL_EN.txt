@@ -1,0 +1,26 @@
+INNOMINATE LITE 1.9.34 — MANUAL PROFESSION SNAPSHOTS
+
+POLSKI
+- Dodano przycisk „Odśwież moje profesje” w zakładce Profesje oraz /inno profrefresh.
+- Kliknięcie uruchamia na 4 minuty ręczny tryb odczytu. Otwórz kolejno własne okna profesji, aby zapisać aktualne receptury (każda profesja maksymalnie raz na uruchomienie).
+- Usunięto automatyczne pełne skanowanie receptur po zalogowaniu, otwarciu okna profesji i zmianie umiejętności.
+- Receptury odczytywane są porcjami po maksymalnie 24 wpisy na cykl; brak skanowania przy lootowaniu.
+- Zachowano lokalną, trwałą bazę receptur gildyjnych i dostępność wpisów graczy offline.
+- Synchronizacja wysyła tylko rzeczywiste zmiany w arkuszu danej postaci (dotychczasowy protokół Config, zgodny z wcześniejszymi wersjami).
+- Status online/offline nadal pochodzi z normalnej listy gildii, bez dodatkowego sprawdzania receptur innych graczy.
+- Zmiany poziomów profesji oraz porzucone receptury pojawią się w bazie po ręcznym odświeżeniu; starsze wpisy pozostają aktualne tylko według ostatniego zapisu.
+- Utrzymano Smooth Sync 1.9.33, podświetlanie enchantingu i wszystkie funkcje Lite.
+
+ENGLISH
+- Added “Refresh my professions” button and /inno profrefresh command.
+- Enables a four-minute, user-initiated capture session: open each of your own profession windows to store its recipes (one snapshot per profession per session).
+- Disabled automatic full recipe scans on login, profession window events, and skill changes.
+- Recipe reads are processed in batches of up to 24 entries per cycle; no loot-triggered scanning.
+- Existing persistent guild recipe cache and offline crafter lookup remain intact.
+- Only changed character profession records are transmitted over the existing Config protocol; other clients remain compatible.
+- Online/offline states continue to use the ordinary guild roster without extra recipe queries.
+- Profession skill/recipe updates and removals are reflected on the next manual refresh; older snapshots reflect the last saved state.
+- Preserved 1.9.33 Smooth Sync and all Lite features.
+
+INSTALL
+Replace Interface/AddOns/Innominate with the folder from this archive. Do not delete SavedVariables/ForeverGuildDB.

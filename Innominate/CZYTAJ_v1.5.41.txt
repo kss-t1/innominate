@@ -1,0 +1,7 @@
+INNOMINATE 1.5.41
+
+Instalacja: zastap caly folder Interface/AddOns/Innominate. Przedtem skopiuj SavedVariables ForeverGuildDB i InnominateMapDB.
+Nie instaluj osobnego GuildMap, bo jego kod jest wbudowany. W opcjach INNOMINATE znajdziesz panel GuildMap 1.5.3.
+Zatwierdzona frekwencja jest przechowywana 90 dni. Usuwanie planowania nie usuwa zatwierdzonej frekwencji. Trwale usuniecie jest tylko dla GM w historii frekwencji.
+Zatwierdzone rajdy znikaja z zapisow i rezerwacji; powiazane grupy o nazwie z identyfikatorem wydarzenia sa automatycznie usuwane przez GM / osobe z uprawnieniami do planera. W starszych, niepowiazanych grupach moze byc wymagane reczne uporzadkowanie.
+Nowe GuildMap przesyla pozycje co ~60 sekund aby ograniczyc obciazenie. Zachowuje dotychczasowa baze ustawien InnominateMapDB.

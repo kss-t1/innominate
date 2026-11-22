@@ -1,0 +1,13 @@
+INNOMINATE 1.9.24 — optymalizacja powtarzanych skanow Config adopt
+
+- Zapamietywanie ostatniej zakonczonej kontroli i pomijanie niezmienionych danych.
+- Zwykle odebranie Config nie przerywa wieloetapowej kontroli; prawo do zmian jest nadal kontrolowane.
+- Status online/poziom/lokalizacja nie wymuszaja nowego skanowania praw: oddzielny licznik zmian uprawnien w rosterze.
+- Kolejne rutynowe kontrole po zmianie Config nie czesciej niz raz na 60 sekund; zmiany uprawnien, held lub starszych klientow moga uruchomic kontrole natychmiast.
+- Przed zatwierdzeniem wyniku sprawdzana jest tozsamosc aktualnego rekordu; nowszych wersji od innych graczy nie nadpisujemy.
+- Utrzymano dzielenie pracy na male porcje, pauze podczas walki i dotychczasowe uprawnienia GM.
+- /inno perf: liczniki skanow zakonczonych, anulowanych, pominietych i odroczonych.
+- Zachowano liste czlonkow z opcja ukrycia interfejsu, statystyki, LFG /g i wszystkie inne moduly.
+- Brak zmian formatu zapisow i komunikatow sieciowych.
+
+Uwaga: poprawa CPU wymaga potwierdzenia podczas testu w WoW Forever.

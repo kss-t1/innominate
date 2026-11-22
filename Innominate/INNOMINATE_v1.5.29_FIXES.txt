@@ -1,0 +1,9 @@
+INNOMINATE 1.5.29 - World HK i Recruitment
+
+- Poprawiono ID World Honorable Kills: GetStatistic(381) (w 1.5.28 bylo 1551).
+- Total deaths from opposite faction: GetStatistic(318) (bez zmian).
+- World HK i K/D licza main + potwierdzone alty; brak odczytu nie jest zerem.
+- Diagnostyka: /innominate rankingi statpvp (dane lokalne, bez rozsylania zapytan).
+- Rekrutacja: maks. 255 bajtow jednej wiadomosci; wyrazny licznik bajtow i wiekszy edytor.
+- Przy zapisie NIE ucina tekstu po 220 znakach; zbyt dlugi tekst pokazuje komunikat.
+- Wszystkie pozostale moduly zachowane z 1.5.28.

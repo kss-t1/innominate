@@ -1,0 +1,61 @@
+## Interface: 16001
+## Title: INNOMINATE LITE |cff73e285Zakon Bezimiennych|r
+## Notes: INNOMINATE LITE 1.10.0 - Virtual rankings and sliced rank-history synchronization.
+## Notes-plPL: INNOMINATE LITE. Bez modulow rajdowych, banku i listy czlonkow.
+## Author: Malietho Solin
+## Version: 1.10.0
+## X-Website: https://www.innominate.eu
+## SavedVariables: ForeverGuildDB
+## IconTexture: Interface\AddOns\Innominate\Assets\PhoenixIcon.tga
+## AddonCompartmentFunc: ForeverGuild_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: ForeverGuild_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: ForeverGuild_OnCompartmentLeave
+
+Locales\Locale.lua
+Locales\es\Core.lua
+Locales\es\Config.lua
+Locales\es\Characters.lua
+Locales\es\Finders.lua
+Locales\pl\Polski.lua
+Locales\es\Data.lua
+Innominate.lua
+GuildAccess.lua
+Realms.lua
+Skin.lua
+Store.lua
+Comms.lua
+Config.lua
+Time.lua
+DataDungeons.lua
+DataRecipes.lua
+Alts.lua
+Activity.lua
+Json.lua
+Promotion.lua
+Professions.lua
+GroupFinder.lua
+LevelFinder.lua
+UI.lua
+GearScore.lua
+RankAdmin.lua
+Rankings.lua
+ChatChronicleColors.lua
+Recruitment.lua
+DragDrop.lua
+TabStatistics.lua
+TabRules.lua
+TabGuildCode.lua
+TabRankings.lua
+TabCharacters.lua
+TabProfessions.lua
+TabGroupFinder.lua
+TabLevelFinder.lua
+TabBGFinder.lua
+TabManager.lua
+TabSettings.lua
+RecruitmentSettings.lua
+TabRecruitment.lua
+TabAdminPages.lua
+Minimap.lua
+
+TitanBroker.lua

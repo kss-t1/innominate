@@ -1,0 +1,7 @@
+INNOMINATE 1.5.42
+
+- SoftRes / Przypisz swoj lup: rezerwacje tylko dla osob przypisanych do grupy (main lub potwierdzony alt), blokada dopiero po starcie rajdu albo po recznej blokadzie GM / Rady.
+- Obecnosc na rajdach / Raidy: widok dopisuje pelny sklad aktualnych grup z planera, tak aby sklad byl zgodny z Grupami rajdowymi.
+- Kodeks Zakonu: poprawione skalowanie, aby dol nie byl uciety.
+- Regulamin: Kodeks Zakonu nad Wykluczeniami.
+- Rekrutacja i ikonki rang: dodane nowe ikony RANK_R i POGROMCA do swobodnego przypisywania rangom.

@@ -1,0 +1,31 @@
+INNOMINATE v1.9.14 — Roster & Hitch Diagnostics
+
+PL
+- Pelny odczyt rosteru ponownie wykorzystuje niezmienione rekordy i ich podpisy (nawet gdy zmieni sie jedna ranga lub ktos dolaczy/odejdzie), bez utraty historii rang i uprawnien.
+- Zmodyfikowane rekordy sa tworzone od nowa: stary stan pozostaje dostepny do bezpiecznego wykrywania zmian rangi.
+- /inno perf pokazuje liczbe rekordow wykorzystanych ponownie i faktycznie przebudowanych przy ostatnim pelnym odczycie rosteru.
+- /inno perf watch rejestruje przez 60 s klatki >=20/35/50/100 ms, maksymalna przerwe oraz maksymalnie 8 ostatnich dlugich klatek.
+- Porownanie klatek z mierzonymi operacjami w przedziale 100 ms; samo wystapienie w podobnym czasie nie dowodzi przyczynowosci.
+- Dodatkowy pomiar przyrostu pamieci: uzycie INNOMINATE na poczatku i koncu testu oraz odczyty lacznej pamieci Lua co 5 sekund.
+- Nie ma automatycznego collectgarbage("collect") ani transmisji diagnostycznej do gildii. Monitoring klatek jest domyslnie wylaczony.
+- Zachowano poprzednie optymalizacje oraz system raidow, lootow, SoftRes i synchronizacje Config.
+
+EN — CurseForge changelog
+1. Improved full guild-roster rebuilds
+- Unchanged member records and cached signatures are reused even when a full rebuild is necessary due to a rank, membership, or row-order change.
+- Changed members receive new records to preserve rank-history comparisons and permissions.
+- The performance report now shows reused vs. recreated member records in the most recent full rebuild.
+
+2. Optional micro-stutter diagnostics
+- /inno perf watch tracks frame intervals >=20/35/50/100 ms for 60 seconds.
+- Reports up to eight recent slow frames and nearby measured addon operations (100 ms window, correlation only).
+- Samples overall Lua memory every five seconds and shows addon memory at the beginning and end of the test, without forcing garbage collection.
+- Diagnostic monitoring is local, disabled by default, and does not transmit data.
+
+3. Preserved functionality
+- Raid signups, attendance, loot, SoftRes, rankings, guild permissions, and Config synchronization remain intact.
+- Previously removed bounty, exclusion, and peer-version auditing systems remain removed.
+
+VALIDATION
+- Lua syntax, roster simulations, and diagnostic monitor start/stop tested.
+- Live validation in WoW Forever is recommended before guild-wide release.

@@ -1,0 +1,19 @@
+INNOMINATE 1.5.5 - stale okno
+
+Domyslny rozmiar: 1170 x 815 jednostek UI.
+Okna nie mozna rozciagac, ale mozna je przesuwac.
+Na malych ekranach addon sam zmniejsza skale calego okna, aby zachowac 20 jednostek marginesu z kazdej strony.
+Na duzych ekranach addon zawsze pozostaje w skali 100%, nie rosnie.
+Rozdzielczosc i UI Scale WoW wplywaja na ilosc miejsca na ekranie; rozmiar logiczny pozostaje taki sam.
+
+INSTALACJA:
+1. Zamknij WoW.
+2. Zrob kopie dotychczasowego folderu Innominate oraz WTF.
+3. Zamien folder Interface/AddOns/Innominate na ten z ZIP.
+4. NIE usuwaj folderu WTF ani SavedVariables: postacie i rankingi pozostana zapisane.
+5. W grze otworz /innominate.
+
+Paczka bazuje na v1.5.4 i ma wszystkie poprawki: crafty EN, alt ranking, wbudowany GearScore.
+Nie wymaga oddzielnego Gearscore_Forever.
+
+WAZNE: WoW Forever wymaga jeszcze testu dzialania na zywo, szczegolnie przy UI Scale.

@@ -1,0 +1,16 @@
+INNOMINATE v1.5.39 — DRZEWO RANG I KODEKS
+
+- Nowa grafika Drzewo Rang w poprzedniej sekcji „Zasady”; od teraz zakładka nazywa się „Drzewo Rang”.
+- Ścieżki na równym poziomie: Zdobywca = Czeladnik = Strażnik.
+- Pogromca: 80% obecności z ostatnich 90 dni + 180 punktów Dziedzictwa.
+- Zdobywca: 75% aktywności w pierwszym miesiącu.
+- Czempion: PvP Rank 14 i 50 000 honor kills.
+- Osobny Kodeks Zakonu w sekcji ZASADY, nowa ikona i grafika HD.
+- W Kodeksie przycisk „Czytaj tekst” udostępnia przewijalny regulamin w wyraźnej czcionce.
+- Priorytety SoftRes dostosowane do trzech równorzędnych stopni podstawowych
+  oraz trzech rang wyższych. Loot zatwierdza nadal lider.
+- Historia frekwencji pozostaje 90-dniowa; nie zmieniono bazy ani synchronizacji.
+
+UWAGA: grafika drzewka opisuje wymagania rang, lecz addon nie wykonuje
+automatycznego awansu na serwerze. Nadawanie rang pozostaje kompetencją GM/Rady
+zgodnie z uprawnieniami w grze. Przed aktualizacją zachowaj SavedVariables.

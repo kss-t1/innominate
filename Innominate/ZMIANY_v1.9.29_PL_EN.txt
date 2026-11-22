@@ -1,0 +1,46 @@
+INNOMINATE LITE v1.9.29 - FRAME SMOOTH OPTIMIZATION
+
+POLSKI
+
+1. Plynniejsza synchronizacja Config
+- Dodatkowo podzielono sprawdzanie odlozonych rekordow (held/retryHeld) na krotsze etapy wewnatrz korutyny przetwarzajacej historyczne odpowiedzi.
+- Ograniczono porcje dekodowania i przyjmowania danych do maksymalnie 2 rekordow miedzy wymuszonymi przerwami; pojedynczy rekord nadal jest niepodzielny.
+- Podczas opcjonalnego /inno perf watch mierzony jest czas dekodowania i przyjmowania pojedynczych rekordow, co pomaga wyizolowac sporadyczne przyciecia.
+- Zapytania Config Y porownuja teraz maksymalnie 2 grupy kontrolne na krok korutyny, zamiast 4. Bez dodatkowych transmisji.
+
+2. Mniej niepotrzebnych przebudow rosteru
+- Rozpoznawanie czysto technicznej zmiany kolejnosci wierszy rosteru po GUID, bez ponownego tworzenia wszystkich rekordow, sortowania i indeksow.
+- Zmiany rangi, czlonkostwa, identyfikacji, brakujace/powtorzone GUID-y nadal uruchamiaja pelne bezpieczne sprawdzenie.
+- W LITE nieoznaczeni gracze moga wspoldzielic wewnetrzna, niezmienna strukture pustego taga. Publiczny odczyt tagow nadal zwraca kopie.
+
+3. Mniej blokujace aktualizacje danych
+- Zmiany profesji, historii i innych rekordow Config, ktore nie maja wplywu na role/uprawnienia, nie wymuszaja przeliczania tagow calej gildii.
+- Zmiany rol (R:), uprawnien (P), wezwania (J) i aktualizacje o nieznanej strukturze sa weryfikowane jak poprzednio.
+- Powiadomienia, odswiezanie interfejsu i format zapisanych oraz przesylanych danych pozostaja bez zmian.
+
+4. Stabilnosc i kompatybilnosc
+- Pozostawiono usprawniona kolejke 1.9.28, jej budzet 1.75 ms i limit 12 krokow na cykl.
+- Bez dodatkowego ruchu sieciowego, bez wymuszania garbage collection i bez kasowania SavedVariables.
+- Wersja Lite nadal bez modulow raidowych, banku gildii i listy czlonkow.
+
+WERYFIKACJA
+- 47 plikow Lua sprawdzonych skladniowo parserem Lua 5.4.
+- Testy symulacyjne: 83 odpowiedzi (FIFO, duplikaty, limit cyklu, walka, zmiana gildii, uprawnienia); 40 odlozonych rekordow bez utraty; zapytania Y; zmiany rang, kolejnosci rosteru i czlonkostwa; selektywne odswiezanie tagow.
+- Brak testow wewnatrz WoW Forever. Cele wydajnosci nie sa gwarancjami wynikow w grze.
+
+ENGLISH - CURSEFORGE
+
+INNOMINATE LITE v1.9.29 - Frame Smoothness Update
+
+- Reduced unnecessary guild-wide role-tag rebuilds when receiving or committing unrelated Config changes such as professions and history.
+- Kept immediate full tag refresh for role, permission and call-to-arms changes.
+- Optimized roster updates that only reorder existing members: unchanged identities and ranks now follow the fast incremental path instead of reconstructing the entire guild index.
+- Added conservative fallbacks for rank or membership changes, duplicate/missing GUIDs and incomplete roster reads.
+- Reduced temporary allocations for untagged members in Lite by reusing an internal read-only empty-tag representation.
+- Split historical held-item retries across smaller cooperative steps when running in a synchronization coroutine.
+- Reduced per-step incoming record processing to smaller batches and spread Config digest checks across fewer buckets per resume.
+- Added optional per-item decode/accept timing during /inno perf watch to identify remaining indivisible expensive operations.
+- Preserved the 1.9.28 bounded queue scheduler, SavedVariables format, guild-message format, rank authorization, rankings, professions and all Lite functionality.
+- No additional guild network traffic, no forced garbage collection, and no automatic data deletion.
+
+Validation: all 47 Lua files passed Lua 5.4 syntax parsing; targeted simulations covered roster changes, rank/permissions safety, queue ordering, deduplication, combat suspension, guild changes and split held-item retries. Real WoW Forever client testing is still required.

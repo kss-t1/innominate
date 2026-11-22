@@ -1,0 +1,60 @@
+INNOMINATE 1.9.13 — ROSTER INCREMENTAL / ANTI-STUTTER
+
+POLSKI
+
+1. Ograniczenie kosztownego odswiezania listy gildii
+- Gdy nazwy, GUID-y i rangi pozostaja bez zmian, aktualizowany jest tylko stan istniejących rekordow (online/offline, strefa, poziom, klasa i ostatnia aktywnosc).
+- Zmiany tych pol nie powodują juz pelnego tworzenia listy, sortowania, ponownego wyliczania tagow i przebudowy indeksow nazw/serwerow.
+- Wykrywanie zmian rang, uprawnien i historii gildii pozostaje aktywne przy kazdym odczycie.
+- Pelna przebudowa jest zachowana po zmianie rangi, czlonkostwa, GUID, kolejnosci wierszy lub niekompletnym odczycie, aby nie naruszyc zgodnosci i bezpieczenstwa uprawnien.
+
+2. Mniej alokacji Lua podczas odczytu rosteru
+- Klucze sortowania imion sa wyliczane raz na rekord zamiast wielokrotnego lower() podczas porownan table.sort.
+- Przy pelnej przebudowie indeks serwerow/nazw przeliczany jest tylko po rzeczywistej zmianie zbioru nazw.
+- Bez zmian w formacie synchronizacji i SavedVariables; nie usuwa historii raidowej ani rang.
+
+3. Dokladniejszy profiler /inno perf
+- Nowe etapy: Roster incremental, Roster build, Roster sort, Roster realm IDs i Roster realm index.
+- Pokazywana jest roznica ilosci pamieci od poprzedniego wywolania /inno perf. Sam raport NIE wymusza odsmiecania pamieci.
+- Nowe polecenie /inno perf watch: opcjonalny 60-sekundowy pomiar klatek trwajacych co najmniej 35 ms.
+- /inno perf stop wylacza monitorowanie przed uplywem minuty. Monitorowanie NIE dziala stale w tle i nic nie wysyla do gildii.
+- Ostatnia zbieznosc z dluga operacja jest wskazowka diagnostyczna, a NIE dowodem przyczyny przyciecia.
+
+4. Zachowanie dotychczasowych funkcji
+- Bez zmian w plannerze raidow, frekwencji, loocie, SoftRes, rangach, uprawnieniach, rankingach i synchronizacji Config.
+- Nie przywrocono usunietych wczesniej nagrod za wrogow, wykluczen ani kontroli wersji graczy.
+
+TESTY
+- Kontrola skladni 80 plikow Lua.
+- Test na symulowanej gildii 220–221 czlonkow: status online, strefa, poziom, ranga, zmiana kolejnosci, dolaczenie i odejscie czlonka, poprawna historia rang, ponowne wykorzystanie tagow i wywolywanie indeksowania serwerow tylko gdy potrzebne.
+- Test lokalnego monitora klatek: start, automatyczne zakonczenie, ponowne wlaczenie i reczne zatrzymanie.
+- Testy nie zastępuja uruchomienia dodatku w prawdziwym kliencie WoW Forever.
+
+ENGLISH
+
+1. Incremental guild-roster updates
+- When member names, GUIDs and ranks remain unchanged, the addon updates existing member records in place (online state, zone, level, class and last-seen days).
+- Status-only changes no longer rebuild and resort all roster arrays or recompute the cross-realm name indexes.
+- Rank observations, permissions and historical rank tracking still run on every valid roster read.
+- Rank/identity/membership changes, row reordering and incomplete reads remain on the full rebuild path for correctness.
+
+2. Reduced Lua allocations
+- Cache lowercase member sort keys instead of allocating lowercase strings repeatedly inside table.sort comparisons.
+- Skip cross-realm reindexing on full roster rebuilds where the set of member names did not change.
+- Existing synchronization wire format and SavedVariables layout remain unchanged.
+
+3. Expanded /inno perf diagnostics
+- Added Roster incremental/build/sort/realm IDs/realm index timings.
+- Displays the memory difference compared with the preceding /inno perf report, without forcing garbage collection.
+- /inno perf watch enables an optional 60-second sample of frames taking at least 35 ms; /inno perf stop disables it early.
+- Frame sampling is off by default, local-only, and stops automatically. Coincidence with a timed operation does not prove causation.
+
+4. Existing gameplay preserved
+- Raid signups, attendance, loot, SoftRes, rankings, rank permissions, and Config sync are preserved.
+- Previously removed PvP bounties, exclusion systems and peer-version auditing remain removed.
+
+VALIDATION
+- All 80 Lua files passed syntax validation.
+- Simulated 220–221 member roster behavior including rank history, changes and member departure.
+- Optional frame-monitor start/stop simulation passed.
+- Actual in-game validation on WoW Forever is still recommended before guild-wide deployment.

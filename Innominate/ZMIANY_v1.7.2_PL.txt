@@ -1,0 +1,8 @@
+INNOMINATE 1.7.2 - WoW Style (bez GuildMap)
+- Czytelniejsze pola wyboru, jasne obramowania rowniez bez zaznaczenia.
+- Spojna zlota ramka okna i paneli, usuniete nakladajace sie dekoracje i zielona poswiata.
+- Menu bez ramek, z plynna animacja podswietlenia i oznaczeniem aktywnej zakladki.
+- Wyrazne kompletne obramowania podium TOP 1-3.
+- Poprawna odmiana jednostki w rankingu questow.
+- Aktywnosc dzienna: lokalna historia unikalnych postaci z 7 dni (UTC), na podstawie obserwacji online i przyblizonej daty ostatniego logowania. Brak pelnej historii sprzed aktualizacji; brak danych oznaczony kreska. Nie jest to licznik rownoczesnie zalogowanych graczy ani synchronizowany raport gildii.
+- Bez dodatkowego odpytywania gry, zmian rozmiaru okna ani modyfikacji istniejacych grafik.

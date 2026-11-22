@@ -1,0 +1,12 @@
+INNOMINATE 1.9.17 – optymalizacja bez usuwania funkcji
+
+- Config Sync: dostosowywanie tempa przetwarzania do wielkosci kolejki odpowiedzi oraz mniejsze porcje odkodowywania i walidacji rekordow.
+- Config Sync: deduplikacja wyłącznie identycznych wiadomości od tego samego nadawcy, niezależnie od pozycji w kolejce; roznice w tresci nie sa pomijane.
+- Rankingi: jednorazowy bufor widocznej kategorii do 12 sekund, z uniewaznianiem po aktualizacji rosteru, konfiguracji, statystyk i GearScore.
+- GearScore: licznik zmian pozwalajacy odswiezyc ranking po nowym pomiarze.
+- Diagnostyka: dodatkowy pomiar kosztu odswiezania zakladek (UI statistics, UI roster, UI rankings itd.).
+- Poprawiony tekst ograniczenia recznej prosby o aktualizacje rankingow: 30 minut.
+- Zachowane systemy: statystyki, moje postacie, roster, bank, profesje, LFG, rankingi i diagnostyka 1.9.16.
+- Nie zmieniono formatu synchronizacji i struktury SavedVariables.
+
+Do pomiarow: /inno perf reset, /inno perf watch 300, /inno perf, /inno perf details, /free reset, /free report 20.

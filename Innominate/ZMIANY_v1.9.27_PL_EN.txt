@@ -1,0 +1,27 @@
+INNOMINATE LITE v1.9.27 — SMOOTH SYNC / ANTI-STUTTER
+
+POLSKI
+
+1. Obsluga zapytan synchronizacji Y zostala wyniesiona poza bezposrednia obsluge CHAT_MSG_ADDON. Zamiast wykonywac ciezkie obliczenia w tym samym zdarzeniu, addon przetwarza je kooperacyjnie w malych krokach rozlozonych na kolejne klatki.
+2. Identyczne zapytania tego samego gracza nie uruchamiaja kolejnych pelnych obliczen. Nowsze, rozne zapytanie zastępuje poprzednie oczekujace zadanie, bez tracenia aktualnych danych.
+3. Przygotowywanie odpowiedzi na zapytania Config rowniez wykorzystuje korutyne, aby obliczanie sum kontrolnych nie blokowalo pojedynczego timera.
+4. Odpowiedzi klientow o dalekiej pozycji w liscie odbiorcow sa rozlozone na szerszy przedzial czasowy. Wczesniejsze pozycje nadal maja priorytet. Nie zwiekszono czestotliwosci pelnych zapytan ani limitu pakietow.
+5. Duze odpowiedzi A: dekodowanie i przyjmowanie do 6 rekordow na porcje, z kontrola czasu co 2 rekordy; rozdzielono finalizacje i ponowne sprawdzanie held od tego samego kroku.
+6. Sumy kontrolne Config sa obliczane krotszymi porcjami wewnatrz korutyn. Format sieciowy i zasady uprawnien pozostaja niezmienione.
+7. /inno perf pokazuje nowy etap "Config ask slice", "Config answer prepare" oraz liczniki kolejki zapytan Y (odebrane, polaczone, przetworzone, bledy).
+8. Nie przywrocono usunietych w Lite funkcji rajdowych, banku i listy czlonkow. SavedVariables pozostaja zgodne.
+
+WAZNE: Wersja przeszla kontrole skladni i testy symulacyjne kolejek, ale nie zostala uruchomiona w prawdziwym kliencie WoW Forever. Zanim zainstalujesz u calej gildii, przetestuj u kilku graczy.
+
+ENGLISH
+
+1. Moved Config Y comparisons out of CHAT_MSG_ADDON into a cooperative, frame-spread worker to prevent cold digest calculations from blocking the message event.
+2. Repeated identical requests are coalesced; newer differing requests replace pending work for the same sender.
+3. Outgoing answer preparation uses a coroutine, allowing digest calculations to yield instead of blocking a timer callback.
+4. Spread late peer responses across a wider randomized window to reduce synchronized bursts. Initial responder priority, comparison frequency, and the network send throttle remain unchanged.
+5. Split large A responses into smaller decode/accept batches: at most six records per coroutine slice with checks every two records. Separate acceptance from subsequent held-record checks.
+6. Digest generation yields more frequently during coroutine execution. Guild permissions and the wire format are unchanged.
+7. Added Config ask/answer timings and Y request-queue statistics to /inno perf.
+8. Preserved LITE feature scope and existing SavedVariables.
+
+VALIDATION: Lua syntax checks and isolated queue/answer simulations passed. In-game testing is still required before guild-wide rollout.

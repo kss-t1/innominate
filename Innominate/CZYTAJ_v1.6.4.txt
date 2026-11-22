@@ -1,0 +1,9 @@
+INNOMINATE v1.6.4
+
+1. Grafika awansu: srodkowy medalion wyswietla dynamiczna nazwe faktycznie zdobytej rangi, np. Towarzysz, Pogromca czy Arcyrzemieslnik.
+2. Awanse przyznane offline: po pierwszym zalogowaniu i wczytaniu aktualnej listy gildii addon porownuje range z ostatnio zapisana; jesli to awans, pokaze okno tylko raz.
+3. Popup znika po 20 sekundach albo po kliknieciu X.
+
+UWAGA: Dla postaci, ktora nigdy wczesniej nie miala zapisanej rangi, addon tworzy punkt odniesienia. Nie moze odgadnac dawnych awansow sprzed pierwszego zapisu.
+
+Instalacja: zachowaj kopie WTF/SavedVariables, podmien folder Innominate, wykonaj /reload.

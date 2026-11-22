@@ -1,0 +1,9 @@
+INNOMINATE v1.5.38
+- Wymuszone zatwierdzenie: od razu przenosi rajd do Poprzednich 90 dni; dziala w statystykach frekwencji.
+- Rezerwacja lupow dla osoby wybranej w planerze przed startem rajdu: auto-zapis z przydzialem grupy.
+- Awans: nowy ekran HD, 20 sekund, przycisk X, jeden raz na zmiane rangi (zapamietywany per postac).
+- Nowa zakladka Zasady pod Statystykami z drzewem rang: Czeladnik 600, Straznik 3000 HK.
+- Postepy bossow: ENCOUNTER_END success=1 w raid instance i w grupie raidowej, zapis per postac, podglad pod nazwa Postepy bossow.
+  UWAGA: zliczenie zabojstw jest lokalne dla postaci; nie oznacza automatycznego przypisania do wszystkich czlonkow raid teamu.
+Testuj w grze: awans, wczesne zatwierdzenie, zapis lupow, encounter event.
+Przed instalacja zachowaj kopie WTF/SavedVariables!

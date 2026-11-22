@@ -1,0 +1,9 @@
+## v1.7.5 — Aktywnosc dzienna gildii (BEZ GUILDMAP)
+- Trzy przelaczane widoki: aktywne postacie, aktywni gracze (main i potwierdzone alty), rekord jednoczesnie online.
+- Zapis 7 dni wedlug czasu UTC, niezaleznie od otwartego okna. Stara historia zachowana jako szacunkowa (*); brak pomiaru oznaczony myslnikiem.
+- Synchronizacja przyrostowa z limitem 2 pakietow na 10 minut na klienta i losowym rozlozeniem terminow. Jeden wybrany klient przekazuje historie malymi partiami, aby uzupelnic luki.
+- Synchronizacja wstrzymana podczas walki, bez kolejki blokujacej inne komunikaty; ograniczony bufor odbiorczy.
+- Bez dodatkowego odpytywania serwera o roster, bez petli OnUpdate. Przy zmianie dnia maksymalnie jeden dodatkowy lokalny odczyt rosteru.
+- Wyniki sa zaobserwowanym minimum/maksimum, nie pelnym logiem serwera; starsze dane odtworzone orientacyjnie. Niepowiazane alty liczone oddzielnie.
+- Sprawdzono skladnie 81 plikow Lua i testy symulacyjne; wymaga weryfikacji w grze.
+

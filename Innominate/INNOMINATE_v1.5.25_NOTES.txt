@@ -1,0 +1,5 @@
+INNOMINATE 1.5.25 (wersja testowa)
+Poprawka rang: zabezpieczone makro jest przygotowywane przed kliknieciem, a nie w jego trakcie.
+Awans/degradacja wielostopniowa: po potwierdzeniu jednego stopnia wymagany kolejny klik.
+Brak potwierdzenia serwera: jasny komunikat i komenda do recznego testu.
+Grupy rajdowe: PPM na czlonku -> Zapros do party / rajdu. Wymaga zaproszenia przez klienta WoW.

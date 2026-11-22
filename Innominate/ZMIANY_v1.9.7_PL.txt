@@ -1,0 +1,13 @@
+INNOMINATE 1.9.7 - oszczedzanie CPU przy zamknietym panelu
+
+- Tryb "Wstrzymaj synchronizacje i statystyki w tle" zatrzymuje dodatkowo
+  automatyczne odczyty PvP/profesji/questow, GearScore, prace wyszukiwarki
+  oraz okresowe przetwarzanie danych aktywnosci gildii, kiedy panel jest schowany.
+- Po otwarciu panelu odswieza statystyki jednorazowo i poza walka.
+- Kluczowe funkcje gry pozostaja aktywne (np. loot, frekwencja, powiadomienia rajdowe).
+- Brak nowych stalych timerow; istniejace timery wykonaja jedynie tani warunek.
+- Opcja nie usuwa zapisanych statystyk ani danych gildii.
+
+Uwaga: Wow pokazuje koszt addona z pomiarow profilera, niekoniecznie chwilowe
+zuzycie CPU. Pomiar najlepiej porownac po /reload i po co najmniej minucie,
+w tej samej lokalizacji i warunkach gry.

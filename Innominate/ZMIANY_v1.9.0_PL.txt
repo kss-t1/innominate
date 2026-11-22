@@ -1,0 +1,21 @@
+INNOMINATE v1.9.0 - ZMIANY
+
+- Nowa zakladka MOJE DOKONANIA na poczatku sekcji ZAKON.
+- Suma PD od uruchomienia kroniki oraz okresy: 1, 3, 7 i 30 dni.
+- Punktacja PvP, Rzemiosla, Dziedzictwa (poziomy), GearScore i questow; bez rajdow.
+- Main + alty na tym samym koncie i z zapisanymi danymi lokalnymi.
+- Grafika dziennego uznania za 100 PD (raz dziennie, po walce).
+- Reczny przycisk pochwalenia sie 30-dniowym wynikiem na /g.
+- W Optymalizacji opcja: Nie naliczaj mi prywatnych dokonan.
+  Domyslnie zliczanie JEST WLACZONE (pole odznaczone).
+- Pamiec: tylko 31 dni podsumowan, wszystkie starsze punkty w sumie lacznej.
+- Postepy bossow teraz jako wewnetrzna zakladka Obecnosci na rajdach.
+- Szukanie grupy PvP przeniesione do Szukania druzyny (zakladka PvP / BG).
+- W PvP nowe LFG/LFM, wybor rol, liczb graczy, BG i poziomu, ogloszenie /g.
+- Obrazek awansu rangi pozostaje na ekranie do recznego zamkniecia.
+- Mechanizm prywatnych punktow nie uruchamia zadan cyklicznych w walce.
+
+UWAGA: Historia naliczana jest od pierwszego wiarygodnego odczytu po instalacji,
+a nie wstecznie. Dane sa lokalne w pliku SavedVariables. Jesli grasz na
+innym komputerze lub osobnym koncie, dane nie lacza sie automatycznie.
+Nie ma publicznego rankingu dokonan. Nie zaleca sie usuwania SavedVariables.

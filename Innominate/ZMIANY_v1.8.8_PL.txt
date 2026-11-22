@@ -1,0 +1,7 @@
+INNOMINATE v1.8.8 (BEZ GUILDMAP)
+- Trwale zapamietuje wykryte postacie i ostatnia wersje w dotychczasowych SavedVariables. Bez wygasania po 15 minutach ani 180 dniach.
+- Wykryci / Niewykryci: brak odpowiedzi nie usuwa potwierdzenia. Wykrycie historyczne nie gwarantuje, ze addon nadal jest zainstalowany.
+- Reczna weryfikacja nie uruchamia synchronizacji rajdow i konfiguracji.
+- Historia uzupelniana z jednego uprawnionego klienta 1.8.8+ przy otwarciu przegladu (raz na sesje/gildie) lub recznie. Pierwotne komunikaty wersji rozglaszane do gildii nie sa powielane.
+- Sygnal operacyjny pozostaje dla rang, aktywnosci i danych wspoldzielonych: co 10 minut zamiast 5.
+- Bez zmiany protokolu, nazwy SavedVariables i oryginalnej grafiki.

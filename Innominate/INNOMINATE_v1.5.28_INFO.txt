@@ -1,0 +1,10 @@
+INNOMINATE v1.5.28 - PvP po main + alty
+* Honor Kills: suma liczb z postaci na koncie maina (potwierdzone alty).
+* World HK: GetStatistic(1551), suma main + alty.
+* K/D Open World: GetStatistic(1551) / GetStatistic(318), sumy przed dzieleniem.
+* Brak danych != 0; ranking nie podaje wyniku, jesli nie ma odczytu.
+* Bez zgonow przy >0 WorldHK wynik INF.
+* R2 + zgodnosc R1: starsze wersje odbieraja dawne HK/craft, ale World HK/KD wymagaja nowego addonu.
+* Ikonki chatu: przyciski ustawien wyłącznie GM/Opiekun; inni tylko podglad.
+* W ustawieniach gildii pierwszy start z ikonami wlaczonymi; juz zapisany wybor GM pozostaje.
+* Wyniki sa weryfikowane tylko w symulacji, wymagaja testu w WoW Forever.

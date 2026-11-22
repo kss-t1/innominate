@@ -1,0 +1,12 @@
+INNOMINATE v1.9.21 - Optymalizacja Config Sync (bez zmiany protokolu)
+
+- Dekodowanie odpowiedzi: adaptacyjne porcje z limitem czasu ~1.3 ms i maksymalnie 24 rekordow na fragment.
+- Akceptowanie odpowiedzi: adaptacyjne porcje, maksymalnie 18 rekordow na fragment.
+- Digest: maksymalnie 3 bucket-y miedzy wznowieniami, wczesniejszy yield po limicie czasu. Wynik i kolejnosc hashy bez zmian.
+- Duze pojedyncze odpowiedzi sa kontynuowane w kolejnej klatce bez dodatkowego 50-ms opoznienia dla kazdego fragmentu.
+- Po oproznieniu kolejki zwalniana jest pamiec indeksu i nie jest planowany pusty callback.
+- Rozszerzony profiler Config: notify changed, listeners, reset, retry held, adopt orphans.
+- Bez utraty unikalnych wiadomosci, bez zmian SavedVariables, formatu pakietow, zasad uprawnien ani synchronizacji podczas walki.
+- Nie zmieniono widoku Listy czlonkow i uproszczonego LFG z 1.9.20.
+
+Test: /inno perf reset; /free reset; /inno perf watch 300; /inno perf; /inno perf details; /free report 20.
