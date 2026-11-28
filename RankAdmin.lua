@@ -1,21 +1,16 @@
--- INNOMINATE / Guild rank administration, secure click route for WoW Forever.
+-- INNOMINATE / Guild rank administration, native chat confirmation for WoW Forever.
 -- The actual rank lives on Blizzard's guild server. This module does not
 -- modify or forge guild roster records or bypass guild permissions.
--- WoW Forever protects C_GuildInfo.Promote/Demote from insecure Lua. Instead,
--- a real click on a SecureActionButtonTemplate executes Blizzard's native
--- /gpromote or /gdemote guild command, as in the supported GuildAtlas route.
--- A separate confirmation click avoids trying to execute secure actions from
--- an ordinary actionMenu callback. No Communities UI needs to be opened.
+-- Prepare a native slash command; only the player submits it with Enter.
 local _, ns = ...
 local A = {}
 ns.RankAdmin = A
 
-local CLOCK_LIMIT = 12
+local CLOCK_LIMIT = 60
 local MAX_RANK_STEPS = 12
 local MAX_MACRO = 255
 local active = nil
-local dialog, watcher
-local blockedDuringAttempt = false
+local dialog
 
 local function say(message, warn)
     ns.print(message, warn and (ns.C and ns.C.warn) or (ns.C and ns.C.ok))
@@ -110,7 +105,7 @@ local function currentRank(name)
         if ok and type(count) == "number" then
             for i = 1, math.min(count, 2000) do
                 local got, n, _, index = pcall(GetGuildRosterInfo, i)
-                if got and type(n) == "string" and n == name and type(index) == "number" then
+                if got and type(n) == "string" and (n == name or (ns.Store.canonical and ns.Store.canonical(n) == name)) and type(index) == "number" then
                     return index
                 end
             end
@@ -129,22 +124,19 @@ local function requestRoster()
 end
 
 local function stopTracking(message, warn)
-    if watcher then watcher:SetScript("OnUpdate", nil) end
     active = nil
     if message then say(message, warn) end
 end
 
--- Called only outside combat.  Unlike v1.5.24, prepare the command
--- *before* a protected click: setting macrotext in PreClick proved unreliable
--- with the Forever client's secure execution order.
-local function armSecure(command)
-    if not dialog or not dialog.apply or inCombat() then return false end
-    local button = dialog.apply
-    local ok = pcall(function()
-        button:SetAttribute("type", "macro")
-        button:SetAttribute("macrotext", command)
-    end)
-    return ok
+-- Prepare the native chat command outside combat.
+local function canPrepare(command)
+    return dialog ~= nil and not inCombat() and type(command) == "string"
+end
+
+local function commandName(name)
+    -- Forever guild commands use the full character name (including surname),
+    -- not a synthetic roster realm suffix.
+    return ns.Store.bare(name)
 end
 
 local function verify()
@@ -155,22 +147,25 @@ local function verify()
         return
     end
     local direction = active.desired < active.old and -1 or 1
+    if type(r) == "number" and (r - active.desired) * direction > 0 then
+        stopTracking("Ranga zmienila sie poza wybrany cel. Otworz menu ponownie.", true)
+        return
+    end
     if type(r) == "number" and (r - active.old) * direction > 0 then
         -- A real change occurred, but the target is several steps away.
         -- A new hardware click is needed for every further rank level.
-        if watcher then watcher:SetScript("OnUpdate", nil) end
-        active.old = r
+            active.old = r
         active.sent = false
         active.command = (active.kind == "promote" and "/gpromote " or "/gdemote ")
-            .. (ns.addressName and ns.addressName(active.name) or active.name)
-        if not armSecure(active.command) then
+            .. commandName(active.name)
+        if not canPrepare(active.command) then
             stopTracking("Awans czesciowo potwierdzony; nie mozna przygotowac kolejnego kroku. Otworz menu ponownie.", true)
             return
         end
         if dialog then
             dialog.desc:SetText(short(active.name) .. "\nPozostalo "
                 .. math.abs(active.desired - r) .. " stopien/stopnie do rangi " .. active.label
-                .. ".\nKliknij ponownie, aby wykonac kolejny krok.")
+                .. ".\nKliknij, aby wyswietlic komende do samodzielnego wpisania.")
             dialog:Show()
         end
         say("Zmiana jednego stopnia zostala potwierdzona. Kliknij ponownie, aby kontynuowac.")
@@ -183,33 +178,19 @@ local function startTracking()
     active.started = GetTime()
     active.elapsed = 0
     active.lastRequest = 0
-    blockedDuringAttempt = false
     if dialog then dialog:Hide() end
     say("Podjeto probe wykonania komendy dla " .. short(active.name)
-        .. ". Czekam na potwierdzenie serwera (samo klikniecie nie oznacza awansu).")
+        .. ". Wpisz komende samodzielnie lub uzyj natywnego okna gildii. Czekam na potwierdzenie serwera.")
     requestRoster()
-    watcher = watcher or CreateFrame("Frame")
-    watcher:SetScript("OnUpdate", ns.Performance.script("OnUpdate RankAdmin", function(_, elapsed)
-        if not active or not active.sent then
-            watcher:SetScript("OnUpdate", nil)
-            return
-        end
-        active.elapsed = (active.elapsed or 0) + (elapsed or 0)
-        if active.elapsed >= 0.4 then
-            active.elapsed = 0
-            verify()
-        end
-        if active and active.sent and GetTime() - active.started > CLOCK_LIMIT then
-            local cmd = active.command
-            stopTracking("Serwer nie potwierdzil zmiany rangi. "
-                .. (blockedDuringAttempt and "Klient zglosil blokade akcji addonu. " or "")
-                .. "Sprobuj wpisac recznie na czacie: " .. cmd
-                .. ". Jesli reczne polecenie dziala, blokowany jest sposob wykonania przez addon.", true)
-        elseif active and active.sent and GetTime() - active.started > active.lastRequest + 2 then
-            active.lastRequest = GetTime() - active.started
-            requestRoster()
-        end
-    end))
+    local attempt, started = active, active.started
+    ns.Performance.after("Timer RankAdmin confirmation", CLOCK_LIMIT, function()
+        if active ~= attempt or not active.sent or active.started ~= started then return end
+        verify()
+        if active ~= attempt or not active.sent or active.started ~= started then return end
+        local cmd = active.command
+        stopTracking("Serwer nie potwierdzil zmiany rangi. Sprawdz uprawnienia lub uzyj oryginalnego okna gildii. Komenda: " .. cmd, true)
+    end)
+
 end
 
 local function makeDialog()
@@ -241,35 +222,25 @@ local function makeDialog()
     desc:SetJustifyV("MIDDLE")
     f.desc = desc
 
-    -- The secure action is armed by A.prepare(), while not in combat.
-    -- Only a physical click executes the already prepared /gpromote or
-    -- /gdemote. It is NOT a direct protected Lua call.
-    local apply = CreateFrame("Button", nil, f, "SecureActionButtonTemplate,BackdropTemplate")
+    -- Prefill chat; never submit the command from addon code.
+    local apply = CreateFrame("Button", nil, f, "BackdropTemplate")
     apply:SetSize(196, 29)
     apply:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 24, 20)
-    apply:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",
-        edgeFile="Interface\\Tooltips\\UI-Tooltip-Border", edgeSize=10,
-        insets={left=3,right=3,top=3,bottom=3}})
+    apply:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8", edgeFile="Interface\\Tooltips\\UI-Tooltip-Border", edgeSize=10})
     apply:SetBackdropColor(0.045, 0.19, 0.115, 0.98)
     apply:SetBackdropBorderColor(0.76, 0.63, 0.26, 0.94)
     local label = apply:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     label:SetPoint("CENTER")
-    label:SetText("Zatwierdz zmiane rangi")
-    apply:RegisterForClicks("AnyDown", "AnyUp")
-    apply:SetAttribute("type", "macro")
-    apply:SetAttribute("macrotext", "")
-    -- There is intentionally NO PreClick SetAttribute; v1.5.24 prepared
-    -- the command too late on some clients and produced false confirmations.
-    apply:SetScript("PostClick", function(self, _, down)
-        if down then return end
-        if not active then return end
-        if not inCombat() then pcall(self.SetAttribute, self, "macrotext", "") end
-        if inCombat() then
-            say("Nie mozna zmieniac rang podczas walki.", true)
+    label:SetText("Pokaz komende")
+    apply:SetScript("OnClick", function()
+        if not active or active.sent or inCombat() then return end
+        if not hasRight(active.kind) or currentRank(active.name) ~= active.old then
+            stopTracking("Ranga lub uprawnienia sie zmienily. Otworz menu ponownie.", true)
+            f:Hide()
             return
         end
+        say("Wpisz samodzielnie na czacie: " .. active.command)
         startTracking()
-        verify()
     end)
 
     local cancel = CreateFrame("Button", nil, f, "BackdropTemplate")
@@ -285,7 +256,6 @@ local function makeDialog()
     cancelLabel:SetText("Anuluj")
     cancel:SetScript("OnClick", function()
         if active and not active.sent then active = nil end
-        if not inCombat() then pcall(apply.SetAttribute, apply, "macrotext", "") end
         f:Hide()
     end)
 
@@ -335,17 +305,17 @@ function A.prepare(name, desiredRank, desiredName)
     -- lines in a multi-line guild macro. After roster confirmation the
     -- next step is offered as a fresh click.
     local oneStep = (kind == "promote" and "/gpromote " or "/gdemote ")
-        .. (ns.addressName and ns.addressName(current.name) or current.name)
+        .. commandName(current.name)
     active = {name=current.name, old=oldRank, desired=desiredRank, label=desiredName,
         command=oneStep, kind=kind, steps=steps}
-    if not armSecure(oneStep) then
+    if not canPrepare(oneStep) then
         active = nil
-        say("Nie mozna uzbroic bezpiecznego przycisku gildii. Sprobuj recznego /gpromote lub /gdemote.", true)
+        say("Nie mozna przygotowac komendy gildii. Sprobuj recznego /gpromote lub /gdemote.", true)
         return
     end
     f.desc:SetText(short(current.name) .. "\n" .. (current.rankName or "Ranga " .. oldRank)
         .. "  >  " .. desiredName .. "  (" .. steps .. " stopien/stopnie)\n"
-        .. "Kliknij, aby sprobowac wykonac 1 stopien. Serwer musi potwierdzic zmiane.")
+        .. "Kliknij, aby wyswietlic komende. Wpisz ja samodzielnie na czacie.")
     f:Show()
 end
 
@@ -395,19 +365,9 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("GUILD_ROSTER_UPDATE")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
-events:RegisterEvent("ADDON_ACTION_BLOCKED")
-events:RegisterEvent("ADDON_ACTION_FORBIDDEN")
 events:SetScript("OnEvent", function(_, event, culprit, protectedCall)
     if event == "GUILD_ROSTER_UPDATE" then
-        verify()
-    elseif (event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN")
-        and active and active.sent then
-        local c = tostring(culprit or "")
-        local api = tostring(protectedCall or "")
-        if c:find("Innominate") or c:find("INNOMINATE")
-            or api:find("Guild") or api:find("macro") then
-            blockedDuringAttempt = true
-        end
+        if active and active.sent then verify() end
     elseif event == "PLAYER_REGEN_DISABLED" and dialog and dialog:IsShown() then
         if active and not active.sent then active = nil end
         dialog:Hide()

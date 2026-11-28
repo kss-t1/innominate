@@ -215,7 +215,7 @@ function Realms.bare(name)
         return name
     end
 
-    return name:match("^(.-)%-[^%-]+$") or name
+    return name:match("^(.-)%-[^%-]*$") or name
 end
 
 --- The server part of a full name, or nil for a name without one.
@@ -333,9 +333,8 @@ function Realms.learnIds(rows)
     -- taking it for ours would make its id a clash and unusable.
     learn(ns.myGUID and ns.myGUID(), ns.realm())
     for _, r in ipairs(rows) do
-        if type(r.name) == "string" and Realms.serverOf(r.name) then
-            learn(r.guid, Realms.serverOf(r.name))
-        end
+        local server = type(r.name) == "string" and Realms.serverOf(r.name)
+        if server then learn(r.guid, server) end
     end
 
     return ids

@@ -156,10 +156,16 @@ local reading      = false    -- inside a read: any roster event is our own flip
 local echoUntil    = 0        -- GetTime() until which an event may be our flip's echo
 local echoFromLook = false    -- that window was opened by a second look
 local lookQueued   = false
+local rosterEventQueued = false
+local rosterReadSerial = 0
+local changedRowsScratch = {}
 -- A lightweight raw snapshot for identical GUILD_ROSTER_UPDATE bursts.
 -- Keep rank history and activity timestamps even when the UI-derived
 -- member arrays need no rebuild. This never persists to SavedVariables.
 local lastRows
+local previousByGuidScratch, seenGuidScratch = {}, {}
+-- Two private snapshot banks: never overwrite the last accepted read.
+local rowBanks = { { pool = {}, rows = {}, present = {} }, { pool = {}, rows = {}, present = {} } }
 -- LITE: the obsolete last-offline age is not used by any active module,
 -- UI, permission check, rank history or synchronization path. Avoid
 -- calling GetGuildRosterLastOnline for every offline guild member.
@@ -452,48 +458,50 @@ end
 
 --- A value the client gave us but will not let us look at: a secret, as
 --- opposed to nil. The two must never be confused (see readRows).
-local function withheld(value)
-    return value ~= nil and not ns.usable(value)
-end
-
 --- The roster rows. rows.partial: a name or rank was withheld, and taken
 --- as it stands the member would leave the roster, or lose their rank
 --- and every right that comes with it.
 local function readRows()
-    local rows  = {}
+    local bank = rowBanks[1].rows == lastRows and rowBanks[2] or rowBanks[1]
+    local rows, pool, present = bank.rows, bank.pool, bank.present
     local total = GetNumGuildMembers and GetNumGuildMembers()
     total = ns.usable(total) and tonumber(total) or 0
+    local usable, stringValue, rosterInfo = ns.usable, clientString, GetGuildRosterInfo
+    local n, ignored = 0, 0
+    rows.partial = nil
+    for guid in pairs(present) do present[guid] = nil end
 
     for i = 1, total do
-        local name, rankName, rankIndex, level, _, zone, _, _, isOnline, _, classFile, _, _, _, _, _, guid = GetGuildRosterInfo(i)
-
-        if withheld(name) or withheld(rankIndex) then
+        local name, rankName, rankIndex, level, _, zone, _, _, isOnline, _, classFile, _, _, _, _, _, guid = rosterInfo(i)
+        local nameOK, rankOK = usable(name), usable(rankIndex)
+        if (name ~= nil and not nameOK) or (rankIndex ~= nil and not rankOK) then
             rows.partial = true
         end
-
-        name = clientString(name)
-        -- lastOnlineDays was never consumed by Lite. Blizzard's guild UI
-        -- continues to show its own offline information independently.
-        if name and name ~= "" and ns.usable(isOnline) and not isOnline then
-            rosterScan.ignoredAges = rosterScan.ignoredAges + 1
-        end
-        if name and name ~= "" then
-            rows[#rows + 1] = {
-                name      = name,
-                rankName  = clientString(rankName),
-                rankIndex = ns.usable(rankIndex) and tonumber(rankIndex) or nil,
-                level     = ns.usable(level) and tonumber(level) or nil,
-                zone      = clientString(zone),
-                online    = (ns.usable(isOnline) and isOnline) and true or false,
-                class     = clientString(classFile),
-                guid      = clientString(guid),
-            }
+        if nameOK and type(name) == "string" and name ~= "" then
+            local onlineOK = usable(isOnline)
+            if onlineOK and not isOnline then ignored = ignored + 1 end
+            n = n + 1
+            local r = pool[n]
+            if not r then r = {}; pool[n] = r end
+            r.name, r.rankName = name, stringValue(rankName)
+            r.rankIndex = rankOK and tonumber(rankIndex) or nil
+            r.level = usable(level) and tonumber(level) or nil
+            r.zone = stringValue(zone)
+            r.online = onlineOK and isOnline and true or false
+            r.class, r.guid = stringValue(classFile), stringValue(guid)
+            r.full = nil
+            rows[n] = r
+            if r.guid then present[r.guid] = true end
         end
     end
-
+    for i = #rows, n + 1, -1 do rows[i] = nil end
+    -- Release obsolete records after a guild shrinks; bound retained memory.
+    for i = #pool, n + 64, -1 do pool[i] = nil end
+    rows.present = present
     rosterScan.reads = rosterScan.reads + 1
-    rosterScan.lastCount = #rows
-    if #rows > rosterScan.peakCount then rosterScan.peakCount = #rows end
+    rosterScan.ignoredAges = rosterScan.ignoredAges + ignored
+    rosterScan.lastCount = n
+    if n > rosterScan.peakCount then rosterScan.peakCount = n end
     return rows
 end
 
@@ -516,6 +524,7 @@ end
 --- window earned (see TOGGLE_ECHO).
 local function readRoster(secondLook)
     lastRead = GetTime()
+    rosterReadSerial = rosterReadSerial + 1
 
     if IsInGuild and not IsInGuild() then
         clearRoster()
@@ -583,6 +592,7 @@ local function readRoster(secondLook)
     local stable = oldRows and #oldRows == #rows and #members > 0
         and ns.Realms.stats.duplicates == 0
     local same = stable
+    local changedRows, changedCount = changedRowsScratch, 0
     if stable then
         for i = 1, #rows do
             local a, b = rows[i], oldRows[i]
@@ -597,6 +607,8 @@ local function readRoster(secondLook)
             if a.level ~= b.level or a.zone ~= b.zone or a.online ~= b.online
                 or a.class ~= b.class then
                 same = false
+                changedCount = changedCount + 1
+                changedRows[changedCount] = a
             end
         end
     end
@@ -609,15 +621,16 @@ local function readRoster(secondLook)
     -- follow the safe full rebuild and historical permission checks.
     if not stable and oldRows and #oldRows == #rows and #members > 0
         and ns.Realms.stats.duplicates == 0 then
-        local previousByGuid = {}
+        local previousByGuid = previousByGuidScratch
         local valid = true
         for _, old in ipairs(oldRows) do
             if not old.guid or previousByGuid[old.guid] then valid = false; break end
             previousByGuid[old.guid] = old
         end
         if valid then
-            local seen = {}
+            local seen = seenGuidScratch
             stable, same = true, true
+            changedCount = 0
             for _, current in ipairs(rows) do
                 local prior = current.guid and previousByGuid[current.guid]
                 local priorMember = prior and prior.full and byName[prior.full]
@@ -633,17 +646,21 @@ local function readRoster(secondLook)
                     or current.online ~= prior.online or current.class ~= prior.class
                     then
                     same = false
+                    changedCount = changedCount + 1
+                    changedRows[changedCount] = current
                 end
             end
         end
     end
 
+    for k in pairs(previousByGuidScratch) do previousByGuidScratch[k] = nil end
+    for k in pairs(seenGuidScratch) do seenGuidScratch[k] = nil end
     if stable then
         lastRows = rows
         local started = ns.Performance.begin()
         if not same then
-            for i = 1, #rows do
-                local r = rows[i]
+            for i = 1, changedCount do
+                local r = changedRows[i]
                 local m = byName[r.full]
                 if m.level ~= r.level or m.zone ~= r.zone or m.online ~= r.online
                     or m.class ~= r.class then
@@ -657,14 +674,11 @@ local function readRoster(secondLook)
                 end
             end
         end
+        for k in pairs(changedRows) do changedRows[k] = nil end
         ns.Performance.finish("Roster incremental", started)
         if ns.Activity then ns.Activity.recordRoster(members) end
         local startHistory = ns.Performance.begin()
-        local present = {}
-        for _, r in ipairs(rows) do
-            if r.guid then present[r.guid] = true end
-        end
-        if noteRanks(byName, byGUID, present) then
+        if noteRanks(byName, byGUID, rows.present) then
             changed = true
             authRevision = authRevision + 1
         end
@@ -673,13 +687,14 @@ local function readRoster(secondLook)
         return
     end
 
+    for k in pairs(changedRows) do changedRows[k] = nil end
     local startResolve = ns.Performance.begin()
-    local list, map, sigs, ranks = {}, {}, {}, {}
+    local list, map, sigs, ranks, nextGUID = {}, {}, {}, {}, {}
     local Realms = ns.Realms
     local idsStart = ns.Performance.begin()
     local ids = Realms.learnIds(rows)
     ns.Performance.finish("Roster realm IDs", idsStart)
-    local dropped = 0
+    local dropped, duplicateGUID = 0, false
     local buildStart = ns.Performance.begin()
     local reused, created = 0, 0
 
@@ -733,6 +748,10 @@ local function readRoster(secondLook)
 
             list[#list + 1] = m
             map[full]       = m
+            if m.guid then
+                if nextGUID[m.guid] then duplicateGUID = true end
+                nextGUID[m.guid] = m
+            end
             sigs[full]      = sig
 
             if sig ~= signatures[full] then
@@ -753,7 +772,17 @@ local function readRoster(secondLook)
     end
 
     local sortStart = ns.Performance.begin()
-    table.sort(list, byShortName)
+    local sameNames = #list == #members
+    if sameNames then
+        for i = 1, #members do
+            if not map[members[i].name] then sameNames = false; break end
+        end
+    end
+    if sameNames then
+        for i = 1, #members do list[i] = map[members[i].name] end
+    else
+        table.sort(list, byShortName)
+    end
     ns.Performance.finish("Roster sort", sortStart)
 
     -- Retain the previous name index to decide whether rebuilding the
@@ -781,10 +810,11 @@ local function readRoster(secondLook)
     Realms.stats.duplicates = dropped
 
     local before = byGUID
-    byGUID = {}
-    for _, m in pairs(map) do
-        if m.guid then
-            byGUID[m.guid] = m
+    byGUID = nextGUID
+    if duplicateGUID then
+        byGUID = {}
+        for _, m in pairs(map) do
+            if m.guid then byGUID[m.guid] = m end
         end
     end
 
@@ -804,12 +834,7 @@ local function readRoster(secondLook)
     -- moved in Guild Control: the rank history (CHANGES IN LEADERSHIP).
     -- Every row's GUID goes along, a row left out above included: that
     -- member is still in the guild.
-    local present = {}
-    for _, r in ipairs(rows) do
-        if r.guid then
-            present[r.guid] = true
-        end
-    end
+    local present = rows.present
     local startHistory = ns.Performance.begin()
     if noteRanks(map, before, present) then
         changed = true
@@ -856,9 +881,9 @@ function Store.refresh(force)
             readQueued = true
             ns.Performance.after("Timer Store:852", READ_GAP - (GetTime() - lastRead), function()
                 readQueued = false
-                local started = ns.Performance.begin()
-                readRoster()
-                ns.Performance.finish("Roster", started)
+                -- A forced or echo read may have happened meanwhile. Recheck
+                -- the debounce instead of repeating a full scan immediately.
+                Store.refresh()
             end)
         end
 
@@ -1052,7 +1077,7 @@ local historyAsync = { jobs = {}, active = nil, sliceAt = 0, yieldOK = false }
 function historyAsync.checkpoint()
     if not historyAsync.yieldOK then return end
     local now = (type(debugprofilestop) == "function" and debugprofilestop()) or GetTime() * 1000
-    if now - historyAsync.sliceAt >= 0.70 then
+    if now - historyAsync.sliceAt >= 0.35 then
         coroutine.yield()
         historyAsync.sliceAt = (type(debugprofilestop) == "function" and debugprofilestop()) or GetTime() * 1000
     end
@@ -1494,35 +1519,45 @@ local function entries()
     for guid in pairs(h.members) do
         guids[#guids + 1] = guid
         scanned = scanned + 1
-        if scanned % 32 == 0 then historyAsync.checkpoint() end
+        if scanned % 16 == 0 then historyAsync.checkpoint() end
     end
+    historyAsync.checkpoint()
+    local sortStarted = ns.Performance.begin()
     table.sort(guids)
+    ns.Performance.finish("History H sort GUIDs", sortStarted)
     historyAsync.checkpoint()
 
     for rankIndex, guid in ipairs(guids) do
-        if rankIndex % 12 == 0 then historyAsync.checkpoint() end
+        if rankIndex % 3 == 0 then historyAsync.checkpoint() end
         local e = h.members[guid]
-        local last = e.ch[#e.ch]
-        local name = (last and last.r == LEFT) and e.name or nil
-        for n, c in ipairs(e.ch) do
-            list[#list + 1] = memberText(guid, c, name)
-            bare[#bare + 1] = memberText(guid, c)
-            if n % 12 == 0 then historyAsync.checkpoint() end
+        if e then
+            local last = e.ch[#e.ch]
+            local name = (last and last.r == LEFT) and e.name or nil
+            for n, c in ipairs(e.ch) do
+                local encoded = memberText(guid, c)
+                bare[#bare + 1] = encoded
+                list[#list + 1] = name and (encoded .. "," .. name) or encoded
+                if n % 6 == 0 then historyAsync.checkpoint() end
+            end
         end
     end
     for _, mv in ipairs(h.moves) do
-        list[#list + 1] = moveText(mv)
-        bare[#bare + 1] = moveText(mv)
+        local encoded = moveText(mv)
+        list[#list + 1] = encoded
+        bare[#bare + 1] = encoded
     end
 
+    historyAsync.checkpoint()
+    local sortStarted = ns.Performance.begin()
     table.sort(bare)
+    ns.Performance.finish("History H sort digest", sortStarted)
     historyAsync.checkpoint()
     local d, chars = 5381, 0
     for _, text in ipairs(bare) do
         for i = 1, #text do
             d = (d * 33 + text:byte(i)) % 4294967296
             chars = chars + 1
-            if chars % 512 == 0 then historyAsync.checkpoint() end
+            if chars % 128 == 0 then historyAsync.checkpoint() end
         end
         d = (d * 33 + 10) % 4294967296
     end
@@ -1536,7 +1571,10 @@ local function sendHistory(payload, urgent)
         return nil
     end
 
-    return comms.sendLarge("H", payload, "GUILD", nil, urgent)
+    local started = ns.Performance.begin()
+    local result = comms.sendLarge("H", payload, "GUILD", nil, urgent)
+    ns.Performance.finish("History H send", started)
+    return result
 end
 
 --- Rank index i as laid out at fromT, as laid out at toT.
@@ -1930,7 +1968,7 @@ local function onHistory(payload, sender, channel)
     local parts = {}
     for part in (payload .. "^"):gmatch("([^%^]*)%^") do
         parts[#parts + 1] = part
-        if #parts % 32 == 0 then historyAsync.checkpoint() end
+        if #parts % 16 == 0 then historyAsync.checkpoint() end
     end
 
     local mode = parts[1]
@@ -1956,7 +1994,10 @@ local function onHistory(payload, sender, channel)
         local place = placeFor(sender)
         local p = { theirs = theirs, since = GetTime(), late = place >= ANSWER_PLACES }
         pendingHistory[sender] = p
+        local answerGuild = ns.guildKey()
         ns.Performance.after("Timer Store:1929", 1 + math.min(place, 20) * ANSWER_STEP + math.random(), function()
+            if answerGuild ~= ns.guildKey() or pendingHistory[sender] ~= p then return end
+            historyAsync.jobs[#historyAsync.jobs + 1] = { guild = answerGuild, work = function()
             if pendingHistory[sender] ~= p then
                 return
             end
@@ -1968,6 +2009,8 @@ local function onHistory(payload, sender, channel)
             if #now > 0 and d ~= p.theirs then
                 sendHistory("a^" .. sender .. "^" .. d .. "^" .. table.concat(now, "^"))
             end
+            end }
+            historyAsync.schedule()
         end)
     elseif mode == "a" then
         local asker, theirs = parts[2], parts[3]
@@ -2023,7 +2066,7 @@ function historyAsync.run()
             return
         end
         historyAsync.active = { guild = job.guild,
-            thread = coroutine.create(function() onHistory(job.payload, job.sender, job.channel) end) }
+            thread = coroutine.create(job.work or function() onHistory(job.payload, job.sender, job.channel) end) }
     end
     local active = historyAsync.active
     if active.guild ~= ns.guildKey() then
@@ -2057,7 +2100,7 @@ local function queuedHistory(payload, sender, channel)
         -- started yet. Preserve all full snapshots / actual rank changes.
         for i = #historyAsync.jobs, 1, -1 do
             local job = historyAsync.jobs[i]
-            if job.sender == sender and job.payload:sub(1, 2) == "q^" then
+            if job.sender == sender and job.payload and job.payload:sub(1, 2) == "q^" then
                 job.payload = payload
                 return
             end
@@ -2260,16 +2303,35 @@ ns.on("GUILD_ROSTER_UPDATE", function()
     if GetTime() < echoUntil then
         if not echoFromLook and not lookQueued then
             lookQueued = true
+            local observedRead = lastRead
             ns.Performance.after("Timer Store:2162", READ_GAP, function()
                 lookQueued = false
-                readRoster(true)
+                -- A newer successful attempt already earned the second look.
+                if lastRead == observedRead or not lastRows then
+                    local started = ns.Performance.begin()
+                    readRoster(true)
+                    ns.Performance.finish("Roster", started)
+                end
             end)
         end
 
         return
     end
 
-    Store.refresh()
+    -- Routine event bursts share one short, bounded deferred refresh.
+    -- Initial login, explicit refreshes and rank/guild events retain their
+    -- original path. A newer read supersedes this queued event.
+    if not selfRead or not lastRows then
+        Store.refresh()
+        return
+    end
+    if readQueued or rosterEventQueued then return end
+    rosterEventQueued = true
+    local serial = rosterReadSerial
+    ns.Performance.after("Roster event deferred", 0.05, function()
+        rosterEventQueued = false
+        if serial == rosterReadSerial then Store.refresh() end
+    end)
 end)
 
 -- Joined, left, or changed rank.

@@ -86,7 +86,7 @@ end
 function M.tooltip(tip)
     local gold, dim = S.colour.gold, S.colour.dim
 
-    tip:AddLine("INNOMINATE LITE | " .. ns.VERSION, gold[1], gold[2], gold[3])
+    tip:AddLine("INNOMINATE | " .. ns.VERSION, gold[1], gold[2], gold[3])
 
     local me = ns.me()
     if not ns.myGuild() then

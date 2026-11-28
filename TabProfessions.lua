@@ -242,12 +242,7 @@ local function whisper(name)
 end
 
 local function invite(name)
-    local target = ns.addressName(name)
-    if C_PartyInfo and C_PartyInfo.InviteUnit then
-        C_PartyInfo.InviteUnit(target)
-    elseif InviteUnit then
-        InviteUnit(target)
-    end
+    return ns.invitePlayer(name)
 end
 
 --- The line beside the buttons: text, and whether it is a success.
@@ -430,7 +425,7 @@ local function crafterMenu(row, c, spell)
     local why = (not c.whisper) and L[TEXT.OFFLINE]:format(short(c.player)) or nil
     ns.UI.actionMenu(anchor, short(c.player), {
         { label = L["Whisper"], disabled = why ~= nil, tip = why, onClick = function() whisper(c.whisper) end },
-        { label = L["Invite to group"], disabled = why ~= nil, tip = why, onClick = function() invite(c.whisper) end },
+        { label = "Zapros do druzyny", disabled = why ~= nil, tip = why, onClick = function() invite(c.whisper) end },
         { label = L["Request it…"], onClick = function() Tab.request(spell) end },
     })
 end
@@ -1554,7 +1549,7 @@ local function build(pane)
     end
 
     -- Explicit, opt-in recipe snapshot: no background scan of tradeskills.
-    pane.refreshMine = tipButton(pane, L["Refresh my professions"], 183, "primary")
+    pane.refreshMine = tipButton(pane, "Wczytanie profesji", 183, "primary")
     pane.refreshMine:SetPoint("TOPLEFT", pane, "TOPLEFT", 169, 0)
     pane.refreshMine.tip = ns.Lkey("Starts a 4-minute manual refresh. Open each of your own profession windows. Already shared recipes stay searchable while their crafters are offline.")
     pane.refreshMine:SetScript("OnClick", function()
@@ -1726,7 +1721,7 @@ Tab.tab = {
     label   = ns.Lkey("Professions"),
     short   = "prof",
     group   = "guild",
-    icon    = "Interface\\Icons\\Trade_Engineering",
+    icon    = "Interface\\AddOns\\Innominate\\Assets\\TabProfessions.tga",
     order   = 5,
     build   = build,
     refresh = refresh,

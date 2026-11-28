@@ -52,7 +52,7 @@ local ADDON_NAME, ns = ...
 local L = ns.L
 
 ns.ADDON_NAME = ADDON_NAME
-ns.LITE = true
+ns.LITE = false
 
 local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 ns.VERSION  = (getMetadata and getMetadata(ADDON_NAME, "Version")) or "1.4.1"
@@ -164,6 +164,36 @@ function ns.addressName(name)
     end
 
     return name
+end
+
+-- Explicit user click only. Prefer the current PartyInfo API; do not
+-- route through the chat edit box, macros, timers or the invite queue.
+function ns.invitePlayer(name)
+    if not ns.usable(name) or type(name) ~= "string" then return false end
+    local target = name:match("^%s*(.-)%s*$")
+    -- A blank realm in the internal Name-Realm key leaves a trailing
+    -- separator. Never pass that separator to the invitation API.
+    target = target:gsub("%-+%s*$", ""):gsub("%s+$", "")
+    if target == "" or target:find("[%c|]") then return false end
+    -- Forever uses two-word character names. Strip only our own realm,
+    -- never split at a space or discard another realm's suffix.
+    local base, suffix = target:match("^(.*)%-([^%-]+)$")
+    local ownRealm = ns.realm()
+    if base and ownRealm and suffix:lower():gsub("%s", "") == ownRealm:lower():gsub("[%s%-]", "") then
+        target = base
+    end
+    local fn = C_PartyInfo and C_PartyInfo.InviteUnit
+    if type(fn) ~= "function" then fn = InviteUnit end
+    if type(fn) ~= "function" then
+        ns.print("Klient nie udostepnia API zaproszen.")
+        return false
+    end
+    local ok, err = pcall(fn, target)
+    if not ok then
+        ns.print("Zaproszenie nie zostalo wykonane: " .. tostring(err))
+        return false
+    end
+    return true -- request submitted, not confirmation of group membership
 end
 
 --- This character's GUID, or nil if the client will not show it.
@@ -1097,6 +1127,9 @@ function NC.canSend() return NC.canTransfer() end
 function NC.canReceive() return NC.canTransfer() end
 local lastResumeSync
 function NC.refreshMode(wasHidden)
+    if NC.canTransfer() and wasHidden and ns.Alts and ns.Alts.networkResume then
+        ns.Alts.networkResume()
+    end
     if ns.Comms and ns.Comms.clearPending and not NC.canTransfer() then
         ns.Comms.clearPending()
     elseif ns.Comms and ns.Comms.refresh and NC.canTransfer() and wasHidden then

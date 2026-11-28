@@ -78,6 +78,19 @@ function GF.groupSize()
   local n=GetNumGroupMembers and GetNumGroupMembers() or 0
   return math.max(1,ns.usable(n) and tonumber(n) or 0)
 end
+-- Manual player actions only; no automatic invites or network queues.
+function GF.mayInvite()
+  if not IsInGroup or not IsInGroup() then return true end
+  return (UnitIsGroupLeader and UnitIsGroupLeader("player")) or
+         (UnitIsGroupAssistant and UnitIsGroupAssistant("player")) or false
+end
+function GF.invite(name) return ns.invitePlayer(name) end
+function GF.whisper(name)
+  local target = ns.addressName(name)
+  if not target then return end
+  if ChatFrame_SendTell then ChatFrame_SendTell(target)
+  elseif ChatFrame_OpenChat then ChatFrame_OpenChat("/w " .. target .. " ") end
+end
 function GF.inBattleground()
   if not IsInInstance then return false end
   local inside,kind=IsInInstance()

@@ -1,0 +1,1 @@
+1.10.6: Bezpieczna reczna komenda /invite w menu czlonkow, profesji i LFG. Przywrocono brakujace pomocnicze funkcje UI LFG bez automatycznych kolejek. Zachowano diagnostyke profesji z 1.10.5.

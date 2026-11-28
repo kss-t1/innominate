@@ -63,7 +63,7 @@ local function detailNote()
     elseif state.category == "quests" then
         return "Ukonczone questy: suma maina i potwierdzonych altow. Brak odczytu = wynik czesciowy."
     elseif state.category == "legacy" then
-        return "Suma poziomow wszystkich postaci gracza w gildii. Main + potwierdzone alty; Twoje wlasne alty liczone sa tez lokalnie."
+        return "Main + alty potwierdzone przez obie postacie. Brak linkow? /inno rankingi alty; /inno altsrepair na mainie i altach."
     end
     return "INNOMINATE GS: ostatni raport z wlasnego kalkulatora. Nie jest identyczny z GearScore Forever."
 end
@@ -275,7 +275,15 @@ local function refresh(pane)
     else
         pane.myRank.value:SetText(dim("Poza rankingiem - brak Twojego wyniku"))
     end
-    pane.summary:SetText(gold(LABEL[cat]).."    "..dim(tostring(#rankings)..((cat ~= "gs") and " graczy z wynikiem" or " postaci z wynikiem")))
+    local summary = tostring(#rankings)..((cat ~= "gs") and " graczy z wynikiem" or " postaci z wynikiem")
+    if cat == "legacy" then
+        local links = ns.Alts and ns.Alts.linkStats and ns.Alts.linkStats()
+        if links then
+            summary = summary .. ("  |  potwierdzone alty: %d  |  oczekujace: %d")
+                :format(links.confirmedAlts, links.pendingAlts)
+        end
+    end
+    pane.summary:SetText(gold(LABEL[cat]).."    "..dim(summary))
     local help = detailNote()
     if (cat == "world" or cat == "kd") and #rankings == 0 then
         help = help.."  Brak odczytu? /innominate rankingi statpvp"

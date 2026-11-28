@@ -83,7 +83,13 @@ local NOT_MINE = ns.Lkey("That isn't one of your characters in this guild.")
 
 local index         -- { claim, alts } read off the L items; nil until asked for again
 local indexFor      -- the guild key it was read for
-local published = {}    -- guild key -> what was published there this session (wanted's signature)
+local linkStatsCache -- one inexpensive summary per lazily rebuilt L index
+local linkStatsFor
+local published = {}    -- guild key -> the signature written locally this session
+local announced = {}    -- guild key -> compact L packet was queued while transfers were enabled
+local publishAttempt = {} -- bounded retries if a published L disappears or is overwritten
+local manualAt = {}       -- suppress accidental repeated manual resync
+
 
 local function noop() end
 
@@ -95,6 +101,8 @@ end
 --- guild may have changed.
 local function forget()
     index = nil
+    linkStatsCache = nil
+    linkStatsFor = nil
 end
 
 --- The links as the shared copy holds them: claim[character] = the main
@@ -135,6 +143,42 @@ end
 
 local function onRoster(name)
     return ns.Store.member(name) ~= nil
+end
+
+-- One-pass diagnostics for guild ranking grouping; calculated ONLY when
+-- explicitly requested by a visible leaderboard or a slash command.
+-- The same verified two-sided links used for scores are counted here.
+-- No guild-wide request, timer, chat message or additional roster scan.
+function Alts.linkStats()
+    local ix = links()
+    if linkStatsCache and linkStatsFor == ix then return linkStatsCache end
+    local stats = { claims = 0, mains = 0, confirmedAlts = 0, pendingAlts = 0 }
+    local pending = {}
+    for char, main in pairs(ix.claim) do
+        stats.claims = stats.claims + 1
+        if char == main then
+            stats.mains = stats.mains + 1
+        elseif type(main) == "string" and onRoster(char) then
+            if ix.claim[main] == main and ix.alts[main] and ix.alts[main][char]
+                and onRoster(main) then
+                stats.confirmedAlts = stats.confirmedAlts + 1
+            else
+                pending[char] = true
+            end
+        end
+    end
+    for main, chars in pairs(ix.alts) do
+        if onRoster(main) then
+            for char in pairs(chars) do
+                if onRoster(char) and ix.claim[char] ~= main then
+                    pending[char] = true
+                end
+            end
+        end
+    end
+    for _ in pairs(pending) do stats.pendingAlts = stats.pendingAlts + 1 end
+    linkStatsCache, linkStatsFor = stats, ix
+    return stats
 end
 
 --- Is alt linked to main (names without realm)? Both ends, both on the
@@ -453,6 +497,76 @@ local function linkItem(isMain, mainName, names)
     return { guid = guid, main = mine, alts = alts }
 end
 
+-- Compare the precise main/alt claim, not just our in-memory
+-- signature. Old 1.10.0 could lose a pending C packet when the panel was
+-- closed, leaving a locally "published" link invisible to others.
+local function sameLink(existing, desired)
+    if type(existing) ~= "table" or type(desired) ~= "table"
+        or existing.guid ~= desired.guid or existing.main ~= desired.main then
+        return false
+    end
+    local found, expected = {}, {}
+    for _, name in ipairs(existing.alts or {}) do found[name] = true end
+    for _, name in ipairs(desired.alts or {}) do expected[name] = true end
+    for name in pairs(found) do if not expected[name] then return false end end
+    for name in pairs(expected) do if not found[name] then return false end end
+    return true
+end
+
+-- Called once when a deliberately paused client resumes guild traffic.
+-- No expensive roster scan, timer, or periodic rebroadcast is added.
+function Alts.networkResume()
+    local gk = ns.guildKey()
+    if not gk then return end
+    announced[gk] = nil
+    Alts.check()
+end
+
+-- Optional on-demand health check for the guild and our account.
+function Alts.diagnostics()
+    local gk = ns.guildKey()
+    local mine = Alts.mine()
+    local summary = Alts.linkStats()
+    local claims, mains, confirmed = summary.claims, summary.mains, 0
+    local Config = ns.Config
+    for _, e in ipairs(mine) do
+        if e.linked then confirmed = confirmed + 1 end
+    end
+    return {
+        guild = gk, localCount = #mine, localConfirmed = confirmed,
+        guildClaims = claims, guildMains = mains,
+        verifiedGuildAlts = summary.confirmedAlts, pendingGuildAlts = summary.pendingAlts,
+        ready = (Config and Config.compared and Config.compared()) and true or false,
+        transferable = not ns.NetworkControl or ns.NetworkControl.canTransfer(),
+        members = ns.Store and #ns.Store.members() or 0,
+        characters = mine,
+    }
+end
+
+-- Manual repair only for the current character: each L item is owned
+-- by that character, so we never forge another person's alt links.
+function Alts.repair()
+    if ns.NetworkControl and not ns.NetworkControl.canTransfer() then
+        return false, "Transmisja danych jest wstrzymana w Optymalizacji."
+    end
+    local gk = ns.guildKey()
+    if not gk then return false, "Nie znaleziono gildii." end
+    if not (ns.Config and ns.Config.compared and ns.Config.compared()
+        and ns.Store.selfRead()) then
+        if ns.Config and ns.Config.request then ns.Config.request() end
+        return false, "Synchronizacja jeszcze trwa. Odswiez i sprobuj ponownie po odczycie gildii."
+    end
+    local now = GetTime()
+    if manualAt[gk] and now - manualAt[gk] < 60 then
+        return false, "Ponowna publikacja zostala juz niedawno zlecona (maks. raz na minute)."
+    end
+    manualAt[gk], published[gk], announced[gk] = now, nil, nil
+    local ok = Alts.check()
+    return ok and true or false,
+        ok and "Wyslano lub ponownie ogloszono powiazanie aktywnej postaci."
+            or "Nie udalo sie wyslac. Sprawdz /inno comms oraz ustawienia synchronizacji."
+end
+
 --- Publish our link if one of the moments in the header has come (and
 --- the gate is open). True if a link was put (or found unchanged).
 function Alts.check()
@@ -460,19 +574,39 @@ function Alts.check()
     if not (Config and Config.compared and Config.compared() and Store.selfRead()) then
         return false
     end
-
-    local sig, isMain, mainName, names = wanted()
-    local gk = ns.guildKey()
-    if not sig or published[gk] == sig then
+    -- Never report an item as delivered while the wire is stopped.
+    if ns.NetworkControl and not ns.NetworkControl.canTransfer() then
         return false
     end
 
-    local ok = Config.put(Config.linkKey(ns.me()), linkItem(isMain, mainName, names))
-    forget()
-    if ok then
+    local sig, isMain, mainName, names = wanted()
+    local gk = ns.guildKey()
+    if not sig or not gk then return false end
+
+    local key = Config.linkKey(ns.me())
+    local desired = linkItem(isMain, mainName, names)
+    local actual = Config.item(key)
+    if sameLink(actual, desired) then
         published[gk] = sig
+        -- Even unchanged saved links need one light C advertisement per
+        -- session / resume: it restores a packet lost in Lite's pause mode.
+        if not announced[gk] and Config.announceOwnLink then
+            announced[gk] = Config.announceOwnLink() and true or nil
+        end
+        return announced[gk] == true
     end
 
+    -- If another change removed an item after we made it locally, retry
+    -- only after a grace period, not once per UI notification.
+    local now = GetTime()
+    if published[gk] == sig and publishAttempt[gk]
+        and now - publishAttempt[gk] < 45 then return false end
+    publishAttempt[gk] = now
+    local ok = Config.put(key, desired, nil, {replace = true})
+    forget()
+    if ok then
+        published[gk], announced[gk] = sig, true
+    end
     return ok and true or false
 end
 
@@ -492,7 +626,7 @@ end
 -- A remove all takes every link: ours goes out again.
 if Config and Config.onReset then
     Config.onReset(function()
-        published = {}
+        published, announced, publishAttempt = {}, {}, {}
         forget()
         Alts.check()
     end)

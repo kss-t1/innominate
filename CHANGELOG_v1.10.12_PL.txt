@@ -1,0 +1,1 @@
+1.10.12 - Poprawiono obsluge pustego sufiksu serwera przy publikacji profesji i identyfikacji postaci. Zastapiono filtr ostatniego logowania przyciskami Wszyscy / Online / Offline. Usunieto zolty pasek wyboru roli, poprawiono kontrast filtrow. Ograniczono powtarzanie bledow publikacji. Zachowano reczne skanowanie receptur i 45-minutowy cache rankingow.

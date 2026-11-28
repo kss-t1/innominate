@@ -1,0 +1,6 @@
+INNOMINATE LITE 1.10.4
+- Automatyczne skanowanie po otwarciu okna profesji, limit 60 minut na postac/profesje po udanym zapisie; reczne odswiezenie nadal mozliwe.
+- Male porcje (5 receptur, cel 0.5 ms), anulowanie po zamknieciu okna lub podczas walki, mniejsze porcje odczytu reagentow.
+- Odczyt limitu umiejetnosci z dostepnego API, bez przypomnien o recepturach profesji zbierackich.
+- Zmiany rang: wyswietlanie polecenia do samodzielnego wpisania, bez modyfikacji pola czatu i bez wykonywania chronionej funkcji przez addon. Natywne okno gildii nadal dostepne.
+- Zachowane mechanizmy synchronizacji i SavedVariables.

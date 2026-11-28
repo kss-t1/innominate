@@ -92,6 +92,18 @@ local LABEL_W = 150    -- a button row's label, before its buttons
 -- The language (Locales/Locale.lua, settings.language): nil or "auto"
 -- is the client's. Each language's own name is the same in both, so
 -- only Automatic is translated (where it is drawn: language(), below).
+local ALERT_MODES = {
+    { key = "full", label = ns.Lkey("Full"),      width = 52,
+      tip = ns.Lkey("A line in chat, a raid warning with its sound, the game's icon flashing, and a popup (after the fight, if you're in one) that opens Raid Signups.") },
+    { key = "chat", label = ns.Lkey("Chat only"), width = 76, tip = ns.Lkey("The line in chat, and nothing else.") },
+    { key = "off",  label = ns.Lkey("Off"),       width = 52, tip = ns.Lkey("No raid alerts on this computer.") },
+}
+local ALERT_LEADS  = { 30, 15, 10, 5 }
+local DEFAULT_LEAD = 15
+local LEAD_W       = 36
+local ALERTS_FOR   = ns.Lkey("For raids you're signed up for (coming, tentative or late) or in the lineup of, on whichever of your characters you're on, and once for all of them. This computer only.")
+
+
 local LANGUAGES = {
     { key = "pl", label = "Polski (bez polskich liter)", width = 190,
       tip = ns.Lkey("The addon in Polish, whatever the client's language.") },
@@ -450,6 +462,32 @@ end
 -- now on follows it. This tab is built again at once (rebuild), the tab
 -- on screen redraws (ns.notify); what other tabs drew before keeps its
 -- words until they redraw, or a /reload.
+local function alertMode()
+    if ns.RaidAlert and ns.RaidAlert.mode then
+        return ns.RaidAlert.mode()
+    end
+
+    local v = ns.settings.raidAlerts
+
+    return (v == "chat" or v == "off") and v or "full"
+end
+
+local function alertLead()
+    if ns.RaidAlert and ns.RaidAlert.lead then
+        return ns.RaidAlert.lead()
+    end
+
+    local v = tonumber(ns.settings.raidAlertLead)
+    for _, minutes in ipairs(ALERT_LEADS) do
+        if v == minutes then
+            return v
+        end
+    end
+
+    return DEFAULT_LEAD
+end
+
+
 local function language(sec)
     local reload = L["Tabs drawn after the change follow it; type /reload to apply it everywhere."]
     local options = {}
@@ -506,6 +544,32 @@ local function callToArms(sec)
 end
 
 -- Crafting alerts only; automatic LFG/BG notices were removed in v1.9.19.
+local function raidAlerts(sec)
+    local modes, leads = {}, {}
+    for i, m in ipairs(ALERT_MODES) do
+        local label = L[m.label]
+        modes[i] = { key = m.key, label = label, width = m.width,
+                     title = L["Raid alerts: %s"]:format(label), lines = { L[m.tip], L[ALERTS_FOR] } }
+    end
+    for i, minutes in ipairs(ALERT_LEADS) do
+        leads[i] = { key = minutes, label = tostring(minutes), width = LEAD_W,
+                     title = L["First raid alert: %d minutes before"]:format(minutes),
+                     lines = { L["The first raid alert comes this long before the start, and another at the start."] } }
+    end
+
+    local ways = sec.choice(L["Raid alerts"], L["for the raids you're going to"], modes,
+        alertMode,
+        function(key) ns.settings.raidAlerts = key end)
+    local lead = sec.choice(L["First alert"], L["minutes before the start, then one at it"], leads,
+        alertLead,
+        function(key) ns.settings.raidAlertLead = key end,
+        function() return alertMode() ~= "off" end)
+
+    W.alertsRow, W.alertModes, W.alertsLabel, W.alertsHint = ways.row, ways.buttons, ways.label, ways.hint
+    W.leadRow, W.alertLeads, W.leadLabel, W.leadHint = lead.row, lead.buttons, lead.label, lead.hint
+end
+
+
 local function chatLines(sec)
     W.craftNotice = sec.checkbox(L["Craft requests: a chat line when a guildmate asks for something I can make"],
         function() return ns.settings.craftNotices ~= false end,
@@ -548,6 +612,7 @@ local function build(pane)
 end
 
 -- The tab's own sections, in the first slots (titles drawn as L[title]).
+Settings.section("alerts", ns.Lkey("Raid alerts"), 10, raidAlerts)
 Settings.section("chat",     ns.Lkey("Chat lines"),      30, chatLines)
 Settings.section("minimap",  ns.Lkey("Minimap"),         50, minimap)
 

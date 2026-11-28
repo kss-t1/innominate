@@ -82,8 +82,12 @@ function A.recordRoster(members,stamp)
     for _,m in ipairs(members) do
         if m.online then
             online=online+1
-            local id=charID(m)
-            if id and put(d,id) then dirty=true end
+            -- Existing daily IDs have already passed validation. Avoid two
+            -- pattern checks for every unchanged online member on each scan.
+            if not (m.guid and d.ids[m.guid]) then
+                local id=charID(m)
+                if id and not d.ids[id] and put(d,id) then dirty=true end
+            end
         end
     end
     -- Record only the simultaneous count in this actual full-roster observation.

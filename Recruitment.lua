@@ -269,17 +269,20 @@ local CHAT_EVENTS={"CHAT_MSG_GUILD", "CHAT_MSG_OFFICER", "CHAT_MSG_SAY", "CHAT_M
 -- Roster change tracking. First roster read initializes baseline; never
 -- welcome every character from a 300+ member guild at login.
 local previousGuild, previousRoster, lastWelcomes, lastSent = nil,nil,{},0
-local function electedGreeter()
-    local list=ns.Store and ns.Store.members() or {}
-    local eligible={}
-    for _,m in ipairs(list) do
-        local rank=tonumber(m.rankIndex)
-        if m.online and rank and R.canUse() and rank<=(tonumber(guildStore().accessRank) or 1) then
-            eligible[#eligible+1]={name=m.name,rank=rank}
+local function electedGreeter(list)
+    if not R.canUse() then return false end
+    local settings = guildStore()
+    local limit = tonumber(settings and settings.accessRank) or 1
+    local bestName, bestRank
+    for _, m in ipairs(list) do
+        local rank = tonumber(m.rankIndex)
+        if m.online and rank and rank <= limit then
+            if not bestRank or rank < bestRank or (rank == bestRank and m.name < bestName) then
+                bestName, bestRank = m.name, rank
+            end
         end
     end
-    table.sort(eligible,function(a,b) if a.rank~=b.rank then return a.rank<b.rank end return a.name<b.name end)
-    return eligible[1] and eligible[1].name==ns.me()
+    return bestName ~= nil and bestName == ns.me()
 end
 local function rosterChanged()
     if not sameGuild() then previousGuild=nil; previousRoster=nil; return end
@@ -296,7 +299,7 @@ local function rosterChanged()
     end
     previousRoster=current
     if #newNames==0 or not R.canUse() or not guildStore().welcome then return end
-    if not electedGreeter() then return end
+    if not electedGreeter(members) then return end
     table.sort(newNames)
     for _,name in ipairs(newNames) do
         local now=time()

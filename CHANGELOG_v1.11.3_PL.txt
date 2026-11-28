@@ -1,0 +1,5 @@
+INNOMINATE 1.11.3 — Roster latency
+- Zwykle zdarzenia GUILD_ROSTER_UPDATE grupowane przez 50 ms; dotychczasowy limit odczytu pozostaje.
+- Aktualizacja stabilnego rosteru dotyka tylko zmienionych rekordow, takze po zmianie kolejnosci GUID.
+- Pelny odczyt, historia rang, uprawnienia, rajdy i synchronizacja pozostaja bez zmian.
+- Nowy pomiar Roster event deferred.

@@ -119,6 +119,12 @@ local RIGHTS = {
     { field = "ranksEdit",      key = "edit",   letter = "e", head = ns.Lkey("Set others'\nroles"),
       label = ns.Lkey("Edit others' roles"), short = ns.Lkey("Roles"),   verb = ns.Lkey("set other members' roles"),
       word = ns.Lkey("a role editor"), what = ns.Lkey("role editor") },
+    { field = "ranksBuild",     key = "build",  letter = "b", head = ns.Lkey("Build raid\ngroups"),
+      label = ns.Lkey("Build raid groups"),  short = ns.Lkey("Builder"), verb = ns.Lkey("build raid groups"),
+      word = ns.Lkey("a raid builder"), what = ns.Lkey("raid builder") },
+    { field = "ranksRaids",     key = "raids",  letter = "r", head = ns.Lkey("Raid\nleader"),
+      label = ns.Lkey("Raid leader"),        short = ns.Lkey("Leader"),  verb = ns.Lkey("set up raids"),
+      word = ns.Lkey("a raid leader"), what = ns.Lkey("raid leader") },
     { field = "ranksCta",       key = "cta",    letter = "c", head = ns.Lkey("Call to\nArms"),
       label = ns.Lkey("Call to Arms"),       short = ns.Lkey("CTA"),     verb = ns.Lkey("call to arms"),
       word = ns.Lkey("allowed to call to arms"), what = ns.Lkey("Call to Arms caller") },
@@ -128,7 +134,7 @@ local RIGHTS = {
 -- menus: builder first, as the grants were always listed, then the rest
 -- in the rank table's order. Also the order a linked alt's line names
 -- the rights it lacks (LINKED ALTS).
-local GRANT_ORDER = { "e", "c" }
+local GRANT_ORDER = { "b", "e", "r", "c" }
 
 local RIGHT = {}           -- letter -> its RIGHTS entry
 for _, r in ipairs(RIGHTS) do
@@ -137,7 +143,7 @@ end
 
 -- Store.can's name for each right, by grant letter: what "Give the same
 -- rights" asks of a main and its alt, whatever road the right came by.
-local CAN = { e = "editOthers", c = "cta" }
+local CAN = { b = "build", e = "editOthers", r = "raids", c = "cta" }
 
 -- Linked alts listed under the grants before the list waits behind its
 -- header (LINKED ALTS).
@@ -1129,7 +1135,7 @@ end
 --- raid groups, the roles, who else runs the addon, and this copy.
 local function storageLines(cfg, source)
     local Store = ns.Store
-    local lines = { L[INTRO], changeLine(), "INNOMINATE LITE - bez grup rajdowych" }
+    local lines = { L[INTRO], changeLine(), L["Raid groups defined: %d"]:format(count(cfg.groups)) }
 
     if source == "none" then
         lines[4] = L["Members with a role: %s"]:format(S.hex.dim .. L["not known yet"] .. "|r")

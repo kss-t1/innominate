@@ -1,0 +1,1 @@
+1.10.5: alternatywne pola API profesji, lokalny podglad skanow, dodatkowe zdarzenie zmiany zrodla receptur, /innoprofdiag. Bez zmiany limitu 60 min i porcji 5 receptur. Wymaga testu Forever.

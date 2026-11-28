@@ -277,7 +277,7 @@ local function skillInfo(id)
         return valid(info.rank, MAX_SKILL)
     end
 end
-function R.readSkills()
+local function readSkillsRaw()
     if not C_SkillInfo then return nil end
     local out, count = {}, 0
     for _, s in ipairs(R.SKILLS) do
@@ -303,6 +303,22 @@ function R.readSkills()
         end
     end
     return count > 0 and out or nil
+end
+-- Reuse the existing ranking timer; roster/skill events must not cause extra scans.
+local lastSkillRead, skillOwner, cachedSkills = nil, nil, nil
+function R.readSkills()
+    local owner = ownName()
+    if not owner then return nil end
+    if owner ~= skillOwner then
+        lastSkillRead, cachedSkills, skillOwner = nil, nil, owner
+    end
+    if InCombatLockdown and InCombatLockdown() then return cachedSkills end
+    local t = GetTime()
+    if lastSkillRead and t - lastSkillRead < 2700 then return cachedSkills end
+    lastSkillRead = t
+    local read = readSkillsRaw()
+    if read then cachedSkills = read end
+    return cachedSkills
 end
 local function sameSkills(a,b)
     if a == b then return true end
@@ -376,6 +392,31 @@ local function broadcast(rec, force)
     return false
 end
 
+function R.refreshProfessionSkills(list)
+    local book, name = guildBook(), ownName()
+    if not book or not name or type(list) ~= "table" then return false end
+    local r = book[name] or {}
+    local skills = {}
+    if not list.completeNative then
+        for id, rank in pairs(r.skills or {}) do skills[id] = rank end
+    end
+    for _, p in ipairs(list) do
+        local id, rank = tonumber(p.prof), tonumber(p.skill)
+        if id and rank and rank > 0 and rank <= MAX_SKILL then
+            for _, def in ipairs(R.SKILLS) do
+                if def[1] == id then skills[id] = rank; break end
+            end
+        end
+    end
+    if not sameSkills(skills, r.skills) then
+        r.skills, r.at, r.selfReported = skills, now(), true
+        book[name] = r
+        rankingsChanged()
+        broadcast(r, false)
+    end
+    return true
+end
+
 function R.refreshSelf(force)
     if ns.NetworkControl and ns.NetworkControl.sleepBackground() then return false end
     if not ns.Access.allowed() then return false end
@@ -383,7 +424,8 @@ function R.refreshSelf(force)
     if not (book and name) then return false end
     local old = book[name]
     local r = type(old) == "table" and old or {}
-    local hk, skills = R.readHK(), R.readSkills()
+    local hk = R.readHK()
+    local skills = R.readSkills() -- cached for 45 minutes; no recipe reads
     local worldHK, oppositeDeaths = R.readWorldStats()
     local quests = R.readQuests()
     -- Ignore a transient zero/decrease while the game's PvP stats load.
@@ -940,7 +982,7 @@ ns.onReady(function()
     if C_Timer and C_Timer.NewTicker then ns.Performance.ticker("Timer Rankings:819", 900, function() R.refreshSelf(false) end) end
 end)
 ns.onIfExists("GUILD_ROSTER_UPDATE", function() queue(8) end)
-ns.onIfExists("SKILL_LINES_CHANGED", function() queue(6) end)
+-- Profession reads are intentionally not triggered by skill-up events.
 ns.onIfExists("PLAYER_PVP_KILLS_CHANGED", function() queue(6) end)
 -- Quest turn-ins only read one counter, never rescan professions or PvP.
 local questQueued=false
@@ -973,6 +1015,15 @@ ns.UI.command("rankingi", function(rest)
     elseif x == "statpvp" or x == "diagnostyka" then
         R.refreshSelf(true)
         ns.print("PvP: "..R.worldStatsDiagnostic())
+    elseif x == "alty" or x == "alts" then
+        local a = ns.Alts and ns.Alts.linkStats and ns.Alts.linkStats()
+        if a then
+            ns.print(("Rankingi/alty: %d potwierdzonych altow, %d oczekujacych, %d rekordow L, %d mainow.")
+                :format(a.confirmedAlts, a.pendingAlts, a.claims, a.mains))
+            if a.confirmedAlts == 0 then
+                ns.print("Brak potwierdzonych linkow innych graczy: nie mozna bezpiecznie sumowac ich poziomow. Wymagane ogloszenie powiazan z obu postaci.")
+            end
+        end
     elseif x == "statquests" then
         local q=R.readQuests()
         ns.print("Questy (statystyka 98): "..(q~=nil and tostring(q) or "brak danych"))

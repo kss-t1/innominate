@@ -320,6 +320,14 @@ local function paintButton(b)
         state, label = b.hovered and "Hover" or "Normal", S.colour.gold
     end
     S.paintMetal(b, state)
+    if b.rosterBright and b.innominateMetal then
+        local middle = b.innominateMetal[2]
+        if b.selected and enabled then
+            middle:SetVertexColor(1, 1, 1)
+        else
+            middle:SetVertexColor(0.72, 0.72, 0.72)
+        end
+    end
     b.label:SetTextColor(unpack(label))
 end
 

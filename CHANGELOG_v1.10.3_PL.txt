@@ -1,0 +1,7 @@
+INNOMINATE LITE 1.10.3
+- Profesje: lekki odczyt metadanych co 45-50 min, bez skanowania receptur.
+- Rankingi: odczyt umiejetnosci nie czesciej niz co 45 min.
+- Moje postacie: fallback z zapisanych danych rankingowych, nieznany limit jako ?.
+- Awans/degradacja: natywna komenda czatu, Enter przez gracza, jeden stopien i potwierdzenie rostra.
+- Brak stalego OnUpdate dla zmian rang.
+- Zachowane ustawienia transferu i pozostale moduly 1.10.2.

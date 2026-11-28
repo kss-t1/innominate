@@ -1,0 +1,3 @@
+INNOMINATE 1.10.14 - Raid integration
+
+Baza: 1.10.13 Anti-Stutter. Z FULL 1.0.1 przeniesiono zapisy, planowanie, grupy, builder, zaproszenia, frekwencje, alerty, loot, SoftRes i postepy bossow. Przywrocono prawa build/raids. Zachowano format ForeverGuildDB, protokol 4, rankingi, alty i optymalizacje 1.10.13. Ograniczono retag do zmian rol, uprawnien i grup; alerty sprawdzane przez istniejacy ticker 10 s. Nie przeniesiono systemu prywatnych dokonan ani banku. Test skladni Lua i kontroli zaleznosci wykonany, test w grze wymagany.

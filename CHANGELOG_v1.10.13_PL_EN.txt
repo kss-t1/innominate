@@ -1,0 +1,16 @@
+INNOMINATE LITE 1.10.13 - Anti-Stutter Optimization
+PL:
+- Dwa ponownie wykorzystywane bufory snapshotu rosteru, bez nadpisywania ostatniego zaakceptowanego odczytu.
+- Mniej powtorzonych kontroli danych klienta i alokacji tabel; indeks obecnych GUID powstaje przy odczycie.
+- Zachowanie kolejnosci listy przy niezmienionych nazwach zamiast ponownego sortowania.
+- Ograniczenie nadmiarowych odczytow z nakladajacych sie timerow rosteru i zdarzen echo.
+- Mniej walidacji identyfikatorow w statystykach aktywnosci.
+- Krotszy docelowy budzet fragmentu historii rang H: 0.45 ms (nie jest to twardy limit).
+- Zachowano atomowy odczyt rosteru, historie rang, uprawnienia, protokol synchronizacji i SavedVariables. Brak wymuszonego GC.
+EN:
+- Reusable double-buffered roster snapshots reduce temporary allocations while preserving the last accepted snapshot.
+- Reduced redundant validation, GUID indexing passes and sorting when membership names are unchanged.
+- Overlapping roster refresh timers recheck the existing throttle; redundant echo scans are avoided.
+- Reduced duplicate daily activity ID validation and shortened cooperative rank-history processing slices.
+- No changes to saved data format, synchronization protocol or gameplay features. No forced garbage collection.
+Validation: Lua syntax check and synthetic snapshot regression test; live WoW Forever frame-time validation pending.

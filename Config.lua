@@ -947,7 +947,7 @@ end
 --- wire's separators may be in it.
 local function validName(name)
     return type(name) == "string" and #name <= 64 and not name:find("[,%^|~=%c]")
-        and name:match("^[^%-]+%-[^%-]+$") ~= nil
+        and name:match("^[^%-]+%-[^%-]*$") ~= nil
 end
 
 local function isInt(value, low, high)
@@ -4329,7 +4329,7 @@ local function mayAuthor(key, by, item, at)
             return true
         end
 
-        if which == by then
+        if sameName(which, by) then
             if Store.can(by, "setOwn") then
                 return true
             end
@@ -4856,11 +4856,11 @@ end
 -- Keep the conservative full retag when callers have no key list, or
 -- when a role/permission item is affected. Full addon behaviour unchanged.
 local function changeTouchesTags(events)
-    if not ns.LITE or type(events) ~= "table" then return true end
+    if type(events) ~= "table" then return true end
     for _, event in ipairs(events) do
         local key = event.key
         if type(key) ~= "string" or key == PERMS or key == "J"
-            or key:sub(1, 2) == "R:" then
+            or key:sub(1, 2) == "R:" or key:match("^G%d+$") then
             return true
         end
     end
@@ -6323,7 +6323,8 @@ function Config.tagFor(name)
     -- Internal shared read-only shape: Store.tagOf deep-copies before
     -- giving it to any editor. Untagged members need no per-member trio
     -- of allocated Lua tables on a 400+ member first roster read.
-    if ns.LITE and (not r or not r.role) then
+    if not ns.LITE and not groupsOf then buildGroupsOf() end
+    if (not r or not r.role) and (ns.LITE or not groupsOf[name]) then
         local perms = items[PERMS]
         local grants = perms and perms.grants and perms.grants[name]
         local cta = items.J
@@ -6338,8 +6339,9 @@ function Config.tagFor(name)
         if not groupsOf then
             buildGroupsOf()
         end
-        for id in pairs(groupsOf[name] or {}) do
-            tag.groups[id] = true
+        local memberships = groupsOf[name]
+        if memberships then
+            for id in pairs(memberships) do tag.groups[id] = true end
         end
     end
 
@@ -6685,6 +6687,8 @@ function Config.setRole(name, role, cb)
         return fail(cb, BAD_ROLE)
     end
 
+    local member = ns.Store.member(name)
+    name = member.name or name
     local key = roleKey(name)
     local me = ns.me()
     local ok, reason = mayAuthor(key, me)
@@ -7571,6 +7575,24 @@ function Config.put(key, item, cb, opts)
         urgent = opts.urgent,
         slot = opts.replace and ("C:" .. tostring(key)) or nil,
     })
+end
+
+-- Lite 1.10.1: repeat only this character's existing, authorized alt link.
+-- In 1.10.0 a local L was sometimes marked as "published" even though
+-- pauseTransfersWhenHidden prevented the actual C packet from leaving.
+-- A compact rebroadcast makes peers missing this link converge without
+-- editing timestamps, resending whole buckets or turning on background jobs.
+function Config.announceOwnLink()
+    if ns.NetworkControl and not ns.NetworkControl.canSend() then return false end
+    ensureLoaded()
+    local me = ns.me()
+    local key = me and Config.linkKey(me)
+    local item = key and items[key]
+    if not item or not ns.Access.allowed() or not IsInGuild()
+        or not sameName(item.by, me) or not mayAuthor(key, item.by, item) then
+        return false
+    end
+    return send("C", encodeItem(key, item), true, "ALT:" .. key) ~= nil
 end
 
 -- ---------------------------------------------------------------------

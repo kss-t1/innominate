@@ -1,9 +1,9 @@
 ## Interface: 16001
-## Title: INNOMINATE LITE |cff73e285Zakon Bezimiennych|r
-## Notes: INNOMINATE LITE 1.10.0 - Virtual rankings and sliced rank-history synchronization.
-## Notes-plPL: INNOMINATE LITE. Bez modulow rajdowych, banku i listy czlonkow.
+## Title: INNOMINATE |cff73e285Zakon Bezimiennych|r
+## Notes: INNOMINATE 1.11.3 - raid suite and frame-time optimization.
+## Notes-plPL: INNOMINATE. Lista czlonkow, rozbudowane Moje postacie, sprawdzanie altow w rankingach.
 ## Author: Malietho Solin
-## Version: 1.10.0
+## Version: 1.11.3
 ## X-Website: https://www.innominate.eu
 ## SavedVariables: ForeverGuildDB
 ## IconTexture: Interface\AddOns\Innominate\Assets\PhoenixIcon.tga
@@ -14,8 +14,13 @@
 Locales\Locale.lua
 Locales\es\Core.lua
 Locales\es\Config.lua
+Locales\es\Raids.lua
+Locales\es\Attendance.lua
+Locales\es\Loot.lua
+Locales\es\Builder.lua
 Locales\es\Characters.lua
 Locales\es\Finders.lua
+Locales\es\Roster.lua
 Locales\pl\Polski.lua
 Locales\es\Data.lua
 Innominate.lua
@@ -26,12 +31,24 @@ Store.lua
 Comms.lua
 Config.lua
 Time.lua
+DataAttunements.lua
 DataDungeons.lua
 DataRecipes.lua
 Alts.lua
 Activity.lua
+Raids.lua
+EventGroups.lua
+Attendance.lua
+RaidAlert.lua
+Export.lua
 Json.lua
+Invite.lua
+Loot.lua
+SoftRes.lua
+SoftResAlerts.lua
 Promotion.lua
+BossProgress.lua
+Attunements.lua
 Professions.lua
 GroupFinder.lua
 LevelFinder.lua
@@ -42,11 +59,19 @@ Rankings.lua
 ChatChronicleColors.lua
 Recruitment.lua
 DragDrop.lua
+TabRoster.lua
 TabStatistics.lua
 TabRules.lua
 TabGuildCode.lua
+TabBossProgress.lua
 TabRankings.lua
 TabCharacters.lua
+TabGroups.lua
+TabBuilder.lua
+TabRaids.lua
+TabAttendance.lua
+TabLoot.lua
+TabSoftRes.lua
 TabProfessions.lua
 TabGroupFinder.lua
 TabLevelFinder.lua
@@ -57,5 +82,4 @@ RecruitmentSettings.lua
 TabRecruitment.lua
 TabAdminPages.lua
 Minimap.lua
-
 TitanBroker.lua

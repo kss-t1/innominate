@@ -135,7 +135,7 @@ local ROSTER_TICK_SECONDS = 60
 local ROSTER_NOTIFY_GAP   = 10
 local ACTIVE_SECONDS = 90
 local CALM = {
-    manager = true, professions = true, rankings = true,
+    manager = true, professions = true, rankings = true, raids = true, loot = true, builder = true, groups = true, attendance = true, softres = true,
 }
 local lastDraw, lastActive = -math.huge, -math.huge
 
@@ -171,12 +171,14 @@ local ACTIVE_BAR  = 4
 -- (plain literals here: the README check reads this table).
 local GROUPS = {
     { key = "guild", label = "Guild" },
+    { key = "raids", label = "Raids" },
     { key = "pvp",   label = "PvP" },
     { key = "rules", label = "Rules" },
     { key = "admin", label = "Admin" },
 }
 -- The same labels, marked for the coverage check (tests/guild/check_locale.js).
 ns.Lkey("Guild")
+ns.Lkey("Raids")
 ns.Lkey("PvP")
 ns.Lkey("Rules")
 ns.Lkey("Admin")
@@ -188,7 +190,8 @@ end
 -- 1.3.5: the order inside a group, by tab id, for the tabs listed here;
 -- the rest of a group comes after them, A to Z.
 local ORDER = {
-    statistics = 0, characters = 1, groupfinder = 2, professions = 3, rankings = 4,
+    statistics = 0, characters = 1, roster = 2, groupfinder = 3, professions = 4, rankings = 5,
+    raids = 1, groups = 2, builder = 3, attendance = 4, softres = 5, bossProgress = 6, loot = 7,
     rulesTree = 0, guildCode = 1,
     transfer = 0, recruitment = 1, manager = 2, optimization = 3, settings = 4,
 }
@@ -1265,7 +1268,13 @@ local function setIcon(b, icon)
     end
 
     if ok and set ~= false then
-        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        if icon == "Interface\\AddOns\\Innominate\\Assets\\TabRoster.tga" or icon == "Interface\\AddOns\\Innominate\\Assets\\TabProfessions.tga" then
+            b.icon:SetTexCoord(0, 1, 0, 1)
+            b.icon:SetSize(20, 20)
+        else
+            b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            b.icon:SetSize(ICON_SIZE, ICON_SIZE)
+        end
         b.icon:Show()
     else
         b.icon:Hide()
@@ -2112,6 +2121,9 @@ function UI.refresh()
     settle()
     present()
 
+    if window.refreshButton then
+        window.refreshButton:SetShown(not (current and (current.def.id == "characters" or current.def.id == "roster")))
+    end
     window.footer:SetText(footerText())
     if window.musicButton and ns.Music then
         window.musicButton:SetText(ns.Music.playing and "Wylacz klimat" or "Wlacz klimat")
@@ -2216,11 +2228,13 @@ end)
 -- 1.1.0: forevercommunity.org's Export ("exportall": /fg export is still the
 -- raid groups for systematic.gg) and Import.
 local TAB_COMMANDS = {
-    manager = true, characters = true, statistics = true, prof = true,
+    manager = true, characters = true, roster = true, statistics = true, prof = true,
     finder = true, bg = true, settings = true, optimization = true,
+    raids = true, groups = true, builder = true, attendance = true, loot = true, softres = true,
 }
 local ALIASES = {
     chars           = "characters",
+    teams = "groups", signup = "raids", signups = "raids", bossprogress = "attendance",
     mychars         = "characters",
     stats           = "statistics",
     bgfinder        = "bg",
@@ -2270,10 +2284,13 @@ end
 -- in the player's language. (The README check reads the print("  /innominate
 -- ..." lines.)
 local function help()
-    ns.print(ns.VERSION .. " LITE")
+    ns.print(ns.VERSION .. " RAIDS")
     print("  /innominate               Otworz lub zamknij okno")
     print("  /innominate statistics    Statystyki Zakonu")
     print("  /innominate characters    Moje postacie i alty")
+    print("  /innominate roster        Lista czlonkow gildii")
+    print("  /inno altsdiag            Sprawdz synchronizacje altow")
+    print("  /inno altsrepair          Ponow publikacje powiazania aktywnej postaci")
     print("  /innominate prof          Profesje i receptury")
     print("  /inno profrefresh         Reczne odswiezenie moich profesji (4 min)")
     print("  /innominate finder        Reczne ogloszenia do /g")
@@ -2285,6 +2302,11 @@ local function help()
     print("  /innominate comms         Diagnostyka komunikacji")
     print("  /inno perf [watch 300|details|reset|stop]  Wydajnosc")
     print("  /innominate minimap       Pokaz/ukryj przycisk mapy")
+    print("  /innominate raids         Zapisy na rajdy")
+    print("  /innominate attendance    Frekwencja")
+    print("  /innominate groups        Grupy rajdowe")
+    print("  /innominate softres       SoftRes")
+    print("  /innominate loot          Historia lupow")
     print("  /innominate gs            GearScore")
 end
 
@@ -2309,10 +2331,7 @@ SlashCmdList["FOREVERGUILD"] = function(msg)
         UI.open(tabFor(cmd))
     elseif cmd == "alts" then
         UI.open("characters")
-    elseif cmd == "raids" or cmd == "attendance" or cmd == "loot" or cmd == "bank"
-        or cmd == "roster" or cmd == "groups" or cmd == "builder" or cmd == "softres"
-        or cmd == "exportall" or cmd == "import" or cmd == "invite" or cmd == "export"
-        or cmd == "transfer" then
+    elseif cmd == "bank" or cmd == "exportall" or cmd == "import" or cmd == "invite" or cmd == "export" or cmd == "transfer" then
         ns.print("Ten modul usunieto z edycji INNOMINATE LITE.", ns.C.warn)
     elseif cmd == "cta" or cmd == "calltoarms" or cmd == "arms" then
         ns.print("Wezwanie Zakonu zostalo usuniete z tej wersji addonu.", ns.C.warn)

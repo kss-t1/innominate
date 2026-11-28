@@ -91,10 +91,10 @@ local RETRY_DELAY   = 10
 local RETRY_TRIES   = 30
 local SLACK         = 90        -- a cooldown read this close to the one shared is the same
 local MANUAL_WINDOW = 240       -- 4 minutes to open each desired profession
-local SCAN_BATCH    = 24        -- bound synchronous GetRecipeInfo calls per frame
+local SCAN_BATCH    = 5        -- bound synchronous GetRecipeInfo calls per frame
 local SCAN_STEP     = 0.025     -- resume on a later frame, not a giant batch
 local MAX_REAGENT_READS = 400   -- missing schematic data only, after explicit scan
-local REAGENT_STEP  = 20        -- throttle reagent data reads further
+local REAGENT_STEP  = 3        -- throttle reagent data reads further
 local DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/"
 
 -- English keys (ns.Lkey): the calls below return them as they are, and
@@ -476,9 +476,80 @@ end
 --- This character's professions from the game: { { prof, name, skill,
 --- max } } in the directory's order, or nil when the client has no
 --- GetProfessions. Fishing (356) is included; Archaeology is left out.
+-- Metadata only. No recipe enumeration, item cache or cooldown polling.
+local function firstNumber(...)
+    for i=1,select("#", ...) do
+        local n = number((select(i, ...)))
+        if n and n > 0 then return n end
+    end
+end
+local function skillCap(info)
+    if type(info) ~= "table" or not ns.usable(info) then return nil end
+    return firstNumber(info.maxRank, info.maxSkillLevel, info.maxSkill, info.maxValue,
+        info.maxSkillRank, info.skillCap, info.maxSkillLineRank, info.maxLevel, info.maxRankValue)
+end
+local function extraCap(id, rank)
+    local T = C_TradeSkillUI
+    local info = T and call(T.GetProfessionInfoBySkillLineID, id)
+    local cap = skillCap(info)
+    if cap and cap >= rank and cap <= 1000 then return cap end
+end
+local function windowBase()
+    local T = C_TradeSkillUI
+    if not T then return nil end
+    local base = call(T.GetBaseProfessionInfo)
+    local child = call(T.GetChildProfessionInfo)
+    local function resolve(v)
+        if type(v) ~= "table" or not ns.usable(v) then return nil end
+        return profOf(v.professionID) or profOf(v.parentProfessionID) or profOf(v.skillLineID)
+            or profOf(v.skillLine) or profByName(v.professionName or v.name)
+    end
+    local prof = resolve(base) or resolve(child)
+    local name, rank, cap = call(GetTradeSkillLine)
+    if not name then name, rank, cap = call(T.GetTradeSkillLine) end
+    prof = prof or profByName(name)
+    if not prof then return nil end
+    local function level(v)
+        if type(v) == "table" and ns.usable(v) then return firstNumber(v.skillLevel, v.rank, v.skillRank, v.skillLineRank) end
+    end
+    return {professionID=prof, skillLevel=level(base) or level(child) or number(rank),
+        maxSkillLevel=skillCap(base) or skillCap(child) or number(cap)}
+end
+local function classicMetadata()
+    local out = {}
+    if not (C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID) then return nil end
+    for _, id in ipairs({171,164,333,202,165,197,185,129,186,182,393,356}) do
+        local ok, info = pcall(C_SkillInfo.GetSkillLineInfoByID, id)
+        if ok and type(info) == "table" and not info.isHeader then
+            local rank = number(info.rank)
+            local cap = skillCap(info) or (rank and extraCap(id, rank))
+            if rank and rank > 0 and rank <= 1000 then
+                out[#out+1] = {prof=id, name=profName(id), skill=rank,
+                    max=cap and cap >= rank and cap <= 1000 and cap or nil}
+            end
+        end
+    end
+    if type(GetNumSkillLines)=="function" and type(GetSkillLineInfo)=="function" then
+        local n = math.min(number(call(GetNumSkillLines)) or 0, 200)
+        local byID = {}
+        for _, v in ipairs(out) do byID[v.prof]=v end
+        for i=1,n do
+            local ok,name,header,_,rank,_,_,cap = pcall(GetSkillLineInfo,i)
+            local id = ok and not header and profByName(name)
+            rank,cap = number(rank),number(cap)
+            if id and rank and rank>0 and cap and cap>=rank and cap<=1000 then
+                if byID[id] then byID[id].max=byID[id].max or cap
+                else out[#out+1]={prof=id,name=profName(id),skill=rank,max=cap} end
+            end
+        end
+    end
+    return #out > 0 and out or nil
+end
+
+local localMetadata, localMetadataAt
 function Professions.readProfessions()
     if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then
-        return nil
+        return classicMetadata()
     end
 
     -- (Every result, holes and all: call() keeps four.)
@@ -490,17 +561,19 @@ function Professions.readProfessions()
             -- (pcall itself: call() keeps four results, and the skill line is the seventh.)
             local ok, name, _, rank, max, _, _, skillLine = pcall(GetProfessionInfo, index)
             if not ok then
-                name = nil
+                name, skillLine = nil, nil
             end
             local prof = profOf(skillLine) or profByName(name)
             if prof and not seen[prof] then
                 seen[prof] = true
                 rank, max = number(rank) or 0, number(max)
-                out[#out + 1] = { prof = prof, name = profName(prof), skill = rank, max = max and math.max(max, rank) or rank }
+                out[#out + 1] = { prof = prof, name = profName(prof), skill = rank, max = max and max >= rank and max or nil }
             end
         end
     end
 
+    if #out == 0 then return classicMetadata() end
+    out.completeNative = true
     local place = {}
     for i, prof in ipairs(RecipeData.order) do
         place[prof] = i
@@ -523,7 +596,7 @@ end
 --- don't share, "waiting": the window has not loaded its recipes yet).
 function Professions.readWindow()
     local T = C_TradeSkillUI
-    if not T or type(T.GetAllRecipeIDs) ~= "function" or type(T.GetBaseProfessionInfo) ~= "function" then
+    if not T or type(T.GetAllRecipeIDs) ~= "function" or type(T.GetRecipeInfo) ~= "function" then
         return nil, "none"
     end
 
@@ -531,7 +604,7 @@ function Professions.readWindow()
         return nil, "linked"
     end
 
-    local base = call(T.GetBaseProfessionInfo)
+    local base = windowBase()
     if type(base) ~= "table" or not ns.usable(base) then
         return nil, "none"
     end
@@ -557,7 +630,7 @@ function Professions.readWindow()
         local info = spell and call(T.GetRecipeInfo, spell)
         if type(info) == "table" and ns.usable(info) then
             seen = seen + 1
-            if info.learned == true then
+            if info.learned == true or info.isLearned == true then
                 learned[number(info.recipeID) or spell] = true
                 count = count + 1
             end
@@ -664,9 +737,12 @@ end
 -- extra = { ids }, skill, max }. The copy holds the same, but a Remove
 -- all takes it, and this puts it back.
 local scans = {}
+local scanRevision = 0
+local scanGuild
 
 local dirty = false         -- a pass that could not be made yet
 local retries = 0
+local lastPublishError
 local passTimer = false
 
 local function myName()
@@ -862,7 +938,10 @@ function Professions.publish(reason)
         dirty = true
         return false, TEXT.NO_NAME
     end
-    if not Config.compared() then
+    local compared = Config.compared()
+    -- An explicit completed scan is authoritative for the owner only.
+    -- Before comparison, do not publish unscanned placeholders or removals.
+    if not compared and not next(scans) then
         dirty = true
         return false, TEXT.ASKING
     end
@@ -877,8 +956,10 @@ function Professions.publish(reason)
     end
     -- What was scanned this session stands even where the game's list
     -- doesn't say (no GetProfessions).
-    if not read then
-        for prof, scan in pairs(scans) do
+    local present = {}
+    for _, p in ipairs(list) do present[p.prof] = true end
+    for prof, scan in pairs(scans) do
+        if not present[prof] and scan.skill then
             list[#list + 1] = { prof = prof, name = profName(prof), skill = scan.skill, max = scan.max }
         end
     end
@@ -890,7 +971,7 @@ function Professions.publish(reason)
         local current = ownItem(p.prof)
         held[p.prof] = current
         local w, same = wantedSheet(p, current, now)
-        if not same then
+        if not same and (compared or scans[p.prof]) then
             changes[#changes + 1] = { Config.professionKey(me, p.prof), {
                 skill = w.skill, max = w.max, scanned = w.scanned, known = w.known, extra = w.extra, cooldowns = w.cooldowns,
             } }
@@ -899,7 +980,7 @@ function Professions.publish(reason)
 
     -- A profession we no longer have. An empty read counts only when the
     -- game said the skills changed: at login it can come before they load.
-    if read and (#read > 0 or reason == "skills") then
+    if compared and read and read.completeNative and reason == "skills" then
         Config.each("S", function(key, item, _, who)
             local prof = tonumber(who)
             if not mine[prof] and not item.removed then
@@ -917,6 +998,14 @@ function Professions.publish(reason)
 
     local ok, why = Config.putMany(changes)
     dirty = not ok
+    if not ok then
+        if lastPublishError ~= why then
+            lastPublishError = why
+            ns.print("Publikacja profesji: " .. tostring(why), ns.C.warn)
+        end
+    else
+        lastPublishError = nil
+    end
     if not ok then
         return false, why
     end
@@ -946,7 +1035,7 @@ end
 --- is looked at again by the next scan.
 function Professions.cacheReagents(pending, from)
     local db = reagentsDb()
-    if not db then
+    if not db or (InCombatLockdown and InCombatLockdown()) then
         return
     end
 
@@ -970,8 +1059,19 @@ end
 --- Persist a manually collected sheet using the existing SavedVariables
 --- Config cache. Only missing reagent metadata is collected, in small chunks.
 local function saveScan(scan)
+    localMetadata = Professions.readProfessions() or localMetadata
+    localMetadataAt = GetTime()
     scan.known, scan.extra = scanBits(scan)
+    scanGuild = ns.guildKey()
     scans[scan.prof] = scan
+    scanRevision = scanRevision + 1
+    local guid = ns.myGUID and ns.myGUID()
+    if guid and ns.db then
+        ns.db.localProfessionScans = ns.db.localProfessionScans or {}
+        local byChar = ns.db.localProfessionScans
+        byChar[guid] = byChar[guid] or {}
+        byChar[guid][scan.prof] = {skill=scan.skill, max=scan.max, count=scan.count, t=clock()}
+    end
 
     local db = reagentsDb()
     if db then
@@ -990,7 +1090,9 @@ local function saveScan(scan)
         if #pending > 0 then Professions.cacheReagents(pending, 1) end
     end
 
-    return runPass("manual")
+    local ok = runPass("manual")
+    if ns.notify then ns.notify("items") end
+    return ok
 end
 
 --- Legacy public call remains available for compatibility/tests, but NO
@@ -1007,6 +1109,23 @@ local manualUntil, manualSerial, manualBusy = 0, 0, false
 local manualSeen = {}
 local manualFailures = 0
 local windowStamp = 0
+local autoSession = false
+local AUTO_INTERVAL = 3600
+local function combat() return InCombatLockdown and InCombatLockdown() end
+local function autoRecords()
+    local guid = ns.myGUID and ns.myGUID()
+    if not guid or not ns.db then return nil end
+    ns.db.professionAutoAt = ns.db.professionAutoAt or {}
+    local records = ns.db.professionAutoAt
+    records[guid] = records[guid] or {}
+    return records[guid]
+end
+local function eligible(prof)
+    if manualSeen[prof] or not RecipeData.professions[prof] then return false end
+    if not autoSession then return true end
+    local records = autoRecords()
+    return not records or not records[prof] or clock() - records[prof] >= AUTO_INTERVAL
+end
 
 local function manualActive()
     return GetTime() < manualUntil
@@ -1021,7 +1140,7 @@ function Professions.lastManualRefresh()
 end
 
 local function finishManual(scan, serial)
-    if serial ~= manualSerial or not manualActive() then
+    if serial ~= manualSerial or not manualActive() or combat() then
         manualBusy = false
         return
     end
@@ -1030,6 +1149,8 @@ local function finishManual(scan, serial)
     manualSeen[scan.prof] = true
     manualFailures = 0
     local ok = saveScan(scan)
+    local records = autoRecords()
+    if records then records[scan.prof] = clock() end
     local guid = ns.myGUID and ns.myGUID()
     if guid and ns.db then
         ns.db.professionRefreshAt = ns.db.professionRefreshAt or {}
@@ -1038,49 +1159,53 @@ local function finishManual(scan, serial)
     ns.print(("Profesja %s: zapisano %d znanych receptur. %s")
         :format(profName(scan.prof) or tostring(scan.prof), scan.count or 0,
         ok and "Synchronizowane sa tylko zmiany." or "Synchronizacja oczekuje na dane gildii."), ns.C.ok)
-    ns.print("Mozesz otworzyc kolejna profesje przez najblizsze 4 minuty. Zapisani rzemieslnicy sa dostepni w bazie rowniez offline.")
+    if not autoSession then ns.print("Mozesz otworzyc kolejna profesje przez najblizsze 4 minuty.") end
 end
 
 local tryManualScan
 tryManualScan = function()
-    if not manualActive() or manualBusy then return end
+    if not manualActive() or manualBusy or combat() or not ns.myGuild() then return end
     local serial = manualSerial
     local T = C_TradeSkillUI
-    local why = "none"
-    if T and type(T.GetBaseProfessionInfo) == "function" and type(T.GetAllRecipeIDs) == "function" then
+    local why = "waiting"
+    if T and type(T.GetAllRecipeIDs) == "function" and type(T.GetRecipeInfo) == "function" then
         if call(T.IsTradeSkillLinked) == true or call(T.IsTradeSkillGuild) == true
             or call(T.IsNPCCrafting) == true then
             return  -- another character's, guild's, or NPC's crafting
         end
-        local base = call(T.GetBaseProfessionInfo)
+        local base = windowBase()
+        if T.IsTradeSkillReady and call(T.IsTradeSkillReady) == false then base = nil end
         if type(base) == "table" and ns.usable(base) then
             local prof = profOf(base.professionID) or profOf(base.parentProfessionID)
                 or profByName(base.professionName)
-            if prof and not manualSeen[prof] then
+            if prof and eligible(prof) then
                 local all = call(T.GetAllRecipeIDs)
                 if type(all) ~= "table" or #all == 0 then
                     why = "waiting"
                 else
                     manualBusy = true
-                    local scan = {prof = prof, skill = number(base.skillLevel),
-                        max = number(base.maxSkillLevel), learned = {}, count = 0, all = all}
+                    local scan = {prof = prof, skill = number(base.skillLevel or base.rank),
+                        max = number(base.maxSkillLevel or base.maxSkillRank or base.maxRank), learned = {}, count = 0, all = all}
                     local pos, seen = 1, 0
                     local function step()
-                        if serial ~= manualSerial or not manualActive() then
+                        if serial ~= manualSerial then return end
+                        if not manualActive() or combat() then
                             manualBusy = false
                             return
                         end
                         local stop = math.min(#all, pos + SCAN_BATCH - 1)
+                        local started = debugprofilestop and debugprofilestop()
                         for i = pos, stop do
                             local spell = number(all[i])
                             local info = spell and call(T.GetRecipeInfo, spell)
                             if type(info) == "table" and ns.usable(info) then
                                 seen = seen + 1
-                                if info.learned == true then
-                                    scan.learned[number(info.recipeID) or spell] = true
+                                if info.learned == true or info.isLearned == true then
+                                    scan.learned[spell] = true
                                     scan.count = scan.count + 1
                                 end
                             end
+                            if started and debugprofilestop() - started >= 0.5 then stop = i; break end
                         end
                         pos = stop + 1
                         if pos <= #all then
@@ -1098,7 +1223,7 @@ tryManualScan = function()
                     ns.Performance.after("Timer Professions manual batch", SCAN_STEP, step)
                     return
                 end
-            elseif prof and manualSeen[prof] then
+            elseif prof then
                 return
             end
         end
@@ -1111,18 +1236,20 @@ tryManualScan = function()
     end
     local craftProf = profByName(craftName) or (text(craftName) and 333 or nil)
     local count = craftProf and number(call(GetNumCrafts)) or 0
-    if craftProf and count and count > 0 and not manualSeen[craftProf]
+    if craftProf and count and count > 0 and eligible(craftProf)
         and type(GetCraftItemLink) == "function" then
         manualBusy = true
         local scan = {prof = craftProf, skill = number(craftRank), max = number(craftMax),
             learned = {}, count = 0}
         local pos = 1
         local function craftStep()
-            if serial ~= manualSerial or not manualActive() then
+            if serial ~= manualSerial then return end
+            if not manualActive() or combat() then
                 manualBusy = false
                 return
             end
             local stop = math.min(count, pos + SCAN_BATCH - 1)
+            local started = debugprofilestop and debugprofilestop()
             for i = pos, stop do
                 local link = text(call(GetCraftItemLink, i))
                 local id = link and tonumber(link:match("enchant:(%d+)"))
@@ -1130,6 +1257,7 @@ tryManualScan = function()
                     scan.learned[id] = true
                     scan.count = scan.count + 1
                 end
+                if started and debugprofilestop() - started >= 0.5 then stop = i; break end
             end
             pos = stop + 1
             if pos <= count then
@@ -1159,30 +1287,29 @@ function Professions.refreshMine()
         ns.print("Najpierw dolacz do gildii.", ns.C.warn)
         return false
     end
+    if combat() then ns.print("Wczytaj profesje poza walka.", ns.C.warn); return false end
+    autoSession = false
     manualSerial = manualSerial + 1
     manualUntil = GetTime() + MANUAL_WINDOW
     manualSeen, manualFailures, manualBusy = {}, 0, false
-    ns.print("Reczne odswiezanie profesji wlaczone na 4 minuty. Otworz kolejno swoje okna profesji. Nic nie jest skanowane automatycznie po tym czasie.", ns.C.ok)
+    retries, lastPublishError = 0, nil
+    ns.print("Wczytywanie profesji: otworz kolejno okna receptur w ciagu 4 minut. Po zakonczeniu skanowanie zostanie wylaczone.", ns.C.ok)
     -- A manually dropped profession has no window to open. Reconcile
     -- only actual skill/removal changes already recorded in our cached
     -- sheets; do not publish unscanned placeholders for every new user.
-    local me, read = ns.me(), Professions.readProfessions()
-    if me and read then
-        local has, changed = {}, false
-        for _, p in ipairs(read) do
-            has[p.prof] = true
-            local previous = ownItem(p.prof)
-            if previous and not previous.removed and
-                (previous.skill ~= p.skill or previous.max ~= p.max) then
-                changed = true
-            end
+    local read = Professions.readProfessions()
+    if read then
+        localMetadata, localMetadataAt = read, GetTime()
+        local guid = ns.myGUID and ns.myGUID()
+        if guid and ns.db then
+            ns.db.manualProfessionMetadata = ns.db.manualProfessionMetadata or {}
+            ns.db.manualProfessionMetadata[guid] = read
         end
-        if not changed then
-            Config.each("S", function(_, item, _, prof)
-                if not item.removed and not has[tonumber(prof)] then changed = true end
-            end, bare(me))
+        if ns.Rankings and ns.Rankings.refreshProfessionSkills then
+            ns.Rankings.refreshProfessionSkills(read)
         end
-        if changed then runPass("skills") end
+        runPass("skills")
+        if ns.notify then ns.notify("stats") end
     end
     -- Also works when the profession window is already open.
     ns.Performance.after("Timer Professions manual start", SCAN_STEP, function()
@@ -1191,16 +1318,44 @@ function Professions.refreshMine()
     return true
 end
 
--- No event-triggered scan unless the user explicitly armed a short session.
+-- Only actual opening events arm automatic capture; list updates never
+-- start new work. Manual refresh can still explicitly override the limit.
 local function windowEvent()
-    if not manualActive() or manualBusy then return end
+    if combat() then return end
+    if manualBusy then
+        manualSerial = manualSerial + 1
+        manualBusy = false
+    end
+    if not manualActive() then return end
     windowStamp = windowStamp + 1
     local mine, serial = windowStamp, manualSerial
-    ns.Performance.after("Timer Professions manual window", SCAN_DELAY, function()
+    ns.Performance.after("Timer Professions window", SCAN_DELAY, function()
         if mine == windowStamp and serial == manualSerial and manualActive() then
+            if not localMetadataAt or GetTime() - localMetadataAt >= 2700 then
+                localMetadata = Professions.readProfessions() or localMetadata
+                localMetadataAt = GetTime()
+            end
             tryManualScan()
         end
     end)
+end
+local updatePending = false
+local function updateWindow()
+    if updatePending or manualBusy or combat() or not manualActive() then return end
+    updatePending = true
+    local serial = manualSerial
+    ns.Performance.after("Timer Professions list ready", SCAN_DELAY, function()
+        updatePending = false
+        if serial == manualSerial and manualActive() and not manualBusy then tryManualScan() end
+    end)
+end
+local function closeWindow()
+    if manualActive() or autoSession or manualBusy then
+        windowStamp = windowStamp + 1
+        manualSerial = manualSerial + 1
+        manualBusy = false
+        if autoSession then manualUntil = 0 end
+    end
 end
 
 -- ---------------------------------------------------------------------
@@ -1254,18 +1409,22 @@ local function buildIndex()
     -- Config has changed. When it has, the existing S-sheet signature
     -- still prevents rebuilding for unrelated raid/config changes.
     local rev = Config.dataRevision()
-    if index and index.cfgRev == rev then return index end
+    local gk = ns.guildKey()
+    if index and index.cfgRev == rev and index.scanRevision == scanRevision and index.guild == gk then return index end
     local sig = signature()
-    if index and index.sig == sig then
+    if index and index.sig == sig and index.scanRevision == scanRevision and index.guild == gk then
         index.cfgRev = rev
         return index
     end
 
-    local ix = { sig = sig, cfgRev = rev, byRecipe = {}, sheets = {}, knownOf = {} }
+    local ix = { sig = sig, cfgRev = rev, scanRevision = scanRevision, guild = gk, byRecipe = {}, sheets = {}, knownOf = {} }
     -- What each character knows so far, while the index is built: a
     -- recipe on two of its sheets is listed once. Dropped after.
     local known = {}
-    Config.each("S", function(_, item, which, who)
+    local me = myName()
+    local own = me and bare(me)
+    local localScans = scanGuild == gk and scans or {}
+    local function addSheet(item, which, who)
         if item.removed then
             return
         end
@@ -1306,7 +1465,15 @@ local function buildIndex()
         for _, spell in ipairs(item.extra or {}) do
             add(spell)
         end
+    end
+    Config.each("S", function(_, item, which, who)
+        if not (own and which == own and localScans[tonumber(who)]) then addSheet(item, which, who) end
     end)
+    if own then
+        for prof, scan in pairs(localScans) do
+            addSheet({by=me, prof=prof, skill=scan.skill or 0, max=scan.max or scan.skill or 0, scanned=true, known=scan.known, extra=scan.extra, cooldowns={}, t=clock()}, own, prof)
+        end
+    end
 
     index = ix
 
@@ -1365,10 +1532,10 @@ function Professions.sheet(name)
         return {}
     end
 
-    local list = buildIndex().sheets[bare(name)]
-    if not list then
-        return {}
-    end
+    local list = {}
+    Config.each("S", function(_, item, _, who)
+        if not item.removed then list[#list+1] = {prof=tonumber(who), item=item} end
+    end, bare(name))
 
     local place = {}
     for i, prof in ipairs(RecipeData.order) do
@@ -1401,6 +1568,32 @@ function Professions.sheet(name)
             prof = s.prof, name = profName(s.prof) or L["Profession %s"]:format(tostring(s.prof)), skill = item.skill, max = item.max,
             scanned = item.scanned == true, recipes = count, cooldowns = cds, t = item.t,
         }
+    end
+    if bare(name) == bare(ns.me()) then
+        local byID = {}
+        for _, p in ipairs(out) do byID[p.prof] = p end
+        local guid = ns.myGUID and ns.myGUID()
+        local saved = guid and ns.db and ns.db.localProfessionScans and ns.db.localProfessionScans[guid]
+        for id, v in pairs(saved or {}) do
+            local p = byID[id]
+            if not p then
+                p = {prof=id,name=profName(id),skill=v.skill or 0,max=v.max,cooldowns={}}
+                out[#out+1], byID[id] = p, p
+            end
+            if not p.scanned or (v.t or 0) >= (p.t or 0) then
+                p.scanned, p.recipes, p.t = true, v.count, v.t
+                if v.max and v.max >= p.skill then p.max = v.max end
+            end
+        end
+        for _, v in ipairs(localMetadata or (guid and ns.db and ns.db.manualProfessionMetadata and ns.db.manualProfessionMetadata[guid]) or {}) do
+            local p = byID[v.prof]
+            if not p then
+                p = {prof=v.prof,name=v.name,skill=v.skill,cooldowns={},scanned=RecipeData.gathering[v.prof] ~= nil}
+                out[#out+1], byID[v.prof] = p, p
+            end
+            p.skill = v.skill
+            if v.max then p.max = v.max elseif p.max and p.max < p.skill then p.max = nil end
+        end
     end
     table.sort(out, function(a, b)
         local pa, pb = place[a.prof] or 99, place[b.prof] or 99
@@ -2134,17 +2327,49 @@ end)
 -- ---------------------------------------------------------------------
 
 ns.onIfExists("TRADE_SKILL_SHOW", windowEvent)
-ns.onIfExists("TRADE_SKILL_LIST_UPDATE", windowEvent)
-ns.onIfExists("TRADE_SKILL_DATA_SOURCE_CHANGED", windowEvent)
+ns.onIfExists("TRADE_SKILL_LIST_UPDATE", updateWindow)
+ns.onIfExists("TRADE_SKILL_DATA_SOURCE_CHANGED", updateWindow)
 ns.onIfExists("CRAFT_SHOW", windowEvent)
-ns.onIfExists("CRAFT_UPDATE", windowEvent)
+ns.onIfExists("TRADE_SKILL_CLOSE", closeWindow)
+ns.onIfExists("CRAFT_CLOSE", closeWindow)
 
--- No SKILL_LINES_CHANGED / login / Reset scans or cooldown polling.
+-- A sparse metadata pass: one character only, no recipe/cooldown scanning.
+-- Existing scanned recipe data is copied unchanged; no tombstones from partial APIs.
+local function metadataPass()
+    if (InCombatLockdown and InCombatLockdown()) or not ns.myGuild() then return false end
+    local list = Professions.readProfessions()
+    localMetadata = list or localMetadata
+    localMetadataAt = GetTime()
+    if (ns.NetworkControl and not ns.NetworkControl.canTransfer())
+        or not ns.Access.allowed() or not Config.compared() then return false end
+    local me = myName()
+    if not me then return false end
+    local changes = {}
+    for _, p in ipairs(list or {}) do
+        local held = ownItem(p.prof)
+        local old = held and not held.removed and held or nil
+        local cap = p.max or (old and old.max)
+        -- Do not fabricate a skill cap. Rank-only data is shown from Rankings.
+        if cap and cap >= p.skill and (not old or old.skill ~= p.skill or old.max ~= cap) then
+            changes[#changes+1] = {Config.professionKey(me,p.prof), {
+                skill=p.skill, max=cap, scanned=RecipeData.gathering[p.prof] ~= nil or (old and old.scanned or false),
+                known=old and old.known or "", extra=old and old.extra or {},
+                cooldowns=old and old.cooldowns or {},
+            }}
+        end
+    end
+    if #changes > 0 then return Config.putMany(changes, nil, {urgent=false}) end
+    return list ~= nil
+end
+
+-- No scheduled profession metadata reads in manual-only mode.
+
+-- No SKILL_LINES_CHANGED or periodic recipe/cooldown polling.
 -- The already synchronized profession snapshots stay in Config's
 -- SavedVariables cache and are consulted on demand, even when offline.
 -- A manual snapshot waiting for the first Config comparison may retry.
 ns.onChange(function()
-    if dirty and not passTimer then
+    if dirty and not passTimer and retries < RETRY_TRIES then
         passTimer = true
         ns.Performance.after("Timer Professions manual retry changed", 2, function()
             passTimer = false
@@ -2162,9 +2387,35 @@ end
 --- For the tests: forget what this session scanned and cached.
 function Professions.forget()
     scans, index = {}, nil
+    scanRevision = scanRevision + 1
     dirty, retries, passTimer = false, 0, false
     windowStamp = windowStamp + 1
     requested, pending, names = {}, {}, {}
     manualSerial, manualUntil, manualBusy, manualSeen, manualFailures =
         manualSerial + 1, 0, false, {}, 0
+end
+
+-- One-shot diagnostics: no polling and no network traffic.
+_G.SLASH_INNOPROFDIAG1 = "/innoprofdiag"
+SlashCmdList.INNOPROFDIAG = function()
+    local T = C_TradeSkillUI
+    local function describe(label, v)
+        if type(v) ~= "table" or not ns.usable(v) then ns.print(label .. ": brak"); return end
+        local keys = {}
+        for k,x in pairs(v) do
+            if type(k)=="string" and ns.usable(x) and (type(x)=="number" or type(x)=="string" or type(x)=="boolean") then
+                keys[#keys+1]=k .. "=" .. tostring(x)
+            end
+        end
+        table.sort(keys); ns.print(label .. ": " .. table.concat(keys, ", "))
+    end
+    describe("Skill Cooking", C_SkillInfo and call(C_SkillInfo.GetSkillLineInfoByID,185))
+    describe("Base", T and call(T.GetBaseProfessionInfo))
+    describe("Child", T and call(T.GetChildProfessionInfo))
+    describe("Profession Cooking", T and call(T.GetProfessionInfoBySkillLineID,185))
+    local all = T and call(T.GetAllRecipeIDs)
+    ns.print("RecipeIDs=" .. tostring(type(all)=="table" and #all or 0) .. "; legacy=" .. tostring(call(GetNumTradeSkills)))
+    if type(all)=="table" and all[1] then describe("Recipe example", call(T.GetRecipeInfo,all[1])) end
+    local name, rank, cap = call(GetTradeSkillLine)
+    ns.print("Legacy line: " .. tostring(name) .. " / " .. tostring(rank) .. " / " .. tostring(cap))
 end
