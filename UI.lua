@@ -1309,15 +1309,19 @@ local function layoutTabs()
     -- once the settings have loaded, after the tabs registered.
     table.sort(entries, tabBefore)
 
-    local list = {}
+    local list, keys = {}, {}
     for _, e in ipairs(entries) do
         e.visible, e.waiting = gate(e)
         if e.visible then
             list[#list + 1] = e
-        else
+            keys[#keys + 1] = e.def.id .. "\031" .. tostring(groupOf(e)) .. "\031" .. labelOf(e)
+        elseif e.button:IsShown() then
             e.button:Hide()
         end
     end
+    local signature = tostring(window:GetHeight()) .. "\030" .. table.concat(keys, "\030")
+    if window.innoLayoutSignature == signature then return end
+    window.innoLayoutSignature = signature
 
     -- The entries' height: 28 px, or less (not under 16) when that many
     -- would run past the sidebar's foot (2.0.1's tabs at 780 x 500).
@@ -2008,6 +2012,7 @@ function UI.registerTab(def)
     local e = byId[def.id]
     if e then
         e.def = def
+        if window then window.innoLayoutSignature = nil end
         if e.button then
             e.button:SetText(labelOf(e))
             setIcon(e.button, iconOf(e))
@@ -2299,7 +2304,7 @@ local function help()
     print("  /innominate settings      Ustawienia")
     print("  /innominate refresh       Odswiez roster i synchronizacje")
     print("  /innominate comms         Diagnostyka komunikacji")
-    print("  /inno perf [watch 300|details|reset|stop]  Wydajnosc")
+    print("  /inno perf [watch 300|summary|details|export|reset|stop]  Wydajnosc")
     print("  /innominate minimap       Pokaz/ukryj przycisk mapy")
     print("  /innominate raids         Zapisy na rajdy")
     print("  /innominate attendance    Frekwencja")
@@ -2355,6 +2360,10 @@ SlashCmdList["FOREVERGUILD"] = function(msg)
             ns.Performance.watch(duration or 60)
         elseif sub == "stop" then
             ns.Performance.stopWatch()
+        elseif sub == "export" or sub == "exportfull" then
+            ns.Performance.export(sub == "exportfull")
+        elseif sub == "summary" then
+            ns.Performance.reportSummary()
         elseif sub == "details" then
             ns.Performance.reportDetails()
         elseif sub == "reset" then

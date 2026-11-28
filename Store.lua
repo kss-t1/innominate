@@ -163,9 +163,8 @@ local changedRowsScratch = {}
 -- Keep rank history and activity timestamps even when the UI-derived
 -- member arrays need no rebuild. This never persists to SavedVariables.
 local lastRows
-local previousByGuidScratch, seenGuidScratch = {}, {}
 -- Two private snapshot banks: never overwrite the last accepted read.
-local rowBanks = { { pool = {}, rows = {}, present = {} }, { pool = {}, rows = {}, present = {} } }
+local rowBanks = { { pool = {}, rows = {}, present = {}, byGuid = {} }, { pool = {}, rows = {}, present = {}, byGuid = {} } }
 -- LITE: the obsolete last-offline age is not used by any active module,
 -- UI, permission check, rank history or synchronization path. Avoid
 -- calling GetGuildRosterLastOnline for every offline guild member.
@@ -425,10 +424,11 @@ end
 
 --- What a viewer of this member would see, as one string.
 local function signatureOf(m)
-    return table.concat({
-        tostring(m.rankIndex), m.rankName or "", tostring(m.level), m.class or "",
-        m.online and "1" or "0", m.zone or "", m.guid or "", Store.tagBody(m.tag),
-    }, "\031")
+    -- Same byte-for-byte signature, without a temporary array per member.
+    return tostring(m.rankIndex) .. "\031" .. (m.rankName or "") .. "\031"
+        .. tostring(m.level) .. "\031" .. (m.class or "") .. "\031"
+        .. (m.online and "1" or "0") .. "\031" .. (m.zone or "") .. "\031"
+        .. (m.guid or "") .. "\031" .. Store.tagBody(m.tag)
 end
 
 --- Run fn with offline members visible. True as a second result if the
@@ -463,41 +463,96 @@ end
 --- and every right that comes with it.
 local function readRows()
     local bank = rowBanks[1].rows == lastRows and rowBanks[2] or rowBanks[1]
-    local rows, pool, present = bank.rows, bank.pool, bank.present
+    local rows, pool, present, byGuid = bank.rows, bank.pool, bank.present, bank.byGuid
     local total = GetNumGuildMembers and GetNumGuildMembers()
     total = ns.usable(total) and tonumber(total) or 0
-    local usable, stringValue, rosterInfo = ns.usable, clientString, GetGuildRosterInfo
+    local usable, rosterInfo = ns.usable, GetGuildRosterInfo
+    -- Classic clients without secret values can use type checks directly.
+    -- On restricted clients keep every original secret-value guard.
+    local plain = not issecretvalue
+    local valueType, toNumber = type, tonumber
+    local function stringValue(v)
+        if (plain or usable(v)) and valueType(v) == "string" then return v end
+    end
     local n, ignored = 0, 0
+    local previousCount = #rows
+    local membershipChanged = false
     rows.partial = nil
-    for guid in pairs(present) do present[guid] = nil end
 
-    for i = 1, total do
-        local name, rankName, rankIndex, level, _, zone, _, _, isOnline, _, classFile, _, _, _, _, _, guid = rosterInfo(i)
-        local nameOK, rankOK = usable(name), usable(rankIndex)
-        if (name ~= nil and not nameOK) or (rankIndex ~= nil and not rankOK) then
-            rows.partial = true
+    -- Classic/Forever: choose the fast path once per snapshot, not once
+    -- per member. Keep all rows and the same normalized field values.
+    if plain then
+        for i = 1, total do
+            local name, rankName, rankIndex, level, _, zone, _, _, isOnline, _, classFile, _, _, _, _, _, guid = rosterInfo(i)
+            if valueType(name) == "string" and name ~= "" then
+                n = n + 1
+                local r = pool[n]
+                if not r then r = {}; pool[n] = r end
+                if isOnline == false then ignored = ignored + 1 end
+                r.name = name
+                r.rankName = valueType(rankName) == "string" and rankName or nil
+                r.rankIndex, r.level = toNumber(rankIndex), toNumber(level)
+                r.zone = valueType(zone) == "string" and zone or nil
+                r.class = valueType(classFile) == "string" and classFile or nil
+                local normalizedGUID = valueType(guid) == "string" and guid or nil
+                if r.guid ~= normalizedGUID then membershipChanged = true end
+                r.guid = normalizedGUID
+                r.online = isOnline and true or false
+                r.full = nil
+                rows[n] = r
+            end
         end
-        if nameOK and type(name) == "string" and name ~= "" then
-            local onlineOK = usable(isOnline)
-            if onlineOK and not isOnline then ignored = ignored + 1 end
-            n = n + 1
-            local r = pool[n]
-            if not r then r = {}; pool[n] = r end
-            r.name, r.rankName = name, stringValue(rankName)
-            r.rankIndex = rankOK and tonumber(rankIndex) or nil
-            r.level = usable(level) and tonumber(level) or nil
-            r.zone = stringValue(zone)
-            r.online = onlineOK and isOnline and true or false
-            r.class, r.guid = stringValue(classFile), stringValue(guid)
-            r.full = nil
-            rows[n] = r
-            if r.guid then present[r.guid] = true end
+    else
+        for i = 1, total do
+            local name, rankName, rankIndex, level, _, zone, _, _, isOnline, _, classFile, _, _, _, _, _, guid = rosterInfo(i)
+            local nameOK, rankOK = usable(name), usable(rankIndex)
+            if (name ~= nil and not nameOK) or (rankIndex ~= nil and not rankOK) then
+                rows.partial = true
+            end
+            if nameOK and valueType(name) == "string" and name ~= "" then
+                local onlineOK = usable(isOnline)
+                if onlineOK and not isOnline then ignored = ignored + 1 end
+                n = n + 1
+                local r = pool[n]
+                if not r then r = {}; pool[n] = r end
+                r.name = name
+                r.rankName = stringValue(rankName)
+                r.rankIndex = rankOK and toNumber(rankIndex) or nil
+                r.level = usable(level) and toNumber(level) or nil
+                r.zone = stringValue(zone)
+                local normalizedGUID = stringValue(guid)
+                if r.guid ~= normalizedGUID then membershipChanged = true end
+                r.class, r.guid = stringValue(classFile), normalizedGUID
+                r.online = onlineOK and isOnline and true or false
+                r.full = nil
+                rows[n] = r
+            end
+        end
+    end
+    -- Rebuild the GUID presence set only when this bank changed identity
+    -- or size. Unchanged members need no hash-table clearing/reinsertion.
+    -- A reused pool row beyond the previous logical length is covered by
+    -- the count check; duplicates are still represented as a set.
+    if membershipChanged or n ~= previousCount then
+        for guid in pairs(present) do present[guid] = nil end
+        for guid in pairs(byGuid) do byGuid[guid] = nil end
+        bank.uniqueGUIDs = true
+        for i = 1, n do
+            local row = rows[i]
+            local guid = row.guid
+            if guid then
+                if byGuid[guid] then bank.uniqueGUIDs = false end
+                present[guid], byGuid[guid] = true, row
+            else
+                bank.uniqueGUIDs = false
+            end
         end
     end
     for i = #rows, n + 1, -1 do rows[i] = nil end
     -- Release obsolete records after a guild shrinks; bound retained memory.
     for i = #pool, n + 64, -1 do pool[i] = nil end
     rows.present = present
+    rows.byGuid, rows.uniqueGUIDs = byGuid, bank.uniqueGUIDs
     rosterScan.reads = rosterScan.reads + 1
     rosterScan.ignoredAges = rosterScan.ignoredAges + ignored
     rosterScan.lastCount = n
@@ -568,15 +623,19 @@ local function readRoster(secondLook)
     -- Our own row carries our full name, surname and all; and it is this
     -- account's record of the character, taken afresh on every read
     -- whether or not the name is new (a level, a class, the guild).
-    for _, r in ipairs(rows) do
-        if myGUID and r.guid == myGUID and ns.learnSelfName(r.name) then
-            changed = true
-        end
-        if myGUID and r.guid == myGUID then
-            selfRead = true
-            if ns.rememberSelf(r) then
-                changed = true
-            end
+    -- A unique GUID index is already built by the private snapshot bank.
+    -- Preserve the original order for incomplete/duplicate GUID snapshots.
+    local function remember(r)
+        if ns.learnSelfName(r.name) then changed = true end
+        selfRead = true
+        if ns.rememberSelf(r) then changed = true end
+    end
+    if myGUID and rows.uniqueGUIDs then
+        local own = rows.byGuid[myGUID]
+        if own then remember(own) end
+    elseif myGUID then
+        for _, r in ipairs(rows) do
+            if r.guid == myGUID then remember(r) end
         end
     end
 
@@ -588,6 +647,7 @@ local function readRoster(secondLook)
     -- layouts, preserving permission checks. The shortcut is deliberately
     -- conservative: reordered rows, missing names, duplicates, guild
     -- changes and rank changes always use the full safe path.
+    local compareStart = ns.Performance.begin()
     local oldRows = lastRows
     local stable = oldRows and #oldRows == #rows and #members > 0
         and ns.Realms.stats.duplicates == 0
@@ -621,26 +681,19 @@ local function readRoster(secondLook)
     -- follow the safe full rebuild and historical permission checks.
     if not stable and oldRows and #oldRows == #rows and #members > 0
         and ns.Realms.stats.duplicates == 0 then
-        local previousByGuid = previousByGuidScratch
-        local valid = true
-        for _, old in ipairs(oldRows) do
-            if not old.guid or previousByGuid[old.guid] then valid = false; break end
-            previousByGuid[old.guid] = old
-        end
-        if valid then
-            local seen = seenGuidScratch
+        local previousByGuid = oldRows.byGuid
+        if oldRows.uniqueGUIDs and rows.uniqueGUIDs then
             stable, same = true, true
             changedCount = 0
             for _, current in ipairs(rows) do
                 local prior = current.guid and previousByGuid[current.guid]
                 local priorMember = prior and prior.full and byName[prior.full]
-                if not priorMember or seen[current.guid] or priorMember.guid ~= current.guid
+                if not priorMember or priorMember.guid ~= current.guid
                     or current.name ~= prior.name or current.rankIndex ~= prior.rankIndex
                     or current.rankName ~= prior.rankName then
                     stable, same = false, false
                     break
                 end
-                seen[current.guid] = true
                 current.full = prior.full
                 if current.level ~= prior.level or current.zone ~= prior.zone
                     or current.online ~= prior.online or current.class ~= prior.class
@@ -653,8 +706,7 @@ local function readRoster(secondLook)
         end
     end
 
-    for k in pairs(previousByGuidScratch) do previousByGuidScratch[k] = nil end
-    for k in pairs(seenGuidScratch) do seenGuidScratch[k] = nil end
+    ns.Performance.finish("Roster compare", compareStart)
     if stable then
         lastRows = rows
         local started = ns.Performance.begin()
@@ -676,7 +728,11 @@ local function readRoster(secondLook)
         end
         for k in pairs(changedRows) do changedRows[k] = nil end
         ns.Performance.finish("Roster incremental", started)
-        if ns.Activity then ns.Activity.recordRoster(members) end
+        if ns.Activity then
+            local activityStart = ns.Performance.begin()
+            ns.Activity.recordRoster(members)
+            ns.Performance.finish("Roster activity", activityStart)
+        end
         local startHistory = ns.Performance.begin()
         if noteRanks(byName, byGUID, rows.present) then
             changed = true
@@ -880,10 +936,14 @@ function Store.refresh(force)
         if not readQueued then
             readQueued = true
             ns.Performance.after("Timer Store:852", READ_GAP - (GetTime() - lastRead), function()
-                readQueued = false
-                -- A forced or echo read may have happened meanwhile. Recheck
-                -- the debounce instead of repeating a full scan immediately.
-                Store.refresh()
+                local function run()
+                    readQueued = false
+                    -- Recheck debounce after any intervening authoritative read.
+                    ns.Performance.call("Roster deferred refresh", Store.refresh)
+                end
+                if ns.Config and ns.Config.scheduleFrameWork then
+                    ns.Config.scheduleFrameWork(run, "roster")
+                else run() end
             end)
         end
 
@@ -1077,7 +1137,7 @@ local historyAsync = { jobs = {}, active = nil, sliceAt = 0, yieldOK = false }
 function historyAsync.checkpoint()
     if not historyAsync.yieldOK then return end
     local now = (type(debugprofilestop) == "function" and debugprofilestop()) or GetTime() * 1000
-    if now - historyAsync.sliceAt >= 0.35 then
+    if now - historyAsync.sliceAt >= 0.25 then
         coroutine.yield()
         historyAsync.sliceAt = (type(debugprofilestop) == "function" and debugprofilestop()) or GetTime() * 1000
     end
@@ -1468,7 +1528,8 @@ local function observe(h, e, guid, rank, now)
         end
     end
 
-    local cur = forward(h, e.r, e.seen)
+    local cur = e.r
+    if #h.moves > 0 then cur = forward(h, cur, e.seen) end
     if not e.first then
         e.first = now
     end
@@ -1519,7 +1580,7 @@ local function entries()
     for guid in pairs(h.members) do
         guids[#guids + 1] = guid
         scanned = scanned + 1
-        if scanned % 16 == 0 then historyAsync.checkpoint() end
+        if scanned % 8 == 0 then historyAsync.checkpoint() end
     end
     historyAsync.checkpoint()
     local sortStarted = ns.Performance.begin()
@@ -1528,7 +1589,7 @@ local function entries()
     historyAsync.checkpoint()
 
     for rankIndex, guid in ipairs(guids) do
-        if rankIndex % 3 == 0 then historyAsync.checkpoint() end
+        historyAsync.checkpoint()
         local e = h.members[guid]
         if e then
             local last = e.ch[#e.ch]
@@ -1537,11 +1598,12 @@ local function entries()
                 local encoded = memberText(guid, c)
                 bare[#bare + 1] = encoded
                 list[#list + 1] = name and (encoded .. "," .. name) or encoded
-                if n % 6 == 0 then historyAsync.checkpoint() end
+                historyAsync.checkpoint()
             end
         end
     end
     for _, mv in ipairs(h.moves) do
+        historyAsync.checkpoint()
         local encoded = moveText(mv)
         list[#list + 1] = encoded
         bare[#bare + 1] = encoded
@@ -1552,14 +1614,26 @@ local function entries()
     table.sort(bare)
     ns.Performance.finish("History H sort digest", sortStarted)
     historyAsync.checkpoint()
+    -- Same DJB2 digest and same wire format. Three bytes at a time:
+    -- the largest intermediate is below 2^53 even on Lua 5.1 doubles.
     local d, chars = 5381, 0
+    local byte = string.byte
     for _, text in ipairs(bare) do
-        for i = 1, #text do
-            d = (d * 33 + text:byte(i)) % 4294967296
-            chars = chars + 1
-            if chars % 128 == 0 then historyAsync.checkpoint() end
+        local len = #text
+        local i = 1
+        while i + 2 <= len do
+            local a, b, c = byte(text, i, i + 2)
+            d = (d * 35937 + a * 1089 + b * 33 + c) % 4294967296
+            i, chars = i + 3, chars + 3
+            if chars >= 48 then chars = 0; historyAsync.checkpoint() end
+        end
+        while i <= len do
+            d = (d * 33 + byte(text, i)) % 4294967296
+            i, chars = i + 1, chars + 1
         end
         d = (d * 33 + 10) % 4294967296
+        chars = chars + 1
+        if chars >= 48 then chars = 0; historyAsync.checkpoint() end
     end
 
     return list, ("%04x%04x"):format(math.floor(d / 65536), math.floor(d % 65536))
@@ -1684,7 +1758,7 @@ local function mergeEntries(texts, first, sender)
     local selfGUID = from and from.guid
 
     for n = first, math.min(#texts, first + MAX_ENTRIES - 1) do
-        if n % 12 == 0 then historyAsync.checkpoint() end
+        historyAsync.checkpoint()
         local text = texts[n]
         local guid, f, r, lo, at, name = text:match("^m,(Player%-%d+%-%x+),(%-?%d+),(%-?%d+),(%d+),(%d+),?(.*)$")
         local c = guid and (trusted or guid ~= selfGUID) and cleanChange({ f = f, r = r, lo = lo, at = at })
@@ -1773,6 +1847,14 @@ end
 --- Is a layout of rank names the one before it with ranks moved: the
 --- same names, each once, some at another index? Then old index -> new.
 local function moved(old, new, count)
+    -- Identical layouts cannot move a rank. Avoid three temporary maps.
+    if old[count] == nil then
+        local identical = true
+        for i = 0, count - 1 do
+            if old[i] ~= new[i] then identical = false; break end
+        end
+        if identical then return nil end
+    end
     local at = {}
     for i = 0, count - 1 do
         if at[new[i]] then
@@ -1804,6 +1886,8 @@ end
 --- joining and leaving, a rank moved in Guild Control, recorded and told
 --- to the guild; and the read is part of this session's span of watching
 --- (h.watch). True if anything changed.
+local rankWireNames = setmetatable({}, { __mode = "k" })
+local rankWireRealm
 noteRanks = function(map, before, present)
     local h = history()
     local now = math.floor(ns.now())
@@ -1858,11 +1942,26 @@ noteRanks = function(map, before, present)
     end
 
     present = present or {}
+    local noMoves = #h.moves == 0
+    local realm = ns.realm()
+    if rankWireRealm ~= realm then
+        rankWireNames = setmetatable({}, { __mode = "k" })
+        rankWireRealm = realm
+    end
+    local realmSuffix = "-" .. realm
     for _, m in pairs(map) do
         if m.guid and m.rankIndex then
             present[m.guid] = true
-            local wire = ns.fullName(m.name)
             local e = h.members[m.guid]
+            -- When the stored wire name equals the full roster name, it
+            -- is already normalized (realm suffix present). Otherwise
+            -- retain the original normalization, including realm changes.
+            local wire = rankWireNames[m]
+            if not wire then
+                wire = m.name
+                if not wire:find("-", 1, true) then wire = wire .. realmSuffix end
+                rankWireNames[m] = wire
+            end
             if not e then
                 h.members[m.guid] = { name = wire, r = m.rankIndex, seen = now, first = now, ch = {} }
                 heardOf[m.guid] = nil
@@ -1872,12 +1971,19 @@ noteRanks = function(map, before, present)
                     e.name = wire
                     nameIndex = nil
                 end
-                local c, d = observe(h, e, m.guid, m.rankIndex, now)
-                if c then
-                    told[#told + 1] = memberText(m.guid, c)
-                    any = true
+                -- Exact unchanged-rank branch of observe; keep timestamps
+                -- and fall back for every reported change or rank move.
+                if noMoves and not heardOf[m.guid] and e.r == m.rankIndex then
+                    e.first = e.first or now
+                    e.seen = now
+                else
+                    local c, d = observe(h, e, m.guid, m.rankIndex, now)
+                    if c then
+                        told[#told + 1] = memberText(m.guid, c)
+                        any = true
+                    end
+                    doubt = doubt or d
                 end
-                doubt = doubt or d
             end
         end
     end
@@ -1909,8 +2015,12 @@ noteRanks = function(map, before, present)
         asked = true
         local function ask(tries)
             if ns.Comms and ns.Comms.peers and next(ns.Comms.peers()) ~= nil then
-                local _, digest = entries()
-                sendHistory("q^" .. digest)
+                local guild = ns.guildKey()
+                historyAsync.jobs[#historyAsync.jobs + 1] = { guild = guild, work = function()
+                    local _, digest = entries()
+                    if guild == ns.guildKey() then sendHistory("q^" .. digest) end
+                end }
+                historyAsync.schedule()
             elseif tries < ASK_TRIES then
                 ns.Performance.after("Timer Store:1848", ASK_AFTER, function()
                     ask(tries + 1)
@@ -1968,9 +2078,10 @@ local function onHistory(payload, sender, channel)
     local parts = {}
     for part in (payload .. "^"):gmatch("([^%^]*)%^") do
         parts[#parts + 1] = part
-        if #parts % 16 == 0 then historyAsync.checkpoint() end
+        if #parts % 4 == 0 then historyAsync.checkpoint() end
     end
 
+    historyAsync.checkpoint()
     local mode = parts[1]
     if mode == "n" then
         mergeEntries(parts, 2, sender)
@@ -2046,10 +2157,20 @@ end
 -- Full-history replies and requests are queued, but each packet is
 -- still checked by the original onHistory handler. No new transmissions.
 -- The worker resumes in short pieces and processes packets in FIFO order.
+function historyAsync.runMeasured()
+    ns.Performance.call("Timer Store history H", historyAsync.run)
+end
+function historyAsync.enqueue()
+    if ns.Config and ns.Config.scheduleFrameWork then
+        ns.Config.scheduleFrameWork(historyAsync.runMeasured, "history")
+    else historyAsync.runMeasured() end
+end
 function historyAsync.schedule()
     if historyAsync.scheduled then return end
     historyAsync.scheduled = true
-    ns.Performance.after("Timer Store history H", 0.02, historyAsync.run)
+    -- Share Config's FIFO budget rather than competing with its timer.
+    -- Retain the existing history pacing and single worker.
+    ns.Performance.after("Timer Store history H enqueue", 0.02, historyAsync.enqueue)
 end
 
 function historyAsync.run()
@@ -2305,13 +2426,18 @@ ns.on("GUILD_ROSTER_UPDATE", function()
             lookQueued = true
             local observedRead = lastRead
             ns.Performance.after("Timer Store:2162", READ_GAP, function()
-                lookQueued = false
-                -- A newer successful attempt already earned the second look.
-                if lastRead == observedRead or not lastRows then
-                    local started = ns.Performance.begin()
-                    readRoster(true)
-                    ns.Performance.finish("Roster", started)
+                local function run()
+                    lookQueued = false
+                    -- Recheck after waiting in the shared frame queue.
+                    if lastRead == observedRead or not lastRows then
+                        local started = ns.Performance.begin()
+                        readRoster(true)
+                        ns.Performance.finish("Roster", started)
+                    end
                 end
+                if ns.Config and ns.Config.scheduleFrameWork then
+                    ns.Config.scheduleFrameWork(run, "roster")
+                else run() end
             end)
         end
 
@@ -2328,9 +2454,16 @@ ns.on("GUILD_ROSTER_UPDATE", function()
     if readQueued or rosterEventQueued then return end
     rosterEventQueued = true
     local serial = rosterReadSerial
-    ns.Performance.after("Roster event deferred", 0.05, function()
-        rosterEventQueued = false
-        if serial == rosterReadSerial then Store.refresh() end
+    ns.Performance.after("Roster event deferred enqueue", 0.05, function()
+        local function run()
+            rosterEventQueued = false
+            if serial == rosterReadSerial then
+                ns.Performance.call("Roster event deferred", Store.refresh)
+            end
+        end
+        if ns.Config and ns.Config.scheduleFrameWork then
+            ns.Config.scheduleFrameWork(run, "roster")
+        else run() end
     end)
 end)
 

@@ -284,11 +284,15 @@ local function electedGreeter(list)
     end
     return bestName ~= nil and bestName == ns.me()
 end
+local previousRevision
 local function rosterChanged()
-    if not sameGuild() then previousGuild=nil; previousRoster=nil; return end
+    if not sameGuild() then previousGuild=nil; previousRoster=nil; previousRevision=nil; return end
     local key=ns.guildKey()
+    local revision=ns.Store and ns.Store.rosterRevision and ns.Store.rosterRevision()
+    if revision ~= nil and previousGuild == key and previousRoster and previousRevision == revision then return end
     local current={}; local members=ns.Store and ns.Store.members() or {}
     if #members==0 then return end
+    previousRevision=revision
     for _,m in ipairs(members) do current[m.name]=true end
     if previousGuild~=key or not previousRoster then
         previousGuild=key; previousRoster=current; return

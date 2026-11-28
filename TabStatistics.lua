@@ -14,7 +14,7 @@ local ACTIVITY_NAMES = {"Dzis", "-1 dzien", "-2 dni", "-3 dni", "-4 dni", "-5 dn
 local ACTIVITY_COLORS = {{0.20,0.75,0.35}, {0.35,0.68,0.34}, {0.44,0.65,0.33}, {0.52,0.62,0.31}, {0.61,0.60,0.29}, {0.68,0.57,0.28}, {0.72,0.52,0.25}}
 local RANK_COLORS = {{0.85,0.68,0.25},{0.74,0.69,0.55},{0.56,0.68,0.42},{0.34,0.66,0.52},{0.47,0.56,0.75}}
 local CACHE_SECONDS = 18
-local snapshot, lastSnapshot, cachedRosterRevision, cachedActivityRevision, cachedDay
+local snapshot, lastSnapshot, cachedRosterRevision, cachedActivityRevision, cachedDay, cachedGuild
 
 local function addText(parent, template, size, r, g, b)
     local t = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
@@ -36,8 +36,8 @@ local ACTIVITY_MODES = {
     {key="alts", label="Alty", detail="Zaobserwowane alty z potwierdzonym powiazaniem"},
     {key="peak", label="Rekord online", detail="Rekord jednoczesnie online"},
 }
-local function activitySeries(members)
-    local days = ns.Activity.daily(members)
+local function activitySeries(members, checkpoint)
+    local days = ns.Activity.daily(members,nil,checkpoint)
     local out = {}
     for _, mode in ipairs(ACTIVITY_MODES) do
         local series = {}
@@ -53,16 +53,17 @@ local function activitySeries(members)
     return out
 end
 
-local function compute()
+local function compute(checkpoint)
     local now = GetTime()
     local rosterRevision = ns.Store.rosterRevision()
     local activityRevision = ns.Activity.revision
     local day = math.floor(ns.now() / 86400)
+    local guild = ns.guildKey()
     -- Check cache *before* Store.members(), which copies the guild member
     -- array. A visible window can refresh more often than these data change.
     if snapshot and lastSnapshot and now - lastSnapshot < CACHE_SECONDS
         and cachedRosterRevision == rosterRevision
-        and cachedActivityRevision == activityRevision and cachedDay == day then
+        and cachedActivityRevision == activityRevision and cachedDay == day and cachedGuild == guild then
         return snapshot
     end
     local members = ns.Store.members()
@@ -70,6 +71,7 @@ local function compute()
     local total, online, sumLevel, validLevels = #members, 0, 0, 0
 
     for _, member in ipairs(members) do
+        if checkpoint then checkpoint() end
         local level = tonumber(member.level)
         if level and level > 0 then
             sumLevel, validLevels = sumLevel + level, validLevels + 1
@@ -95,7 +97,7 @@ local function compute()
     for key, count in pairs(c) do
         classes[#classes + 1] = {name=key, short=key:sub(1,3), count=count, rgb={0.55,0.64,0.51}}
     end
-    local levelItems, activityItems, rankItems = {}, activitySeries(members), {}
+    local levelItems, activityItems, rankItems = {}, activitySeries(members, checkpoint), {}
     for ix, label in ipairs(LEVEL_NAMES) do
         levelItems[ix] = {name=label, short=label, count=levels[ix], rgb={0.83,0.62,0.22}}
     end
@@ -107,7 +109,7 @@ local function compute()
     end
     snapshot = {total=total, online=online, avg=validLevels>0 and (sumLevel/validLevels) or nil,
                 validLevels=validLevels, classes=classes, levels=levelItems, activity=activityItems, ranks=rankItems}
-    lastSnapshot, cachedRosterRevision, cachedActivityRevision, cachedDay = now, rosterRevision, activityRevision, day
+    lastSnapshot, cachedRosterRevision, cachedActivityRevision, cachedDay, cachedGuild = now, rosterRevision, activityRevision, day, guild
     return snapshot
 end
 
@@ -164,7 +166,7 @@ local function makeBar(card)
     return bar
 end
 
-local function drawCard(card, data, showClasses)
+local function drawCard(card, data, showClasses, checkpoint)
     local n = math.max(1, #data)
     local w = math.max(220,card:GetWidth() - 22)
     local h = math.max(card.activityControls and 100 or 150,card:GetHeight() - 39 - (card.activityControls and 28 or 0))
@@ -174,6 +176,7 @@ local function drawCard(card, data, showClasses)
     local maximum = 1
     for _,entry in ipairs(data) do maximum = math.max(maximum,entry.count or 0) end
     for i=1,math.max(n,#card.bars) do
+        if checkpoint then checkpoint() end
         if not card.bars[i] then card.bars[i] = makeBar(card) end
         local bar = card.bars[i]
         local entry = data[i]
@@ -261,21 +264,46 @@ function Stats.refresh(pane)
     if not pane or not pane.cards then return end
     local width = math.max(700,pane:GetWidth() or 940)
     local height = math.max(520,pane:GetHeight() or 670)
-    local data = compute()
+    local function key()
+        return table.concat({tostring(ns.guildKey()), tostring(ns.Store.rosterRevision()), tostring(ns.Activity.revision), tostring(math.floor(ns.now()/86400)), tostring(math.floor(GetTime()/18))}, "|")
+    end
+    local wanted = key()
+    if pane.statsKey ~= wanted then
+        if not ns.UIWork.pending("statistics", wanted) then
+            ns.UIWork.start("statistics", wanted, function() return key() == wanted end,
+                function() return compute(ns.UIWork.checkpoint) end,
+                function(data) pane.statsData, pane.statsKey = data, wanted; Stats.refresh(pane) end)
+        end
+        return
+    end
+    local data = pane.statsData
     -- On the UI ticker only redraw bars when the data or actual pane size changes.
     if pane.lastRendered == data and pane.lastWidth == width and pane.lastHeight == height and pane.lastActivityMode == pane.activityMode then return end
-    pane.lastRendered, pane.lastWidth, pane.lastHeight, pane.lastActivityMode = data, width, height, pane.activityMode
+    local mode = pane.activityMode
+    local paintKey = "paint|" .. wanted .. "|" .. tostring(width) .. "|" .. tostring(height) .. "|" .. tostring(mode)
+    if ns.UIWork.pending("statistics", paintKey) then return end
+    local function validPaint()
+        return key() == wanted and pane.statsData == data and pane.activityMode == mode
+            and math.max(700,pane:GetWidth() or 940) == width
+            and math.max(520,pane:GetHeight() or 670) == height
+    end
+    -- A cancelled partial paint must never be mistaken for a complete render.
+    pane.lastRendered = nil
+    ns.UIWork.start("statistics", paintKey, validPaint, function()
+    local checkpoint = ns.UIWork.checkpoint
     local gap, left = 10, 6
     local cardW = (width - left*2 - gap)/2
     local available = height - 95 - 55 - 20
     local cardH = math.max(170,available/2-6)
     for i,card in ipairs(pane.cards) do
+        checkpoint()
         card:ClearAllPoints()
         card:SetSize(cardW,cardH)
         local x = left + ((i-1)%2)*(cardW+gap)
         local y = -96 - math.floor((i-1)/2)*(cardH+10)
         card:SetPoint("TOPLEFT",pane,"TOPLEFT",x,y)
     end
+    checkpoint()
     pane.motto:ClearAllPoints()
     pane.motto:SetPoint("BOTTOMLEFT",pane,"BOTTOMLEFT",left,34)
     pane.motto:SetSize(width - 2*left,36)
@@ -283,11 +311,14 @@ function Stats.refresh(pane)
         format(data.total,data.online,data.avg and string.format("%.1f",data.avg) or "brak danych"))
     if data.total == 0 then pane.hint:SetText("Oczekiwanie na dane gildii")
     else pane.hint:SetText("Postacie wraz z altami  *  Dane z listy gildii") end
-    drawCard(pane.cards[1],data.classes,true)
-    drawCard(pane.cards[2],data.levels,false)
-    for key,b in pairs(pane.activityButtons) do S.setSelected(b,key==pane.activityMode) end
-    drawCard(pane.cards[3],data.activity[pane.activityMode],false)
-    drawCard(pane.cards[4],data.ranks,false)
+    drawCard(pane.cards[1],data.classes,true,checkpoint)
+    drawCard(pane.cards[2],data.levels,false,checkpoint)
+    for key,b in pairs(pane.activityButtons) do checkpoint(); S.setSelected(b,key==mode) end
+    drawCard(pane.cards[3],data.activity[mode],false,checkpoint)
+    drawCard(pane.cards[4],data.ranks,false,checkpoint)
+    end, function()
+        pane.lastRendered, pane.lastWidth, pane.lastHeight, pane.lastActivityMode = data, width, height, mode
+    end)
 end
 
 UI.registerTab({

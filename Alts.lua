@@ -83,6 +83,7 @@ local NOT_MINE = ns.Lkey("That isn't one of your characters in this guild.")
 
 local index         -- { claim, alts } read off the L items; nil until asked for again
 local indexFor      -- the guild key it was read for
+local indexRosterRevision -- revision at the time the link index was built
 local linkStatsCache -- one inexpensive summary per lazily rebuilt L index
 local linkStatsFor
 local published = {}    -- guild key -> the signature written locally this session
@@ -137,6 +138,7 @@ local function links()
     end
 
     index, indexFor = { claim = claim, alts = alts }, gk
+    indexRosterRevision = ns.Store.rosterRevision()
 
     return index
 end
@@ -480,10 +482,15 @@ local function linkItem(isMain, mainName, names)
     local Config = ns.Config
     local held = Config.item(Config.linkKey(me))
     if held and held.main == mine and (held.guid == nil or held.guid == guid) then
-        local ix = links()
         for _, a in ipairs(held.alts or {}) do
-            if ix.claim[a] == mine and onRoster(a) then
-                set[a] = true
+            if not set[a] then
+                local item = Config.item(Config.linkKey(a))
+                local m = item and item.guid and ns.Store.member(item.name)
+                if item and item.main == mine
+                    and not (m and m.guid and m.guid ~= item.guid)
+                    and onRoster(a) then
+                    set[a] = true
+                end
             end
         end
     end
@@ -633,7 +640,23 @@ if Config and Config.onReset then
 end
 
 -- The roster, the copy or the account's list may have changed.
+local altCheckQueued = false
+local function runAltCheck()
+    altCheckQueued = false
+    if ns.Access.allowed() then ns.Performance.call("Alts deferred check", Alts.check) end
+end
 ns.onChange(function()
-    forget()
-    Alts.check()
+    -- Pure peer/stat notifications cannot change the link index. Keep
+    -- the existing publication check/retry, and invalidate on every
+    -- ordinary/items notification or any changed roster revision.
+    if not (ns.notifiedLightOnly and ns.notifiedLightOnly()
+        and indexFor == ns.guildKey()
+        and indexRosterRevision == ns.Store.rosterRevision()) then
+        forget()
+    end
+    if altCheckQueued then return end
+    if ns.Config and ns.Config.scheduleFrameWork then
+        altCheckQueued = true
+        ns.Config.scheduleFrameWork(runAltCheck,"alts")
+    else runAltCheck() end
 end)

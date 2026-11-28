@@ -827,7 +827,7 @@ function R.value(name, category, mode)
         return r.hk, r.at
     end
 end
-function R.standings(category, mode)
+function R.standings(category, mode, checkpoint)
     local rows = {}
     if not ns.Store then return rows end
     local nowTime = GetTime()
@@ -853,6 +853,7 @@ function R.standings(category, mode)
         if localOwners == nil then localOwners = false end
     end
     for _, m in ipairs(ns.Store.members()) do
+        if checkpoint then checkpoint() end
         if category == "craft" or category == "legacy" or category == "pvp" or category == "world" or category == "kd" or category == "quests" then
             local player = R.craftOwner(m.name, localOwners)
             -- Show ONE row for the main and all its owned characters.
@@ -891,10 +892,12 @@ function R.standings(category, mode)
             end
         end
     end
+    if checkpoint then checkpoint() end
     table.sort(rows, function(a,b)
         if a.value ~= b.value then return a.value > b.value end
         return a.name < b.name
     end)
+    if checkpoint then checkpoint() end
     local place = 0
     for i, row in ipairs(rows) do
         if i == 1 or row.value ~= rows[i-1].value then place = i end

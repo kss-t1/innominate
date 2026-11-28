@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: INNOMINATE |cff73e285Zakon Bezimiennych|r
-## Notes: INNOMINATE 1.11.3 - raid suite and frame-time optimization.
+## Notes: INNOMINATE 1.11.15 - Roster allocation reduction, targeted alt lookup and historical sync slice isolation.
 ## Notes-plPL: INNOMINATE. Lista czlonkow, rozbudowane Moje postacie, sprawdzanie altow w rankingach.
 ## Author: Malietho Solin
-## Version: 1.11.3
+## Version: 1.11.15
 ## X-Website: https://www.innominate.eu
 ## SavedVariables: ForeverGuildDB
 ## IconTexture: Interface\AddOns\Innominate\Assets\PhoenixIcon.tga
@@ -50,6 +50,7 @@ ChatChronicleColors.lua
 Recruitment.lua
 DragDrop.lua
 TabRoster.lua
+UIWork.lua
 TabStatistics.lua
 TabRules.lua
 TabGuildCode.lua

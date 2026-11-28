@@ -97,15 +97,17 @@ end
 
 -- Build mappings only when the statistics tab requests them. Confirmed current
 -- alt links are used; unlinked/unknown characters count as separate players.
-function A.daily(members,stamp)
+function A.daily(members,stamp,checkpoint)
     local t=today(stamp)
     local h=history(true,t) or {}
     local aliases,players={},{}
     for _,m in ipairs(members or {}) do
+        if checkpoint then checkpoint() end
         local id=charID(m)
         if id and m.name then aliases["N:"..m.name]=id end
     end
     for _,m in ipairs(members or {}) do
+        if checkpoint then checkpoint() end
         local id=charID(m)
         if id and m.name then
             local main=ns.Alts and ns.Alts.playerOf(m.name) or m.name
@@ -118,6 +120,7 @@ function A.daily(members,stamp)
         local chars,people,nc,np={},{},0,0
         if d then
             for id in pairs(d.ids) do
+                if checkpoint then checkpoint() end
                 local cid=aliases[id] or id
                 if not chars[cid] then chars[cid]=true; nc=nc+1 end
                 local pid=players[cid] or cid

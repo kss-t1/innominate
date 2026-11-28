@@ -283,8 +283,9 @@ local rosterPane
 -- authoritative Store remains current for permission checks; this tab may
 -- display online/ranks/new members up to 60 seconds late. No private ticker.
 local ROSTER_VIEW_INTERVAL = 60
-local viewCache = { painted = false, dirty = true, at = -math.huge }
+local viewCache = { painted = false, dirty = true, at = -math.huge, generation = 0 }
 local function invalidateRosterView()
+    viewCache.generation = viewCache.generation + 1
     viewCache.dirty = true
 end
 ns.Roster = ns.Roster or {}
@@ -567,10 +568,11 @@ end
 --- Alts.mainOf has it): mainOf[alt] = its main's name; altsOf[main] =
 --- its alts' records, by name (the roster's order); byName[name] = the
 --- record. Empty of links where there is no Alts (a partial TOC).
-local function linksOf(members)
+local function linksOf(members, checkpoint)
     local out = { mainOf = {}, altsOf = {}, byName = {} }
     for _, m in ipairs(members) do
         out.byName[m.name] = m
+        if checkpoint then checkpoint() end
     end
 
     local Alts = ns.Alts
@@ -580,6 +582,7 @@ local function linksOf(members)
 
     for _, m in ipairs(members) do
         local main = Alts.mainOf(m.name)
+        if checkpoint then checkpoint() end
         if main and out.byName[main] then
             out.mainOf[m.name] = main
             local list = out.altsOf[main]
@@ -918,12 +921,16 @@ local function sortValue(e, key)
     return nameKey(m), false
 end
 
-local function sortEntries(list)
+local function sortEntries(list, checkpoint)
     local s, desc = sortState()
-
+    for _, e in ipairs(list) do
+        e.cachedSortValue, e.cachedSortMissing = sortValue(e, s.key)
+        e.cachedNameKey = nameKey(e.m)
+        if checkpoint then checkpoint() end
+    end
     table.sort(list, function(a, b)
-        local va, ma = sortValue(a, s.key)
-        local vb, mb = sortValue(b, s.key)
+        local va, ma = a.cachedSortValue, a.cachedSortMissing
+        local vb, mb = b.cachedSortValue, b.cachedSortMissing
 
         if ma ~= mb then
             return mb
@@ -935,7 +942,7 @@ local function sortEntries(list)
             return va < vb
         end
 
-        local na, nb = nameKey(a.m), nameKey(b.m)
+        local na, nb = a.cachedNameKey, b.cachedNameKey
         if na ~= nb then
             return na < nb
         end
@@ -1351,6 +1358,22 @@ local function refresh(pane, forced)
             return
         end
     end
+    if forced then invalidateRosterView() end
+    local generation = viewCache.generation
+    local key = table.concat({generation, rosterRev, configRev, gsRev, rankRev, tostring(guild)}, ":")
+    local function valid()
+        return viewCache.generation == generation
+            and Store.rosterRevision() == rosterRev
+            and (ns.Config and ns.Config.performanceRevision and ns.Config.performanceRevision() or 0) == configRev
+            and (ns.GS and ns.GS.dataRevision or 0) == gsRev
+            and (ns.Rankings and ns.Rankings.dataRevision or 0) == rankRev
+            and (ns.guildKey and ns.guildKey() or ns.myGuild()) == guild
+    end
+    if ns.UIWork.pending("roster", key) then return end
+    if not viewCache.painted or viewCache.guild ~= guild then
+        pane.list:SetRows({{cells={"", "", "Przygotowywanie listy..."}}})
+        viewCache.painted = false
+    end
     local me    = ns.me()
     local mine  = me and Store.member(me)
     local members = Store.members()
@@ -1362,7 +1385,6 @@ local function refresh(pane, forced)
         canSetOwn = mine ~= nil and Store.can(me, "setOwn"),
         canEdit   = mine ~= nil and Store.can(me, "editOthers"),
         listFrame = pane.list.frame,
-        links     = linksOf(members),
         mainsOnly = mainsOnly,
     }
     -- Hidden groups only for those who build them.
@@ -1416,10 +1438,14 @@ local function refresh(pane, forced)
     end
     pane.mainsOnly:Sync()
 
+    ns.UIWork.start("roster", key, valid, function()
+    local checkpoint = ns.UIWork.checkpoint
+    ctx.links = linksOf(members, checkpoint)
     -- The players to list: every member, or with Mains only every one
     -- who is no linked alt (an alt is its main's row then).
     local shown = {}
     for _, m in ipairs(members) do
+        checkpoint()
         if not (mainsOnly and ctx.links.mainOf[m.name]) then
             local e = entryFor(m, ctx.links, mainsOnly)
             if passesFilters(e, ctx.links, mainsOnly) then
@@ -1433,6 +1459,7 @@ local function refresh(pane, forced)
     -- invented "no role" order is assigned to unknown characters.
     local roleOrder = { T = 1, H = 2, D = 3 }
     for _, e in ipairs(shown) do
+        checkpoint()
         local tag = e.m.tag or Store.tagOf(e.m.name)
         local role, known = shownRole(e.m.name, tag.role, ctx.known)
         e.sortTag = tag
@@ -1440,12 +1467,13 @@ local function refresh(pane, forced)
         e.sortRoleKnown = known
         e.sortRoleOrder = known and (roleOrder[role] or 4) or nil
     end
-    sortEntries(shown)
+    sortEntries(shown, checkpoint)
 
     local rows   = { headerRow() }
     local counts = { T = 0, H = 0, D = 0, none = 0 }
 
     for _, e in ipairs(shown) do
+        checkpoint()
         local m = e.m
         -- The record's own tag: tagOf would copy it, for every member,
         -- on every redraw.
@@ -1471,9 +1499,12 @@ local function refresh(pane, forced)
         rows[2] = { cells = { "", "", S.hex.dim .. why .. "|r" } }
     end
 
-    pane.list:SetRows(rows)
     local online, total = memberTotals(members)
-    pane.counts:SetText(countsLine(counts, ctx.known, online, total))
+    return {rows=rows, counts=counts, online=online, total=total}
+    end, function(result)
+    local paintStart = ns.Performance.begin()
+    pane.list:SetRows(result.rows)
+    pane.counts:SetText(countsLine(result.counts, ctx.known, result.online, result.total))
     pane.hint:SetText("")
 
     refreshCharacters(pane, mine ~= nil)
@@ -1485,6 +1516,8 @@ local function refresh(pane, forced)
     viewCache.gsRev = gsRev
     viewCache.rankRev = rankRev
     viewCache.guild = guild
+    ns.Performance.finish("UI roster commit", paintStart)
+    end)
 end
 
 --- A tooltip for a control: its title, then a dim line.

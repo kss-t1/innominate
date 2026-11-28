@@ -5650,6 +5650,8 @@ Raid.syncScheduler = { jobs = {}, lanes = {}, head = 1, tail = 0, active = false
     byLane = {}, slowLane = nil, slowMs = 0, slowAt = 0 }
 Raid.syncMaxJobs = 3
 Raid.syncBudgetMs = 1.10
+-- Shared FIFO also accepts deferred roster, history and UI preparation.
+Raid.syncLaneEstimate = {}
 Raid.syncTickDelay = 0.012
 -- Local counters only. Nothing is transmitted or written to SavedVariables.
 Raid.combatFlow = { answer=0, ask=0, prepare=0, compare=0, audit=0, maintenance=0 }
@@ -5665,9 +5667,30 @@ function Raid.runSyncTick()
     local q = Raid.syncScheduler
     local begin = Raid.syncClockMs()
     local executed = 0
+    -- Keep the proven throughput budget under backlog. When both queues
+    -- are short and FPS is low, avoid stacking optional work in one tick.
+    -- The first job always runs; no combat pause or dropped records.
+    local budget = Raid.syncBudgetMs
+    local aq = Raid.cpuAnswerQueue
+    local waiting = aq and math.max(0, aq.tail - aq.head + 1) or 0
+    if q.tail - q.head < 3 and waiting <= 2 and GetFramerate then
+        local fps = GetFramerate()
+        if type(fps) == "number" and fps > 0 and fps < 90 then
+            budget = 0.75
+        end
+    end
     while q.head <= q.tail and executed < Raid.syncMaxJobs do
         local fn = q.jobs[q.head]
         local lane = q.lanes[q.head] or "other"
+        -- Do not start a likely expensive atomic task on top of work
+        -- already performed in this tick. First job always runs: FIFO
+        -- progress is guaranteed, even during combat or under load.
+        local remaining = budget - (Raid.syncClockMs() - begin)
+        local predicted = Raid.syncLaneEstimate[lane] or 0.20
+        if executed > 0 and (lane == "roster" or lane == "alts" or lane == "ui" or predicted > remaining) then
+            q.budgetStops = q.budgetStops + 1
+            break
+        end
         q.jobs[q.head], q.lanes[q.head] = nil, nil
         q.head = q.head + 1
         if fn then
@@ -5676,6 +5699,8 @@ function Raid.runSyncTick()
             local taskAt = Raid.syncClockMs()
             local ok, err = pcall(fn)
             local jobMs = math.max(0, Raid.syncClockMs() - taskAt)
+            -- React immediately to slower work, decay gradually on cheap turns.
+            Raid.syncLaneEstimate[lane] = math.max(jobMs, predicted * 0.85)
             if jobMs > q.maxJobMs then q.maxJobMs = jobMs end
             local row = q.byLane[lane]
             if not row then
@@ -5695,7 +5720,9 @@ function Raid.runSyncTick()
             end
         end
         executed = executed + 1
-        if Raid.syncClockMs() - begin >= Raid.syncBudgetMs then
+        -- Atomic roster/alt work gets its own turn even when unusually cheap.
+        -- Other FIFO lanes retain the previous resume count and time budget.
+        if lane == "roster" or lane == "alts" or lane == "ui" or Raid.syncClockMs() - begin >= budget then
             if q.head <= q.tail then q.budgetStops = q.budgetStops + 1 end
             break
         end
@@ -5719,7 +5746,7 @@ function Raid.runSyncTick()
         -- Exactly one next timer, whether we stopped for count or time.
         C_Timer.After(Raid.syncTickDelay, Raid.runSyncTick)
     else
-        q.jobs, q.lanes, q.head, q.tail, q.active = {}, {}, 1, 0, false
+        q.head, q.tail, q.active = 1, 0, false
     end
 end
 function Raid.scheduleSync(fn, lane)
@@ -5732,6 +5759,10 @@ function Raid.scheduleSync(fn, lane)
         q.active = true
         C_Timer.After(Raid.syncTickDelay, Raid.runSyncTick)
     end
+end
+-- Internal cooperative work entry point. No network or combat gating.
+function Config.scheduleFrameWork(fn, lane)
+    Raid.scheduleSync(fn, lane)
 end
 function Config.syncLaneStats()
     -- A read-only snapshot: never mutate queue state while reporting.
@@ -5851,7 +5882,8 @@ local function decodeAll(texts, sender, ownOnly)
         -- Never discard or reorder incoming records.
         if i > 1 and Raid.maySlice() then
             local nowMs = (type(debugprofilestop) == "function" and debugprofilestop()) or GetTime() * 1000
-            if (i - 1) % 2 == 0 or nowMs - sliceAt >= 0.40 then
+            -- Large records are indivisible; start them on their own turn.
+            if (i - 1) % 2 == 0 or nowMs - sliceAt >= 0.30 or #text > 512 or #texts[i - 1] > 512 then
                 coroutine.yield()
                 sliceAt = (type(debugprofilestop) == "function" and debugprofilestop()) or GetTime() * 1000
             end
@@ -5879,6 +5911,8 @@ local function decodeAll(texts, sender, ownOnly)
         end
     end
 
+    -- Do not append sorting to an already expensive final decode slice.
+    if Raid.maySlice() and ns.Performance.begin() - sliceAt >= 0.30 then coroutine.yield() end
     -- Perms first: they decide who may author everything else.
     local sortStarted = ns.Performance.begin()
     table.sort(list, function(a, b)
@@ -5904,7 +5938,7 @@ local function take(list, sender, live)
         -- 12 acceptance/permission checks back-to-back in one callback.
         if i > 1 and Raid.maySlice() then
             local nowMs = (type(debugprofilestop) == "function" and debugprofilestop()) or GetTime() * 1000
-            if (i - 1) % 2 == 0 or nowMs - sliceAt >= 0.40 then
+            if (i - 1) % 2 == 0 or nowMs - sliceAt >= 0.30 then
                 coroutine.yield()
                 sliceAt = (type(debugprofilestop) == "function" and debugprofilestop()) or GetTime() * 1000
             end
@@ -6176,6 +6210,8 @@ local function onAnswer(payload, sender, channel)
     -- The decoded records are independent; release the temporary split
     -- table before authorization/acceptance and any following coroutine yields.
     parts = nil
+    -- Separate historical answer decode/sort from authorization.
+    if Raid.maySlice() then coroutine.yield() end
     take(list, sender, false)
     -- Separate the permission retry from the completed batch, so one
     -- received answer does not chain several large operations in a frame.

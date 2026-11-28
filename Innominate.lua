@@ -536,6 +536,11 @@ local perfRows, perfSlow = {}, {}
 local previousReportedMemory
 local SLOW_LIMIT, EVENT_LIMIT = 16, 12
 local watch = { running = false, frames = 0 }
+local reportSink
+local compactExport
+local function reportLine(line)
+    if reportSink then reportSink[#reportSink+1] = line else print(line) end
+end
 -- Loot events are OBSERVATION ONLY during a perf watch. No suppression,
 -- pauses, throttling or backlog release depends on looting in 1.9.33.
 local lootLastAt = 0
@@ -615,6 +620,22 @@ function ns.Performance.finish(kind, started)
             watch.operations[kind] = op
         end
         op.calls, op.sum = op.calls + 1, op.sum + spent
+        if spent >= 1 then op.over1 = (op.over1 or 0)+1 end
+        if spent >= 2 then op.over2 = (op.over2 or 0)+1 end
+        if spent >= 3 then op.over3 = (op.over3 or 0)+1 end
+        if spent >= 5 then op.over5 = (op.over5 or 0)+1 end
+        if spent >= 10 then op.over10 = (op.over10 or 0)+1 end
+        -- Union of completed timing intervals wholly inside this observation window.
+        -- Cross-frame coroutine timings are excluded rather than counting suspended time.
+        if started >= watch.frameClock then
+            local starts, ends = watch.intervalStarts, watch.intervalEnds
+            local n = watch.intervalCount
+            local a, b = started, ended
+            while n > 0 and a <= ends[n] do
+                a = math.min(a, starts[n]); b = math.max(b, ends[n]); n = n-1
+            end
+            n = n+1; starts[n], ends[n] = a, b; watch.intervalCount = n
+        end
         if spent > op.max then op.max = spent end
         -- Only ops completed between two OnUpdate callbacks are attached
         -- to the next frame interval. This remains a correlation, not proof.
@@ -703,12 +724,15 @@ function ns.Performance.watch(seconds)
     end
     stopWatch()
     lootLastAt = 0
-    seconds = math.max(15, math.min(600, tonumber(seconds) or 60))
+    seconds = math.max(15, math.min(900, tonumber(seconds) or 60))
     watch = {running = true, seconds = 0, duration = seconds, frames = 0,
-        over20 = 0, hitches = 0, over50 = 0, over100 = 0, max = 0,
-        maxOp = 0, slowOps = 0, frameMatches = 0, framesLog = {}, dropLog = {},
+        over833 = 0, over1667 = 0, over20 = 0, hitches = 0, over50 = 0, over100 = 0, max = 0,
+        unionOver1 = 0, unionOver2 = 0, unionOver3 = 0,
+        maxOp = 0, slowOps = 0, frameMatches = 0, framesLog = {}, worstFrames = {}, mediumFrames = 0, mediumOpMax = 0, mediumOpTotalMax = 0, dropLog = {},
         frameOpTotal = 0, frameOpMax = 0, frameOpKind = nil, operations = {},
         recentOps = {}, startClock = GetTime(),
+        hist = {}, intervalStarts = {}, intervalEnds = {}, intervalCount = 0,
+        frameClock = ns.Performance.begin(), unionMax = 0, unionMediumMax = 0, unionHitchMax = 0,
         startLuaMB = luaMemoryMB(), startAddonMB = addonMemoryMB(),
         gcDrops = 0, maxDropMB = 0, biggestRiseMB = 0, dropNearHitch = 0,
         lootEvents = 0, lootFrames = 0,
@@ -729,7 +753,23 @@ function ns.Performance.watch(seconds)
         watch.seconds = watch.seconds + elapsed
         watch.frames = watch.frames + 1
         local ms = elapsed * 1000
+        local bin = math.min(10000, math.max(1, math.ceil(ms*10)))
+        watch.hist[bin] = (watch.hist[bin] or 0)+1
+        local union = 0
+        for i=1,watch.intervalCount do
+            union = union + math.max(0,watch.intervalEnds[i]-watch.intervalStarts[i])
+        end
+        watch.intervalCount = 0
+        watch.frameClock = ns.Performance.begin()
+        watch.unionMax = math.max(watch.unionMax,union)
+        if ms >= 20 and ms < 35 then watch.unionMediumMax = math.max(watch.unionMediumMax,union) end
+        if ms >= 35 then watch.unionHitchMax = math.max(watch.unionHitchMax,union) end
         if ms > watch.max then watch.max = ms end
+        if ms >= 1000/120 then watch.over833 = watch.over833 + 1 end
+        if ms >= 1000/60 then watch.over1667 = watch.over1667 + 1 end
+        if union >= 1 then watch.unionOver1 = watch.unionOver1 + 1 end
+        if union >= 2 then watch.unionOver2 = watch.unionOver2 + 1 end
+        if union >= 3 then watch.unionOver3 = watch.unionOver3 + 1 end
         if ms >= 20 then watch.over20 = watch.over20 + 1 end
         if ms >= 35 then watch.hitches = watch.hitches + 1 end
         if ms >= 50 then watch.over50 = watch.over50 + 1 end
@@ -741,6 +781,11 @@ function ns.Performance.watch(seconds)
             if ms >= 35 then watch.lootHitches = watch.lootHitches + 1 end
             if ms >= 50 then watch.lootOver50 = watch.lootOver50 + 1 end
             if ms >= 100 then watch.lootOver100 = watch.lootOver100 + 1 end
+        end
+        if ms >= 20 and ms < 35 then
+            watch.mediumFrames = watch.mediumFrames + 1
+            watch.mediumOpMax = math.max(watch.mediumOpMax, watch.frameOpMax)
+            watch.mediumOpTotalMax = math.max(watch.mediumOpTotalMax, watch.frameOpTotal)
         end
         if ms >= 35 then
             local matched = watch.frameOpMax >= 10
@@ -756,11 +801,18 @@ function ns.Performance.watch(seconds)
                     if not top or op.ms > top.ms then top = op end
                 end
             end
-            appendBounded(log, {at = watch.seconds, ms = ms,
+            local entry = {at = watch.seconds, ms = ms,
                 kind = watch.frameOpKind, op = watch.frameOpMax,
-                total = watch.frameOpTotal, nearby = nearby,
+                total = watch.frameOpTotal, union = union, nearby = nearby,
                 nearbyKind = top and top.kind, nearbyMs = top and top.ms,
-                luaMB = watch.lastLuaMB, nearLoot = nearLoot}, EVENT_LIMIT)
+                luaMB = watch.lastLuaMB, nearLoot = nearLoot}
+            appendBounded(log, entry, EVENT_LIMIT)
+            local worst = watch.worstFrames
+            if #worst < 8 or entry.ms > worst[#worst].ms then
+                worst[#worst + 1] = entry
+                table.sort(worst, function(a,b) return a.ms > b.ms end)
+                if #worst > 8 then worst[9] = nil end
+            end
         end
         watch.frameOpTotal, watch.frameOpMax, watch.frameOpKind = 0, 0, nil
         -- Read-only total Lua memory. Sample once per second and on hitches;
@@ -774,7 +826,7 @@ function ns.Performance.watch(seconds)
         end
         if watch.seconds >= watch.duration then
             stopWatch()
-            print("INNOMINATE: test zakonczony. /inno perf = podsumowanie, /inno perf details = zdarzenia.")
+            print("INNOMINATE: test zakonczony. /inno perf export = skrocony raport; /inno perf exportfull = pelny.")
         end
     end)
     print(("INNOMINATE: test uruchomiony na %d s; lokalnie, bez wymuszonego GC. /inno perf stop = stop."):format(seconds))
@@ -803,191 +855,259 @@ local function sortedWatchOps()
 end
 function ns.Performance.reportDetails()
     if watch.frames == 0 then
-        print("INNOMINATE: brak testu. Rozpocznij /inno perf watch 300.")
+        reportLine("INNOMINATE: brak testu. Rozpocznij /inno perf watch 300.")
         return
     end
-    print(("INNOMINATE %s - szczegoly testu %.1fs%s")
+    reportLine(("INNOMINATE %s - szczegoly testu %.1fs%s")
         :format(ns.VERSION or "?", watch.seconds, watch.running and " (trwa)" or ""))
     local ops = sortedWatchOps()
-    print("  Najkosztowniejsze zmierzone operacje w tescie (wg sumy czasu):")
-    print("  Event sampled = co 20. zdarzenie; sumy probkowane, nie caly koszt eventu.")
-    for i = 1, math.min(15, #ops) do
+    reportLine("  Najkosztowniejsze zmierzone operacje w tescie (wg sumy czasu):")
+    reportLine("  Event sampled = co 20. zdarzenie; sumy probkowane, nie caly koszt eventu.")
+    for i = 1, (reportSink and not compactExport and #ops or math.min(15,#ops)) do
         local e = ops[i]
-        print(("    %s: %d razy, suma %.1fms, max %.2fms")
+        reportLine(("    %s: %d razy, suma %.1fms, max %.2fms")
             :format(e.kind, e.calls, e.sum, e.max))
     end
-    if #ops == 0 then print("    Brak operacji objetych pomiarem.") end
-    print("  Hook = odbiorca zdarzenia; Timer = zaplanowana praca; Notify = odbiorca zmian.")
-    print("  UI refresh total / UI tick = praca widocznego panelu.")
-    print("  Pomiar obejmuje te sciezki tylko przy wlaczonym watch; nie profiluje silnika WoW ani innych addonow.")
-    print("  Ostatnie dlugie klatki (czas klatki nie oznacza CPU addonu):")
+    table.sort(ops,function(a,b) return a.max>b.max end)
+    reportLine("  TOP 20 wg maksimum; progi >=1/2/3/5/10ms (liczniki zawieraja zagniezdzenia):")
+    for i=1,math.min(20,#ops) do
+        local e=ops[i]
+        reportLine(("    %s: max %.2fms; %d/%d/%d/%d/%d"):format(e.kind,e.max,e.over1 or 0,e.over2 or 0,e.over3 or 0,e.over5 or 0,e.over10 or 0))
+    end
+    ns.Performance.reportSummary()
+    if #ops == 0 then reportLine("    Brak operacji objetych pomiarem.") end
+    reportLine("  Hook = odbiorca zdarzenia; Timer = zaplanowana praca; Notify = odbiorca zmian.")
+    reportLine("  UI refresh total / UI tick = praca widocznego panelu.")
+    reportLine("  Pomiar obejmuje te sciezki tylko przy wlaczonym watch; nie profiluje silnika WoW ani innych addonow.")
+    reportLine("  Ostatnie dlugie klatki (czas klatki nie oznacza CPU addonu):")
     for _, e in ipairs(watch.framesLog or {}) do
         local op = e.kind and ("; operacja w oknie: %s %.2fms (wszystkie zmierzone %.1fms)")
             :format(e.kind, e.op, e.total) or "; brak zmierzonej operacji w oknie"
         local nearby = e.nearbyKind and ("; w 150ms: " .. e.nearbyKind .. (" %.2fms (%d oper.)"):format(e.nearbyMs or 0, e.nearby or 0)) or ""
-        print(("    +%.1fs: klatka %.1fms%s%s%s"):format(e.at, e.ms,
+        reportLine(("    +%.1fs: klatka %.1fms%s%s%s"):format(e.at, e.ms,
             e.nearLoot and "; blisko lootowania" or "", op, nearby))
     end
-    print("  Ostatnie spadki pamieci calego Lua >=5MB (mogly dotyczyc innych addonow):")
+    reportLine(("  Klatki 20-35ms: %d; max zmierzona operacja %.2fms; max suma (moze zawierac zagniezdzenia) %.2fms")
+        :format(watch.mediumFrames or 0, watch.mediumOpMax or 0, watch.mediumOpTotalMax or 0))
+    reportLine("  Najdluzsze klatki calego testu (nie tylko ostatnie):")
+    for _, e in ipairs(watch.worstFrames or {}) do
+        reportLine(("    +%.1fs: %.1fms; %s %.2fms; suma %.2fms")
+            :format(e.at, e.ms, e.kind or "brak zmierzonej operacji", e.op or 0, e.total or 0))
+        reportLine(("      unia zmierzonych przedzialow: %.2fms"):format(e.union or 0))
+    end
+    reportLine("  Ostatnie spadki pamieci calego Lua >=5MB (mogly dotyczyc innych addonow):")
     for _, e in ipairs(watch.dropLog or {}) do
-        print(("    +%.1fs: %.1f -> %.1fMB (spadek %.1fMB)%s")
+        reportLine(("    +%.1fs: %.1f -> %.1fMB (spadek %.1fMB)%s")
             :format(e.at, e.from, e.to, e.mb,
                 e.near and "; blisko przyciecia (<=1s)" or ""))
     end
-    if #watch.dropLog == 0 then print("    Brak spadkow >=5MB w probkach.") end
-    print("  Zbieznosc czasowa nie dowodzi, ze GC/INNOMINATE wywolaly przyciecie.")
-    print("  Uwaga: zagniezdzone operacje moga nakladac sie na siebie; nie sumuj ich kosztow.")
+    if #watch.dropLog == 0 then reportLine("    Brak spadkow >=5MB w probkach.") end
+    reportLine("  Zbieznosc czasowa nie dowodzi, ze GC/INNOMINATE wywolaly przyciecie.")
+    reportLine("  Uwaga: zagniezdzone operacje moga nakladac sie na siebie; nie sumuj ich kosztow.")
 end
 function ns.Performance.report()
-    print(("INNOMINATE %s - lokalny czas operacji (od resetu):"):format(ns.VERSION or "?"))
+    reportLine(("INNOMINATE %s - lokalny czas operacji (od resetu):"):format(ns.VERSION or "?"))
     local keys = {}
     for kind in pairs(perfRows) do keys[#keys + 1] = kind end
-    table.sort(keys)
+    if compactExport then
+        table.sort(keys, function(a,b) return perfRows[a].max > perfRows[b].max end)
+        for i = #keys, 21, -1 do keys[i] = nil end
+    else table.sort(keys) end
     for _, kind in ipairs(keys) do
         local row = perfRows[kind]
         local recent = row.recentFrom and GetTime() - row.recentFrom < 60
         local recentMax = recent and row.recentMax or 0
-        print(("  %s: %d wywolan, max %.2f ms, suma %.1f ms, ostatnie 60s max %.2f ms")
+        reportLine(("  %s: %d wywolan, max %.2f ms, suma %.1f ms, ostatnie 60s max %.2f ms")
             :format(kind, row.calls, row.max, row.sum, recentMax))
     end
     if #perfSlow > 0 then
-        print("  Ostatnie dlugie operacje (>=10 ms):")
+        reportLine("  Ostatnie dlugie operacje (>=10 ms):")
         for _, e in ipairs(perfSlow) do
-            print(("    %s: %.2f ms, %.0f s temu")
+            reportLine(("    %s: %.2f ms, %.0f s temu")
                 :format(e.kind, e.ms, math.max(0, GetTime() - e.at)))
         end
     end
-    if #keys == 0 then print("  Brak pomiarow. Wykonaj test po kilku minutach gry.") end
+    if #keys == 0 then reportLine("  Brak pomiarow. Wykonaj test po kilku minutach gry.") end
     if ns.Config and ns.Config.syncSchedulerStats then
         local waiting, peak, ticks, resumes, stops, maxTick, maxJob, peakPerTick = ns.Config.syncSchedulerStats()
-        print(("  Sync smooth: kolejka %d (szczyt %d), cykle %d, operacje %d, przerwy budzetu %d, max cykl %.2fms, max praca %.2fms, max prac/cykl %d")
+        reportLine(("  Sync smooth: kolejka %d (szczyt %d), cykle %d, operacje %d, przerwy budzetu %d, max cykl %.2fms, max praca %.2fms, max prac/cykl %d")
             :format(waiting, peak, ticks, resumes, stops, maxTick, maxJob, peakPerTick))
     end
     if ns.Config and ns.Config.syncLaneStats then
         local rows, slowLane, slowMs = ns.Config.syncLaneStats()
-        print(("  Smooth Sync lanes (od /reload): najdluzsza %s %.2fms")
+        reportLine(("  Smooth Sync lanes (od /reload): najdluzsza %s %.2fms")
             :format(tostring(slowLane or "brak"), slowMs or 0))
         for _, lane in ipairs(rows) do
-            print(("    %s: %d wywolan, suma %.1fms, max %.2fms, >=3ms %d, >=8ms %d")
+            reportLine(("    %s: %d wywolan, suma %.1fms, max %.2fms, >=3ms %d, >=8ms %d")
                 :format(lane.lane, lane.calls, lane.sum, lane.max, lane.over3, lane.over8))
         end
     end
     if ns.Store and ns.Store.rosterScanStats then
         local reads, lastCount, peakCount, ages = ns.Store.rosterScanStats()
-        print(("  Roster Lite: snapshoty %d, ostatnio %d, max czlonkow %d, pominiete odczyty wieku offline %d")
+        reportLine(("  Roster Lite: snapshoty %d, ostatnio %d, max czlonkow %d, pominiete odczyty wieku offline %d")
             :format(reads, lastCount, peakCount, ages))
     end
     if watch.frames > 0 then
-        print(("  Test: %.1fs, %d klatek, >=20ms: %d, >=35ms: %d, >=50ms: %d, >=100ms: %d, max %.1fms%s")
+        reportLine(("  Test: %.1fs, %d klatek, >=20ms: %d, >=35ms: %d, >=50ms: %d, >=100ms: %d, max %.1fms%s")
             :format(watch.seconds, watch.frames, watch.over20, watch.hitches,
                 watch.over50, watch.over100, watch.max, watch.running and " (TRWA)" or ""))
-        print(("  Zmierzone operacje >=10ms: %d (max %.2fms); zbiezne z klatka >=35ms: %d")
+        reportLine(("  Zmierzone operacje >=10ms: %d (max %.2fms); zbiezne z klatka >=35ms: %d")
             :format(watch.slowOps, watch.maxOp, watch.frameMatches))
-        print(("  LOOT (pomiar, bez blokowania): %d zdarzen, %d klatek w 1.25s, >=35ms: %d, >=50ms: %d, >=100ms: %d, max %.1fms")
+        reportLine(("  LOOT (pomiar, bez blokowania): %d zdarzen, %d klatek w 1.25s, >=35ms: %d, >=50ms: %d, >=100ms: %d, max %.1fms")
             :format(watch.lootEvents or 0, watch.lootFrames or 0,
                 watch.lootHitches or 0, watch.lootOver50 or 0,
                 watch.lootOver100 or 0, watch.lootMax or 0))
         if watch.startLuaMB and (watch.endLuaMB or watch.lastLuaMB) then
-            print(("  Lua ogolem: %.1f -> %.1fMB (min %.1f, max %.1f); probki %d")
+            reportLine(("  Lua ogolem: %.1f -> %.1fMB (min %.1f, max %.1f); probki %d")
                 :format(watch.startLuaMB, watch.endLuaMB or watch.lastLuaMB,
                     watch.lowLuaMB or 0, watch.highLuaMB or 0, watch.luaSamples))
-            print(("  Spadki Lua >=5MB: %d (max %.1fMB), blisko przyciecia <=1s: %d, max wzrost miedzy probkami %.1fMB")
+            reportLine(("  Spadki Lua >=5MB: %d (max %.1fMB), blisko przyciecia <=1s: %d, max wzrost miedzy probkami %.1fMB")
                 :format(watch.gcDrops, watch.maxDropMB, watch.dropNearHitch, watch.biggestRiseMB))
         end
         if watch.startAddonMB then
-            print(("  INNOMINATE: %.1f -> %s MB (pomiar tylko poczatku/konca)")
+            reportLine(("  INNOMINATE: %.1f -> %s MB (pomiar tylko poczatku/konca)")
                 :format(watch.startAddonMB,
                     watch.endAddonMB and ("%.1f"):format(watch.endAddonMB) or "w trakcie"))
         end
         if watch.queueSamples > 0 then
-            print(("  Kolejka Config w tescie: start %s, koniec %s, max zaobserwowane %d, bajty max %d KB, najstarsze oczekiw. %.1fs")
+            reportLine(("  Kolejka Config w tescie: start %s, koniec %s, max zaobserwowane %d, bajty max %d KB, najstarsze oczekiw. %.1fs")
                 :format(tostring(watch.queueStart or "?"), tostring(watch.queueLast or "?"),
                     watch.queueMax, math.floor(watch.queueMaxBytes / 1024 + 0.5), watch.queueOldest))
             if watch.queueStartProcessed and watch.queueEndProcessed then
                 local consumed = math.max(0, watch.queueEndProcessed - watch.queueStartProcessed)
-                print(("  Config: przetworzono %d odpowiedzi podczas testu")
+                reportLine(("  Config: przetworzono %d odpowiedzi podczas testu")
                     :format(consumed))
                 if watch.queueStartArrived and watch.queueEndArrived then
                     local arrived = math.max(0, watch.queueEndArrived - watch.queueStartArrived)
-                    print(("  Config w tescie: przyszlo %d, przetworzono %d; tempo %.2f / %.2f wiad./s")
+                    reportLine(("  Config w tescie: przyszlo %d, przetworzono %d; tempo %.2f / %.2f wiad./s")
                         :format(arrived, consumed, arrived / math.max(1, watch.seconds),
                             consumed / math.max(1, watch.seconds)))
                 end
                 if watch.queueStartPaused and watch.queueEndPaused then
-                    print(("  Config: synchronizacja w walce bez pauzy; fragmentow przetwarzania %d")
+                    reportLine(("  Config: synchronizacja w walce bez pauzy; fragmentow przetwarzania %d")
                         :format(math.max(0, (watch.queueEndSlices or 0) - (watch.queueStartSlices or 0))))
                 end
             end
         end
-        print("  Dokladne zdarzenia: /inno perf details")
+        reportLine("  Dokladne zdarzenia: /inno perf details")
     end
     if ns.Store and ns.Store.rosterBuildStats then
         local reused, created, total = ns.Store.rosterBuildStats()
-        print(("  Ostatnia pelna lista gildii: %d ponownie uzytych, %d nowych/zmienionych, %d razem")
+        reportLine(("  Ostatnia pelna lista gildii: %d ponownie uzytych, %d nowych/zmienionych, %d razem")
             :format(reused, created, total))
     end
     if ns.Config and ns.Config.combatFlowStats then
         local a, y, p, r, audit, maintenance = ns.Config.combatFlowStats()
-        print(("  Sync w walce (od /reload): odpowiedzi A %d, zapytania Y %d, przygotowanie %d, porownania %d, audyt %d, utrzymanie %d")
+        reportLine(("  Sync w walce (od /reload): odpowiedzi A %d, zapytania Y %d, przygotowanie %d, porownania %d, audyt %d, utrzymanie %d")
             :format(a or 0, y or 0, p or 0, r or 0, audit or 0, maintenance or 0))
     end
     if ns.Config and ns.Config.pruneFlowStats then
         local calls, rounds, retries, pruneSlices, expirySlices, planned = ns.Config.pruneFlowStats()
-        print(("  Config prune incremental: sprawdzenia %d, skany %d, restarty %d, porcje prune %d, expiry %d, max zmian %d")
+        reportLine(("  Config prune incremental: sprawdzenia %d, skany %d, restarty %d, porcje prune %d, expiry %d, max zmian %d")
             :format(calls, rounds, retries, pruneSlices, expirySlices, planned))
     end
     if ns.Config and ns.Config.answerBuildStats then
         local builds, hits, enc, cached, done, restart, cancelled,
             indexY, encodeY, heldY, peakKeys, peakBytes = ns.Config.answerBuildStats()
-        print(("  Config answer incremental: indeksy %d, trafienia %d, zakodowane %d, cache %d, odpowiedzi %d, restart %d, przerwane %d")
+        reportLine(("  Config answer incremental: indeksy %d, trafienia %d, zakodowane %d, cache %d, odpowiedzi %d, restart %d, przerwane %d")
             :format(builds, hits, enc, cached, done, restart, cancelled))
-        print(("  Config answer etapy: przerwania indeks %d, kodowanie %d, held %d, max rekordow %d, max wiadomosc %.1fKB")
+        reportLine(("  Config answer etapy: przerwania indeks %d, kodowanie %d, held %d, max rekordow %d, max wiadomosc %.1fKB")
             :format(indexY, encodeY, heldY, peakKeys, peakBytes / 1024))
     end
     if ns.Config and ns.Config.answerQueueStats then
         local waiting, peak, duplicates, bytes, peakBytes, processed, maxAge, oldest, errors,
             arrived, slices, paused, pauses,
             ticks, budgetStops, maxTickMs, maxSliceMs, peakSteps, longSlices, completed = ns.Config.answerQueueStats()
-        print(("  Sync Config: %d w kolejce, szczyt %d, duplikaty %d, przetworzone %d, bledy %d")
+        reportLine(("  Sync Config: %d w kolejce, szczyt %d, duplikaty %d, przetworzone %d, bledy %d")
             :format(waiting, peak, duplicates, processed or 0, errors or 0))
         if bytes then
-            print(("  Sync Config payload: teraz %.1fKB, szczyt %.1fKB, najstarszy %.1fs, max czas oczekiwania %.1fs")
+            reportLine(("  Sync Config payload: teraz %.1fKB, szczyt %.1fKB, najstarszy %.1fs, max czas oczekiwania %.1fs")
                 :format(bytes/1024, (peakBytes or 0)/1024, oldest or 0, maxAge or 0))
-            print(("  Sync Config od /reload: przyjeto %d, fragmentow %d; brak pauzy w walce")
+            reportLine(("  Sync Config od /reload: przyjeto %d, fragmentow %d; brak pauzy w walce")
                 :format(arrived or 0, slices or 0))
-            print(("  Sync 1.9.29: cykle %d, przerwy budzetu %d, max cykl %.2fms, max krok %.2fms, max kroki/cykl %d, kroki >=3ms %d")
+            reportLine(("  Sync 1.9.29: cykle %d, przerwy budzetu %d, max cykl %.2fms, max krok %.2fms, max kroki/cykl %d, kroki >=3ms %d")
                 :format(ticks or 0, budgetStops or 0, maxTickMs or 0, maxSliceMs or 0,
                     peakSteps or 0, longSlices or 0))
         end
     end
     if ns.Config and ns.Config.askQueueStats then
         local queued, peak, received, coalesced, completed, errors, slices, maxWait = ns.Config.askQueueStats()
-        print(("  Zapytania Config Y: w kolejce %d (szczyt %d), odebrane %d, polaczone %d, zakonczone %d, bledy %d")
+        reportLine(("  Zapytania Config Y: w kolejce %d (szczyt %d), odebrane %d, polaczone %d, zakonczone %d, bledy %d")
             :format(queued, peak, received, coalesced, completed, errors))
-        print(("  Zapytania Config Y: kroki %d, maksymalny czas obslugi %.1fs")
+        reportLine(("  Zapytania Config Y: kroki %d, maksymalny czas obslugi %.1fs")
             :format(slices, maxWait))
     end
     if ns.Config and ns.Config.adoptionDiagnostics then
         local runs, complete, cancelled, unchanged, postponed, accepted = ns.Config.adoptionDiagnostics()
-        print(("  Adopt GM: skany %d, zakonczone %d, anulowane %d, pominiete %d, odroczone %d, przejete %d")
+        reportLine(("  Adopt GM: skany %d, zakonczone %d, anulowane %d, pominiete %d, odroczone %d, przejete %d")
             :format(runs, complete, cancelled, unchanged, postponed, accepted))
     end
     if ns.Config and ns.Config.cacheStats then
         local c = ns.Config.cacheStats()
-        print(("  Cache Config: indeksy utworzone %d, trafienia %d; kontrole wygasania %d, pominiete %d")
+        reportLine(("  Cache Config: indeksy utworzone %d, trafienia %d; kontrole wygasania %d, pominiete %d")
             :format(c.kindBuilds or 0, c.kindHits or 0, c.pruneChecks or 0, c.pruneSkipped or 0))
     end
     if GetAddOnMemoryUsage and UpdateAddOnMemoryUsage then
         local mb = addonMemoryMB()
         if mb then
-            print(("  Pamiec dodatku (bez wymuszania GC): %.2f MB"):format(mb))
+            reportLine(("  Pamiec dodatku (bez wymuszania GC): %.2f MB"):format(mb))
             if previousReportedMemory then
-                print(("  Zmiana od poprzedniego /inno perf: %+.2f MB"):format(mb - previousReportedMemory))
+                reportLine(("  Zmiana od poprzedniego /inno perf: %+.2f MB"):format(mb - previousReportedMemory))
             end
             previousReportedMemory = mb
         end
     end
-    print("  Test nie wymusza GC i nie wysyla zadnych dodatkowych danych do gildii.")
+    reportLine("  Test nie wymusza GC i nie wysyla zadnych dodatkowych danych do gildii.")
+end
+
+
+local function percentile(p)
+    local target, count = math.ceil(watch.frames*p),0
+    for i=1,10000 do
+        count=count+(watch.hist[i] or 0)
+        if count>=target then return i/10 end
+    end
+    return 1000
+end
+function ns.Performance.reportSummary()
+    if watch.frames==0 then reportLine("INNOMINATE: brak testu."); return end
+    reportLine(("INNOMINATE %s | %.1fs | %d klatek | %.1f FPS"):format(ns.VERSION,watch.seconds,watch.frames,watch.frames/math.max(watch.seconds,0.001)))
+    reportLine(("Klatki >=8.33/16.67ms: %d/%d; unia pracy >=1/2/3ms: %d/%d/%d"):format(watch.over833,watch.over1667,watch.unionOver1,watch.unionOver2,watch.unionOver3))
+    reportLine(("Klatki >=20/35/50/100ms: %d/%d/%d/%d; max %.1fms"):format(watch.over20,watch.hitches,watch.over50,watch.over100,watch.max))
+    reportLine(("Frametime P95/P99/P99.9: %.1f/%.1f/%.1fms (histogram 0.1ms, limit 1000ms)"):format(percentile(.95),percentile(.99),percentile(.999)))
+    reportLine(("Unia zmierzonych przedzialow w oknie klatki: max %.2fms; 20-35ms %.2fms; >=35ms %.2fms"):format(watch.unionMax,watch.unionMediumMax,watch.unionHitchMax))
+    reportLine("Unia bez podwojnego liczenia nakladajacych sie pomiarow; pomija przedzialy przez granice klatek. Nie jest pelnym kosztem CPU.")
+    if ns.Config and ns.Config.answerQueueStats then
+        local q,peak,_,_,_,processed,_,oldest,errors=ns.Config.answerQueueStats()
+        reportLine(("Config: kolejka %d, szczyt %d, przetworzone %d, oczekiwanie %.2fs, bledy %d"):format(q or 0,peak or 0,processed or 0,oldest or 0,errors or 0))
+    end
+end
+local perfExportWindow
+function ns.Performance.export(full)
+    if watch.frames==0 then print("INNOMINATE: brak testu."); return end
+    if watch.running then print("INNOMINATE: zakoncz test przed eksportem (/inno perf stop)."); return end
+    local lines={}
+    reportSink=lines
+    compactExport=not full
+    local ok,err=pcall(function() ns.Performance.report(); ns.Performance.reportDetails() end)
+    reportSink=nil
+    compactExport=nil
+    if not ok then print("INNOMINATE: blad raportu: "..tostring(err)); return end
+    if not perfExportWindow then
+        local f=CreateFrame("Frame","InnominatePerfExport",UIParent,"BackdropTemplate")
+        f:SetSize(850,550); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG"); f:EnableMouse(true)
+        if f.SetBackdrop then f:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",edgeSize=24}) end
+        local title=f:CreateFontString(nil,"OVERLAY","GameFontNormalLarge"); title:SetPoint("TOP",0,-15); title:SetText("INNOMINATE - raport (Ctrl+A, Ctrl+C)")
+        local close=CreateFrame("Button",nil,f,"UIPanelCloseButton"); close:SetPoint("TOPRIGHT",-4,-4)
+        local scroll=CreateFrame("ScrollFrame",nil,f,"UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT",20,-45); scroll:SetPoint("BOTTOMRIGHT",-35,45)
+        local edit=CreateFrame("EditBox",nil,scroll); edit:SetMultiLine(true); edit:SetAutoFocus(false); edit:SetFontObject(ChatFontNormal); edit:SetWidth(780); edit:SetMaxLetters(0)
+        scroll:SetScrollChild(edit)
+        edit:SetScript("OnEscapePressed",function() f:Hide() end)
+        local select=CreateFrame("Button",nil,f,"UIPanelButtonTemplate"); select:SetSize(150,25); select:SetPoint("BOTTOM",0,12); select:SetText("Zaznacz wszystko"); select:SetScript("OnClick",function() edit:SetFocus(); edit:HighlightText() end)
+        f.edit=edit; f.scroll=scroll; perfExportWindow=f
+    end
+    local f=perfExportWindow; f:Show(); f.edit:SetText(table.concat(lines,"\n")); f.edit:SetCursorPosition(0); f.scroll:SetVerticalScroll(0); f.edit:SetFocus(); f.edit:HighlightText()
 end
 
 do

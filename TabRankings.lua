@@ -108,6 +108,7 @@ local function build(pane)
     pane.sync = S.button(pane, "Odswiez", 98, 23)
     pane.sync:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -2, -50)
     pane.sync:SetScript("OnClick", function()
+        pane.rankForce = (pane.rankForce or 0) + 1
         R.refreshSelf(true)
         local ok, message = R.request()
         ns.print(message, ok and ns.C.ok or ns.C.warn)
@@ -201,6 +202,62 @@ local function build(pane)
     pane.foot:SetPoint("RIGHT",pane.share,"LEFT",-8,0)
     pane.foot:SetWordWrap(false)
 end
+local function makeRows(rankings, cat, mode)
+    local craftColumns = cat == "craft"
+    local rows = {}
+    local now = ns.now and ns.now() or time()
+    if craftColumns then
+        rows[#rows+1] = { header=true, cells={"#", "POSTAC", "WYNIK", "ODCZYT", "AKTUALIZACJA"} }
+    else
+        rows[#rows+1] = { header=true, cells={"#", "POSTAC", "WYNIK", "AKTUALIZACJA"} }
+    end
+    for _, e in ipairs(rankings) do
+        ns.UIWork.checkpoint()
+        local rank = e.place
+        local marker = rank <= 3 and ("|T"..MEDAL[rank]..":17:17|t") or tostring(rank).."."
+        local color = rank==1 and GOLD or (rank==2 and SILVER or (rank==3 and BRONZE or "|cffeee2cc"))
+        local stamp = (cat == "legacy") and "lista gildii" or (e.at and age(e.at) or "-")
+        if e.at and (now - e.at > 7*86400) then stamp = "~"..stamp end
+        local suffix = ""
+        if (cat ~= "gs") and e.profile and #e.profile.characters > 1 then
+            suffix = dim(" (+"..(#e.profile.characters-1).." alt)")
+        end
+        if cat=="quests" and e.profile and e.profile.scanned<#e.profile.characters then suffix=suffix..dim(" [czesciowy]") end
+        local readColor
+        if craftColumns then
+            local _, colorText = craftCoverage(e.profile)
+            readColor = colorText
+        end
+        local cells = { marker, nameOf(e.name,e)..suffix,
+            color..R.displayValue(cat,e.value,e.profile).." "..unit(cat,e.value).."|r" }
+        if craftColumns then
+            cells[#cells+1] = readColor or dim("-")
+        end
+        cells[#cells+1] = dim(stamp)
+        rows[#rows+1] = {
+            cells=cells,
+            tooltip=function(tip)
+                tip:AddLine(ns.Store.bare(e.name),0.98,0.78,0.32)
+                tip:AddLine("Miejsce: "..rank.."    Wynik: "..R.displayValue(cat,e.value,e.profile).." "..unit(cat,e.value),0.9,0.85,0.68)
+                -- R.detail() explains the craft coverage and any missing
+                -- character snapshots; avoid duplicating tooltip lines here.
+                if cat=="gs" then
+                    if ns.GS and ns.GS.tooltip then ns.GS.tooltip(tip,e.name) end
+                else R.detail(tip,e.name,cat,mode) end
+            end,
+        }
+    end
+    if #rankings==0 then
+        rows[#rows+1] = { cells={"",dim("Brak danych. Czekamy na wyniki od czlonkow Zakonu.")} }
+    end
+    return rows
+end
+local function dataKey(cat, mode, force)
+    return table.concat({tostring(ns.guildKey()), tostring(ns.me()), cat, tostring(mode),
+        tostring(ns.Store.rosterRevision()), tostring(R.dataRevision),
+        tostring(ns.Config and ns.Config.performanceRevision and ns.Config.performanceRevision() or 0),
+        tostring(ns.GS and ns.GS.dataRevision or 0), tostring(force or 0)}, "|")
+end
 local function refresh(pane)
     if not pane.tabs then return end
     local cat = state.category == "pvp" and state.pvpMetric or state.category
@@ -242,7 +299,52 @@ local function refresh(pane)
             or (mode == "contest" and "Craft: konkurs" or "Craft: suma"))
     end
     pane.share:SetText(R.sharing() and "Udostepnianie: TAK" or "Udostepnianie: NIE")
-    local rankings = R.standings(cat, mode)
+    -- Bounded session cache: one completed view per category/mode.
+    -- Never reuse a view across guilds or characters.
+    local identity = tostring(ns.guildKey()) .. "|" .. tostring(ns.me())
+    if pane.rankIdentity ~= identity then
+        pane.rankIdentity, pane.rankViews = identity, {}
+        pane.rendered, pane.loadingKey = nil, nil
+    end
+    local slot = cat .. "|" .. tostring(mode)
+    local force = pane.rankForce or 0
+    local key = dataKey(cat, mode, force)
+    local prepared = pane.rankViews[slot]
+    local stale = not prepared or prepared.key ~= key or GetTime() - prepared.at >= 60
+    if stale then
+        if not prepared then
+            if pane.loadingKey ~= slot then
+                pane.loadingKey = slot
+                pane.list:SetRows({{cells={"",dim("Przygotowywanie rankingu...")}}})
+                pane.myRank.value:SetText("")
+                pane.summary:SetText(dim("Przygotowywanie rankingu..."))
+                for _, card in ipairs(pane.cards) do card.medal:Hide(); card.who:SetText(""); card.value:SetText("") end
+                pane.rendered = nil
+            end
+        end
+        if not ns.UIWork.pending("rankings", key) then
+            ns.UIWork.start("rankings", key, function()
+                return pane.rankIdentity == identity and dataKey(cat, mode, pane.rankForce or 0) == key
+                    and (state.category == "pvp" and state.pvpMetric or state.category) == cat and state.mode[cat] == mode
+            end, function()
+                local rankings = R.standings(cat, mode, ns.UIWork.checkpoint)
+                return {key=key,cat=cat,mode=mode,rankings=rankings,rows=makeRows(rankings,cat,mode),at=GetTime()}
+            end, function(result)
+                pane.rankViews[slot] = result
+                UI.refresh()
+            end)
+        end
+    end
+    if not prepared then return end
+    local status = stale and "  |  " .. dim("Ostatni wynik - aktualizacja...") or ""
+    if pane.rendered == prepared then
+        if pane.rankStatus ~= status then
+            pane.summary:SetText(prepared.summary .. status)
+            pane.rankStatus = status
+        end
+        return
+    end
+    local rankings = prepared.rankings
     local myself = ns.me and ns.me()
     local ownMember = myself and ns.Store.member(myself)
     local ownName = ownMember and ownMember.name or myself
@@ -283,7 +385,9 @@ local function refresh(pane)
                 :format(links.confirmedAlts, links.pendingAlts)
         end
     end
-    pane.summary:SetText(gold(LABEL[cat]).."    "..dim(summary))
+    prepared.summary = gold(LABEL[cat]).."    "..dim(summary)
+    pane.summary:SetText(prepared.summary .. status)
+    pane.rankStatus = status
     local help = detailNote()
     if (cat == "world" or cat == "kd") and #rankings == 0 then
         help = help.."  Brak odczytu? /innominate rankingi statpvp"
@@ -312,51 +416,9 @@ local function refresh(pane)
         card.value:SetText(e and (c..R.displayValue(cat,e.value,e.profile).." "..unit(cat,e.value).."|r"
             ..(cardRead and ("  "..dim("Odczyt ")..cardRead) or "")) or "")
     end
-    local rows = {}
-    if craftColumns then
-        rows[#rows+1] = { header=true, cells={"#", "POSTAC", "WYNIK", "ODCZYT", "AKTUALIZACJA"} }
-    else
-        rows[#rows+1] = { header=true, cells={"#", "POSTAC", "WYNIK", "AKTUALIZACJA"} }
-    end
-    for _, e in ipairs(rankings) do
-        local rank = e.place
-        local marker = rank <= 3 and ("|T"..MEDAL[rank]..":17:17|t") or tostring(rank).."."
-        local color = rank==1 and GOLD or (rank==2 and SILVER or (rank==3 and BRONZE or "|cffeee2cc"))
-        local stamp = (cat == "legacy") and "lista gildii" or (e.at and age(e.at) or "-")
-        if e.at and ((ns.now and ns.now() or time()) - e.at > 7*86400) then stamp = "~"..stamp end
-        local suffix = ""
-        if (cat ~= "gs") and e.profile and #e.profile.characters > 1 then
-            suffix = dim(" (+"..(#e.profile.characters-1).." alt)")
-        end
-        if cat=="quests" and e.profile and e.profile.scanned<#e.profile.characters then suffix=suffix..dim(" [czesciowy]") end
-        local readColor
-        if craftColumns then
-            local _, colorText = craftCoverage(e.profile)
-            readColor = colorText
-        end
-        local cells = { marker, nameOf(e.name,e)..suffix,
-            color..R.displayValue(cat,e.value,e.profile).." "..unit(cat,e.value).."|r" }
-        if craftColumns then
-            cells[#cells+1] = readColor or dim("-")
-        end
-        cells[#cells+1] = dim(stamp)
-        rows[#rows+1] = {
-            cells=cells,
-            tooltip=function(tip)
-                tip:AddLine(ns.Store.bare(e.name),0.98,0.78,0.32)
-                tip:AddLine("Miejsce: "..rank.."    Wynik: "..R.displayValue(cat,e.value,e.profile).." "..unit(cat,e.value),0.9,0.85,0.68)
-                -- R.detail() explains the craft coverage and any missing
-                -- character snapshots; avoid duplicating tooltip lines here.
-                if cat=="gs" then
-                    if ns.GS and ns.GS.tooltip then ns.GS.tooltip(tip,e.name) end
-                else R.detail(tip,e.name,cat,mode) end
-            end,
-        }
-    end
-    if #rankings==0 then
-        rows[#rows+1] = { cells={"",dim("Brak danych. Czekamy na wyniki od czlonkow Zakonu.")} }
-    end
-    pane.list:SetRows(rows)
+    pane.list:SetRows(prepared.rows)
+    pane.loadingKey = nil
+    pane.rendered = prepared
 end
 UI.registerTab({
     id="rankings", label="Rankingi Zakonu", short="rankingi", group="guild",
