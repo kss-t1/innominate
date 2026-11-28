@@ -1,8 +1,8 @@
--- INNOMINATE LITE 1.10.1: detailed 1.9.25 My Characters without raid/attunement UI.
+-- INNOMINATE: detailed 1.9.25 My Characters (from 1.10.1), without raid/attunement subviews.
 --[=[---------------------------------------------------------------------
   TabCharacters — detailed 1.9.25 account character list, profession
-  summaries, two-sided alt links and main selector. Raid and attunement
-  subviews are deliberately omitted in the optimized Lite package.
+  summaries, two-sided alt links and main selector. The raid and
+  attunement subviews of FULL 1.0.1 are not part of this tab yet.
 
   MY CHARACTERS
 
@@ -512,7 +512,7 @@ local function characterRows(e, ctx)
 end
 
 -- ---------------------------------------------------------------------
--- The guild attunement matrix is intentionally absent in Lite.
+-- The guild attunement matrix (FULL 1.0.1) is not part of this tab yet.
 
 local columnsKey
 
@@ -666,7 +666,7 @@ local function build(pane)
     T.pane = pane
     pane.title = S.heading(pane, "MOJE POSTACIE", 16)
     pane.title:SetPoint("TOPLEFT", pane, "TOPLEFT", 2, -2)
-    pane.loadProfessions = S.button(pane, "Wczytanie profesji", 180, 25)
+    pane.loadProfessions = S.button(pane, L["Refresh my professions"], 180, 25)
     pane.loadProfessions:SetPoint("TOPLEFT", pane, "TOPLEFT", 195, 0)
     pane.loadProfessions:SetFrameLevel(pane:GetFrameLevel() + 10)
     pane.loadProfessions:Show()

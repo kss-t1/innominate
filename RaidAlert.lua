@@ -318,7 +318,7 @@ local function standingText(g)
     local bring = n and (n.bring or n.char) or nil
     local role = n and n.role and ROLE_NAMES[n.role] and L[ROLE_NAMES[n.role]] or nil
 
-    -- One sentence per case (Spanish orders its words its own way).
+    -- One sentence per case (a translation may order its words its own way).
     local text
     if s.lane == "c" then
         if role and bring then

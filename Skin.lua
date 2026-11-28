@@ -221,7 +221,7 @@ end
 
 --- Text in capitals for a header ("small gold caps"), with its escapes
 --- (colours |c...|r, textures |T...|t, atlases |A...|a, links |H...|h,
---- |n and ||) left exactly as they are. a-z change, and (1.2.0, Spanish)
+--- |n and ||) left exactly as they are. a-z change, and (1.2.0)
 --- the Latin-1 letters UTF-8 writes as 0xC3 0xA0-0xBE (á é í ó ú ñ ü,
 --- but not ÷) become their capitals, 0x20 lower in the second byte: the
 --- client's upper-casing knows only a-z.

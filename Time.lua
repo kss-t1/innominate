@@ -64,8 +64,8 @@ local DAY     = 24 * 60 * 60
 local QUARTER = 15 * 60
 
 -- Keys, translated where a date is written (dayText). A whole date per
--- month ("%s Oct %d": the weekday, then the day of the month), so the
--- Spanish can put the month after the day.
+-- month ("%s Oct %d": the weekday, then the day of the month), so a
+-- translation can put the month after the day.
 local DAY_NAMES   = {
     ns.Lkey("Sun"), ns.Lkey("Mon"), ns.Lkey("Tue"), ns.Lkey("Wed"), ns.Lkey("Thu"), ns.Lkey("Fri"), ns.Lkey("Sat"),
 }

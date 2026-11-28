@@ -15,10 +15,8 @@
   and catalogue goes up by one.
 
   Names are English keys, shown through L where they are drawn
-  (docs/localization.md); n, not the name, is what travels. ns.Lkey
-  marks those with an official Spanish name (Locales/es/Data.lua); the
-  others (Forever's new ones, and names that read the same) show as
-  they are.
+  (Locales/Locale.lua); n, not the name, is what travels. A name with
+  no translation shows as it is.
 
   dungeons      n, name (the checklist label), short, min / max (the
                 character levels it is run at), size (players), new (new in

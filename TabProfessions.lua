@@ -425,7 +425,7 @@ local function crafterMenu(row, c, spell)
     local why = (not c.whisper) and L[TEXT.OFFLINE]:format(short(c.player)) or nil
     ns.UI.actionMenu(anchor, short(c.player), {
         { label = L["Whisper"], disabled = why ~= nil, tip = why, onClick = function() whisper(c.whisper) end },
-        { label = "Zapros do druzyny", disabled = why ~= nil, tip = why, onClick = function() invite(c.whisper) end },
+        { label = ns.L["Invite to group"], disabled = why ~= nil, tip = why, onClick = function() invite(c.whisper) end },
         { label = L["Request it…"], onClick = function() Tab.request(spell) end },
     })
 end
@@ -1549,7 +1549,7 @@ local function build(pane)
     end
 
     -- Explicit, opt-in recipe snapshot: no background scan of tradeskills.
-    pane.refreshMine = tipButton(pane, "Wczytanie profesji", 183, "primary")
+    pane.refreshMine = tipButton(pane, L["Refresh my professions"], 183, "primary")
     pane.refreshMine:SetPoint("TOPLEFT", pane, "TOPLEFT", 169, 0)
     pane.refreshMine.tip = ns.Lkey("Starts a 4-minute manual refresh. Open each of your own profession windows. Already shared recipes stay searchable while their crafters are offline.")
     pane.refreshMine:SetScript("OnClick", function()

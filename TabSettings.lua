@@ -6,10 +6,10 @@
 
   WHAT IS HERE
 
-    Language         Automatic (the client's: Spanish on esES and esMX),
-                     English or Español (Locales/Locale.lua). Tabs drawn
-                     after a change follow it; a /reload applies it
-                     everywhere.
+    Language         shown only once LANGUAGES below has more than one
+                     entry (Locales/Locale.lua, ADDING A LANGUAGE). Tabs
+                     drawn after a change follow it; a /reload applies
+                     it everywhere.
     Raid alerts      Full, Chat only or Off, and how many minutes
                      before the start the first one comes.
     Call to Arms     the button, the alerts, the automatic map pin.
@@ -31,7 +31,7 @@
   with the same id is ignored and returns false); sections go by order,
   then id (the built-in ones are 1 to 50: later ones take 60 and up).
   The title is drawn as L[title]: register it as ns.Lkey("Title") and
-  give it a Spanish entry (docs/localization.md).
+  give it a Polish entry (Locales/pl/Polski.lua).
   build(sec) runs the first time the tab is built (at once if it has
   been), and again on new widgets when the language changes, so keep
   only references to what it makes, nothing it adds up. A section that fails is reported the way the client reports
@@ -89,9 +89,6 @@ local GAP    = 12      -- above each section
 local BTN_H  = 22      -- a button row's buttons
 local LABEL_W = 150    -- a button row's label, before its buttons
 
--- The language (Locales/Locale.lua, settings.language): nil or "auto"
--- is the client's. Each language's own name is the same in both, so
--- only Automatic is translated (where it is drawn: language(), below).
 local ALERT_MODES = {
     { key = "full", label = ns.Lkey("Full"),      width = 52,
       tip = ns.Lkey("A line in chat, a raid warning with its sound, the game's icon flashing, and a popup (after the fight, if you're in one) that opens Raid Signups.") },
@@ -104,6 +101,8 @@ local LEAD_W       = 36
 local ALERTS_FOR   = ns.Lkey("For raids you're signed up for (coming, tentative or late) or in the lineup of, on whichever of your characters you're on, and once for all of them. This computer only.")
 
 
+-- The languages to choose from (Locales/Locale.lua, settings.language).
+-- With only one, the Language section is not shown.
 local LANGUAGES = {
     { key = "pl", label = "Polski (bez polskich liter)", width = 190,
       tip = ns.Lkey("The addon in Polish, whatever the client's language.") },
@@ -240,8 +239,8 @@ local function newSec(d)
         for i, o in ipairs(options) do
             local b = S.button(W.content, o.label, o.width, BTN_H)
             b.key = o.key
-            -- The widths hold the English labels; a longer one (Spanish
-            -- "Desactivado") widens its button rather than spill out.
+            -- The widths hold the English labels; a longer translation
+            -- widens its button rather than spill out.
             local need = math.ceil((tonumber(b.label:GetStringWidth()) or 0) + 12)
             if need > (o.width or 0) then
                 b:SetWidth(need)
@@ -498,7 +497,7 @@ local function language(sec)
     end
 
     local row = sec.choice(L["Language"], L["/reload applies it everywhere"], options,
-        function() return "pl" end,
+        function() return ns.Locale.active() end,
         function(key)
             local was = ns.Locale.active()
             ns.settings.language = key
@@ -612,6 +611,9 @@ local function build(pane)
 end
 
 -- The tab's own sections, in the first slots (titles drawn as L[title]).
+if #LANGUAGES > 1 then
+    Settings.section("language", ns.Lkey("Language"), 5, language)
+end
 Settings.section("alerts", ns.Lkey("Raid alerts"), 10, raidAlerts)
 Settings.section("chat",     ns.Lkey("Chat lines"),      30, chatLines)
 Settings.section("minimap",  ns.Lkey("Minimap"),         50, minimap)

@@ -12,17 +12,7 @@
 ## AddonCompartmentFuncOnLeave: ForeverGuild_OnCompartmentLeave
 
 Locales\Locale.lua
-Locales\es\Core.lua
-Locales\es\Config.lua
-Locales\es\Raids.lua
-Locales\es\Attendance.lua
-Locales\es\Loot.lua
-Locales\es\Builder.lua
-Locales\es\Characters.lua
-Locales\es\Finders.lua
-Locales\es\Roster.lua
 Locales\pl\Polski.lua
-Locales\es\Data.lua
 Innominate.lua
 GuildAccess.lua
 Realms.lua

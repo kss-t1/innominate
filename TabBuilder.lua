@@ -105,7 +105,7 @@ local DEFAULT_SIZE = 20
 local MAX_SIZE     = 40
 local SIZES        = { 10, 20, 25, 40 }
 
--- Keys (docs/localization.md): each is looked up with L[...] where it is
+-- Keys (Locales/Locale.lua): each is looked up with L[...] where it is
 -- used, in the language of the moment.
 local NO_NUMBER  = ns.Lkey("No raid group number is free: all nine are in use.")
 local MOVED      = ns.Lkey("Raid group number %d was taken since you started: Save puts %s on %d instead.")

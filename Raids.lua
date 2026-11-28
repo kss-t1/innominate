@@ -133,7 +133,7 @@ end
 
 -- What the tabs say, and why a write was refused (worded for their
 -- status lines). English keys: callers compare them (why == Raids.TOO_FAR)
--- and show them through L where they draw them (docs/localization.md).
+-- and show them through L where they draw them (Locales/Locale.lua).
 Raids.ASKING        = ns.Lkey("Asking the guild for raids…")
 Raids.EMPTY         = ns.Lkey("No raids scheduled yet. Officers with Raid leader create them.")
 Raids.NOT_IN_GUILD  = ns.Lkey("You're not in a guild.")

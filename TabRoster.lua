@@ -481,7 +481,7 @@ local function memberMenu(rowFrame, e, ctx)
     local why = isMe and L["That's you."] or (offline and L["They're offline."] or nil)
 
     local items = {
-        { label = "Zapros do druzyny", disabled = why ~= nil, tip = why, onClick = function() invite(on.name) end },
+        { label = ns.L["Invite to group"], disabled = why ~= nil, tip = why, onClick = function() invite(on.name) end },
         { label = L["Whisper"],         disabled = why ~= nil, tip = why, onClick = function() whisper(on.name) end },
     }
     if ctx.canEdit and m.name ~= ctx.me then

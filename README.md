@@ -11,8 +11,7 @@ for the site, raid signups with an alert before each raid, attendance,
 bounties on enemy players, the guild's excommunication list and each
 player's own blocklist (both hide their players' chat and group
 invites), and a Call to Arms button that brings the guild to you. For
-WoW: Forever only. In English, or in Spanish on a Spanish client (esES
-or esMX; Settings, **Language**, chooses either on any client).
+WoW: Forever only. In Polish (without Polish diacritics).
 
 Members set their own
 role, link their alts, sign up for raids, claim bounties and keep a
@@ -357,10 +356,9 @@ role.
 - **Settings.** Everyone's, in a guild or not, last in the sidebar and
   in no group: every option that belongs to this computer, none of which
   changes anything for anyone else. Under headings, scrolling when they
-  outgrow the window: **Language** (Automatic, the game's own: Spanish on a
-  Spanish client, esES or esMX, English on any other; or English, or
-  Español: tabs drawn after the change follow it, and a /reload applies
-  it everywhere); **Raid alerts** (Full, Chat only or Off) with
+  outgrow the window: **Language** (only shown once there is more than
+  one language: tabs drawn after the change follow it, and a /reload
+  applies it everywhere); **Raid alerts** (Full, Chat only or Off) with
   **First alert** 30, 15, 10 or 5 minutes before the start (another
   comes at the start); **Call to Arms**: **Show the Call to Arms
   button** (for those allowed to call), **Call to Arms alerts** (the
@@ -973,13 +971,11 @@ for the addon, and adds the Guild Manager's addon request message. Check in game
 whisper the Ask sends, and the message box at the window's smallest size. **1.3.5** puts the sidebar's Guild and Raids groups in an order of their own (Raid
 Groups and Raid Builder under Raids), makes Call to Arms a right the Guild Master gives (its alerts and map pin off
 until each member turns them on), and adds the Addon Audit. Check in game: the Guild Manager's seven rank columns and
-seven grant columns at the window's smallest size (in Spanish too), the sidebar with the Guild Master's twenty tabs at
+seven grant columns at the window's smallest size, the sidebar with the Guild Master's twenty tabs at
 16 px each, and a call from a 1.3.0 client reaching nobody on 1.3.5. 1.3.0 added guildmates on several servers of one
 realm syncing as one guild, and authority that follows changes in leadership; nobody has tried either in game yet: guildmates on two servers of a realm
 (US1 Realm 2 and US2 Realm 6, say) seeing each other's signups and changes, and the Guild Master passing the guild on
-to someone on another server. 1.2.0 added the Spanish translation, which nobody has seen in game yet either: every
-tab in Spanish at the window's smallest size (Spanish runs about a fifth longer than English, and some buttons, column
-headings and labels are tight), and the Language setting switched both ways. 1.1.2 renamed the personal list the
+to someone on another server. 1.1.2 renamed the personal list the
 blocklist, and 1.1.1 added the professions to
 1.1.0's Export; the Export and Import tabs are still unchecked in game: a paste of some 200 KB into the Import box and
 the copy box's text copied out whole (how long each takes, and what the
@@ -1018,12 +1014,10 @@ invite across servers; that both servers' calendar clocks agree (raid
 times are shown on your own server's); and, for the layer graph, that
 two guildmates in one Orgrimmar read the same layer.
 
-**Languages.** English and Spanish (`Locales/`): every string shown goes
-through `L["English"]`, and the Spanish is in `Locales/es/`, a file per
-area. How to add a string, and what must never be translated:
-`docs/localization.md`; the Spanish words to use:
-`docs/localization-glossary.md`; `node tests/guild/check_locale.js` checks
-the translation against the code.
+**Languages.** Polish (`Locales/`): every string shown goes through
+`L["English"]`, and the Polish is in `Locales/pl/Polski.lua`. A key with
+no translation shows its English. How to add a string or a language, and
+what must never be translated: the header of `Locales/Locale.lua`.
 
 **Protocol.** Prefix `ForeverGuild`, protocol `4`, GUILD only:
 nothing is whispered. `Comms.lua` lists its own tags (status, query,

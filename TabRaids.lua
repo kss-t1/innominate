@@ -159,7 +159,7 @@ local FORM_FIELDS = { "title", "at", "dur", "size", "team", "note" }
 --- A file-scope table of English words read in the player's language:
 --- the fields named (every field when names is nil) go through L as they
 --- are read, so the Language setting, loaded after this file, is the one
---- they follow (docs/localization.md). The English is marked with
+--- they follow (Locales/Locale.lua). The English is marked with
 --- ns.Lkey where it is written.
 local function localized(t, names)
     local english = {}

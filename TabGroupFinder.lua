@@ -448,7 +448,7 @@ function T.memberMenu(rowFrame, m)
 
     UI.actionMenu(rowFrame, ns.shortName(m.name), {
         { label = ns.L["Whisper"], onClick = function() GF.whisper(m.name) end },
-        { label = "Zapros do druzyny", disabled = why ~= nil, tip = why and ns.L[why],
+        { label = ns.L["Invite to group"], disabled = why ~= nil, tip = why and ns.L[why],
           onClick = function() GF.invite(m.name) end },
     })
 end

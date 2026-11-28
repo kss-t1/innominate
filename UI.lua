@@ -2284,7 +2284,7 @@ end
 -- in the player's language. (The README check reads the print("  /innominate
 -- ..." lines.)
 local function help()
-    ns.print(ns.VERSION .. " RAIDS")
+    ns.print("INNOMINATE " .. ns.VERSION)
     print("  /innominate               Otworz lub zamknij okno")
     print("  /innominate statistics    Statystyki Zakonu")
     print("  /innominate characters    Moje postacie i alty")
@@ -2305,6 +2305,8 @@ local function help()
     print("  /innominate raids         Zapisy na rajdy")
     print("  /innominate attendance    Frekwencja")
     print("  /innominate groups        Grupy rajdowe")
+    print("  /innominate builder       Planer rajdow")
+    print("  /innominate export        Eksport grup rajdowych na strone")
     print("  /innominate softres       SoftRes")
     print("  /innominate loot          Historia lupow")
     print("  /innominate gs            GearScore")
@@ -2331,8 +2333,16 @@ SlashCmdList["FOREVERGUILD"] = function(msg)
         UI.open(tabFor(cmd))
     elseif cmd == "alts" then
         UI.open("characters")
-    elseif cmd == "bank" or cmd == "exportall" or cmd == "import" or cmd == "invite" or cmd == "export" or cmd == "transfer" then
-        ns.print("Ten modul usunieto z edycji INNOMINATE LITE.", ns.C.warn)
+    elseif cmd == "export" then
+        -- Raid groups as JSON for the website (Export.lua), as Raid Builder's button.
+        ns.Export.show()
+    elseif cmd == "invite" then
+        -- Invites need a raid event or group: Invite.lua runs them from the
+        -- "Invite N online" buttons on Raid Signups and Raid Groups.
+        UI.open("raids")
+        ns.print("Zaproszenia: przycisk zaproszenia w Zapisach na rajdy lub w Grupach rajdowych.")
+    elseif cmd == "bank" or cmd == "exportall" or cmd == "import" or cmd == "transfer" then
+        ns.print("Ten modul nie jest dostepny w tej wersji addonu.", ns.C.warn)
     elseif cmd == "cta" or cmd == "calltoarms" or cmd == "arms" then
         ns.print("Wezwanie Zakonu zostalo usuniete z tej wersji addonu.", ns.C.warn)
     elseif cmd == "music" or cmd == "muzyka" then
