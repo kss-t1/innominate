@@ -1,4 +1,0 @@
-v1.5.21
-- ciemniejsze tlo w calym dziale Grupy rajdowe
-- usuniete pogrubione zolte zaznaczenie po lewej stronie naglowka grupy
-- poprawione wylewanie sie podswietlenia wierszy poza ramki grup

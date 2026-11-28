@@ -1,6 +1,0 @@
-1.11.2 – Frame Budget Optimization
-- Roster: budowa indeksu GUID w istniejącym przebiegu, ponowne użycie zbioru obecnych GUID; zachowana atomowość uprawnień.
-- Realms: usunięto powtórne rozpoznanie serwera.
-- Recruitment: wybór osoby witającej bez sortowania i wielokrotnych kontroli uprawnień.
-- History H: częstsze punkty oddania sterowania przy kodowaniu; pomiar sortowania i wysyłki.
-- RaidAlert, SoftRes, protokół i Smooth Sync bez zmian.

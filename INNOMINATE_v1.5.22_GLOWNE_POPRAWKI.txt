@@ -1,6 +1,0 @@
-INNOMINATE v1.5.22 — poprawa paneli grup rajdowych
-- Usunieto zewnetrzne ozdobne obramowanie listy grup (12px), odpowiedzialne za podwojna zolta kreske.
-- Zmieniono bezposrednio kolor tła calej listy na ciemny, zamiast ukrytej tekstury.
-- Wnetrza grup maja wlasne zielone tlo na kazdym wierszu, oddzielone od ciemnego obszaru na zewnatrz.
-- Wiersze grup sa umieszczane 4 px wewnatrz obramowania. Dotyczy rowniez podswietlenia, hover i zebry.
-- Zachowano wszystkie funkcje grup, przyciski, synchronizacje i naglowek HD.

@@ -1,9 +1,0 @@
-INNOMINATE 1.9.19 — SZUKANIE DRUZYNY TYLKO /g
-
-- Cala zakladka Szukanie druzyny (Dungeony, Levelowanie, PvP/BG) sluzy wylacznie do recznego tworzenia ogloszen na czat gildyjny /g.
-- Usunieto sieciowe kolejki LFG/LFM, dopasowanie graczy, odbieranie zgloszen, cykliczne ponawianie ogloszen, automatyczne powiadomienia i auto-zapraszanie.
-- Usunieto 10-sekundowy timer LFG i rejestrowanie addonowych tagow G i L. Zaznaczenia sa tylko lokalnym szkicem.
-- Zostaly: wybieranie dungeonow, krain, BG, ról Tank/Healer/DPS, brakujacych osob oraz przyciski OGLOS /g.
-- Wiadomosc gildyjna wysylana jest tylko po kliknieciu OGLOS /g; brak dodatkowej synchronizacji addonowej.
-- Stara kolejka nie jest przywracana po /reload. Wylaczono nieaktualne ustawienia powiadomien z wyszukiwarki.
-- Pozostale funkcje addonu, w tym rajdy, statystyki, profesje, bank, rankingi oraz diagnostyka 1.9.18 bez zmian.

@@ -1,8 +1,0 @@
-INNOMINATE v1.5.19 - poprawki interfejsu
-
-1. Grupy raidowe: pojedyncza delikatna zlota ramka o grubosci 1 px; bez podwojnych, grubych zoltych pasow. Zachowane funkcje, listy, przewijanie i uprawnienia.
-2. Przycisk 1:1 nad X: przywraca oryginalna skale 100% i centruje okno. Na malym ekranie skala jest ograniczana do rozmiaru dostepnego w WoW. Zachowana grafika naglowka HD.
-3. Lista czlonkow: klikniecie naglowka ROLA sortuje wedlug Tank, Healer, DPS, Bez roli. Drugie klikniecie odwraca kolejnosc; nieodczytane role pozostaja na koncu.
-
-Zrodlo: INNOMINATE v1.5.18. Pelny samodzielny addon.
-Nie usuwaj SavedVariables / WTF; przed instalacja wykonaj kopie poprzedniego folderu Innominate.

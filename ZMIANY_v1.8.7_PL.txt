@@ -1,5 +1,0 @@
-INNOMINATE v1.8.7
-- Automatyczny zapis potwierdzonych kickow do gildyjnej listy wykluczonych przez uprawnionego odbiorce komunikatu systemowego. Bez zmian protokolu. Dobrowolne odejscia nie sa zapisywane. Zachowuje istniejace wpisy i prywatna liste.
-- Wykrywanie poszukiwanych celow PvP domyslnie wylaczone. Wczesniejsze swiadomie zapisane ustawienia pozostaja bez zmian.
-- Adres www.innominate.eu na srodku naglowka jako osobny napis; oryginalna tekstura Banner.tga bez zmian.
-- Automatyczny zapis wymaga aktywnego klienta z uprawnieniami, czytelnego potwierdzenia kicka i jednoznacznej nazwy. Nie importuje historycznych kickow.

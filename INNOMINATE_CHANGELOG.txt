@@ -1,9 +1,0 @@
-INNOMINATE v1.5.12 — CZYSTY INTERFEJS
-- Nowe runiczne tarcze TOP 3 z cyframi rzymskimi.
-- Powiekszono przyciski Ustaw jako glowna na liscie czlonkow i w Moich postaciach.
-- Usunieto ukrywanie wzmiankowanych nazw gildii, blokowanie zaproszen i filtrowanie alfabetow.
-- Usunieto wybor jezyka (interfejs nadal po polsku bez polskich znakow).
-- Usunieto plywajacy znacznik warstwy/Instancja i jego ustawienia.
-- Zachowano oznaczenia warstw i system przeskakiwania miedzy warstwami.
-- Zmieniono ikonki Grupy rajdowe i Zarzadzaj nagrodami.
-- Ranking PvP, Rzemioslo, GS, naglowek, muzyka (usunieta w v1.5.11) i synchronizacja zachowane.

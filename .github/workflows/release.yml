@@ -1,0 +1,46 @@
+# Release: push an annotated tag vX.Y.Z whose message is the changelog.
+# Builds Innominate-vX.Y.Z.zip with the addon inside an Innominate/ folder
+# (unpack it into Interface/AddOns) and publishes it as a GitHub release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # actions/checkout can leave a lightweight copy of the tag; fetch the
+      # annotated tag object so its message can become the release notes.
+      - name: Fetch annotated tag
+        run: git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+
+      - name: Check version
+        run: |
+          toc=$(sed -n 's/^## Version: *//p' Innominate.toc | tr -d '\r')
+          if [ "v${toc}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match Innominate.toc version ${toc}"
+            exit 1
+          fi
+
+      - name: Build bundle
+        run: |
+          git archive --format=zip --prefix=Innominate/ \
+            -o "Innominate-${GITHUB_REF_NAME}.zip" "${GITHUB_REF_NAME}"
+          unzip -l "Innominate-${GITHUB_REF_NAME}.zip" | tail -1
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" > notes.md
+          gh release create "${GITHUB_REF_NAME}" "Innominate-${GITHUB_REF_NAME}.zip" \
+            --title "INNOMINATE ${GITHUB_REF_NAME#v}" --notes-file notes.md

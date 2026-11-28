@@ -1,5 +1,0 @@
-INNOMINATE 1.6.5
-
-- Okno awansu: grafika PromotionPopup ma teraz przezroczyste tlo poza zewnetrzna zlotą obramowka.
-- Usunieto ciemny prostokat wokol okna; popup jest wyciety pod ksztalt ramy i ozdob.
-- Zachowane poprawki v1.6.4: rzeczywista nazwa rangi w medalionie oraz wyswietlanie awansu po zalogowaniu, jesli awans nadano offline.

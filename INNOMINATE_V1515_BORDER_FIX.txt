@@ -1,6 +1,0 @@
-INNOMINATE v1.5.15
-- Ornate GuildAtlas-style UI-DialogBox-Border overlay on the outer window.
-- Frame always over content/header, with no added background; mouse-transparent.
-- Existing banner texture unchanged byte-for-byte.
-- Reduced duplicate thin top/bottom accent lines.
-- No changes to ranks, GS, roster, filters or statistics.

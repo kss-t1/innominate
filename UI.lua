@@ -168,7 +168,7 @@ local LABEL_RIGHT = 8
 local ACTIVE_BAR  = 4
 
 -- The sidebar's groups, in order. The labels are keys, drawn as L[label]
--- (plain literals here: the README check reads this table).
+-- (plain literals here).
 local GROUPS = {
     { key = "guild", label = "Guild" },
     { key = "raids", label = "Raids" },
@@ -2281,8 +2281,7 @@ local function tabFor(cmd)
 end
 
 -- Each line: the command as typed (never translated), then what it does
--- in the player's language. (The README check reads the print("  /innominate
--- ..." lines.)
+-- in the player's language. Keep README.md's command table in step.
 local function help()
     ns.print("INNOMINATE " .. ns.VERSION)
     print("  /innominate               Otworz lub zamknij okno")

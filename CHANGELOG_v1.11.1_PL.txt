@@ -1,7 +1,0 @@
-1.11.1 Anti-Stutter
-- Historia rang: budzet 0.35 ms, czestsze punkty oddawania sterowania, ponowne wykorzystanie zakodowanych rekordow.
-- Opoznione odpowiedzi H: przygotowanie w istniejacej kolejce FIFO. Pilne zmiany rang pozostaja synchroniczne.
-- RaidAlert: cache listy wydarzen wedlug rewizji Config, ograniczenie alokacji w kopiach innych gildii, czyszczenie alertow raz na minute.
-- Roster: ponowne wykorzystanie map GUID. Odczyt atomowy i kontrola uprawnien zachowane.
-- Bez zmian protokolu, SavedVariables, SoftRes, UI i Smooth Sync.
-- Weryfikacja skladni Lua 5.4; test wydajnosci i zgodnosci w kliencie wymagany.

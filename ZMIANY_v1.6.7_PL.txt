@@ -1,8 +1,0 @@
-INNOMINATE 1.6.7 — optymalizacja wydajnosci
-1. SoftRes: tylko rzeczywista instancja rajdowa i aktywny zaplanowany rajd Zakonu; co najmniej dwoch graczy z tej samej grupy planowanej w aktualnym raidzie. Solo, dungeony, BG i otwarty swiat pomijane przed odczytem lootu.
-2. SoftRes: indeks rezerwacji w RAM, z aktualizacja po zmianie danych/grupy, granicy czasowej wydarzenia lub po 30 s przy kolejnym lootowaniu.
-3. GearScore: po logowaniu, zmianie zalozonego wyposazenia, co 15 min (z losowym przesunieciem), na prosbe; bez reakcji na ogolne odczyty przedmiotow/roster. Ograniczone ponowienia przy braku danych. Przeliczenia po walce. Wzor bez zmian.
-4. Podczas walki odkladane porownania baz, przygotowanie odpowiedzi, konserwacja i czyszczenie grup. Biezace odbieranie i walidacja danych (w tym odpowiedzi juz wyslanych) pozostaja aktywne, aby zachowac spojnosci. Kolejka w pamieci, stopniowe wykonanie po walce.
-5. Wylaczony calkowicie automatyczny skan attunementow (plecak, bank, klucze, questy), bez publikacji. Stare dane tylko do odczytu, moga byc nieaktualne. Nie kasujemy danych.
-6. Zamkniete okno: bez dodatkowych odswiezen UI/timerow nazw przedmiotow; cache widokow uniewazniany, nowe dane przy otwarciu. Historia lootu rajdowego pozostaje aktywna, zwykle lootowanie poza rajdem pomijane.
-Zgodnosc protokolu i SavedVariables zachowana. Nie usuwac SavedVariables. Instalacja: podmienic caly katalog Innominate w Interface/AddOns przy wylaczonej grze. Nie instalowac obu wersji jednoczesnie.

@@ -1,6 +1,0 @@
-## v1.8.5 — Porzadkowanie administracji (BEZ GUILDMAP)
-- Optymalizacja jako samodzielny dzial w Administracji, dostepny dla kazdego czlonka; zachowano indywidualny przelacznik wykrywania nagrod PvP i opis.
-- Eksport i Import polaczono w Transfer danych z dwiema wewnetrznymi zakladkami.
-- Przeglad addonow jako dodatkowa zakladka Zarzadu gildii; zachowano dotychczasowe uprawnienia.
-- Stare komendy i zapamietane zakladki nadal obslugiwane. Budowanie podstron na zadanie, bez nowych timerow i synchronizacji.
-

@@ -1,8 +1,0 @@
-INNOMINATE 1.5.18 - PODIUM, GRUPY, TWOJA POZYCJA
-
-1. Przebudowane tekstury podium srebrnego i brazowego: caly medal, wieksze przezroczyste marginesy, format 256x256. Zloty tez odswiezony.
-2. W Grupach rajdowych kazda druzyna otrzymuje oddzielny ozdobny panel ze zlotym obramowaniem. Stara lista i funkcje pozostaja bez zmian.
-3. Pod podium jest pasek TWOJA POZYCJA dla PvP, Rzemiosla, GearScore i Dziedzictwa. PvP i GS mierza biezaca postac; Rzemioslo i Dziedzictwo sumuja powiazane postacie.
-4. Gdy wynik jeszcze nie istnieje, pokazuje Poza rankingiem - brak Twojego wyniku.
-
-Wersja do przetestowania w WoW Forever. Nie usuwaj SavedVariables / WTF.

@@ -1,9 +1,0 @@
-INNOMINATE v1.9.18 - Config Sync: wydajnosc i diagnostyka
-
-- Zalegle odpowiedzi Config poza walka sa przetwarzane w drobnych fragmentach, lecz bez sztucznej przerwy 20-35 ms pomiedzy kazdym fragmentem przy duzej kolejce.
-- Nadal tylko jeden fragment wykonywany w jednym wywolaniu; ciezsza praca w walce pozostaje wstrzymana.
-- Diagnostyka rejestruje liczbe nowych wiadomosci, przetworzonych odpowiedzi, fragmentow oraz sekundy wstrzymania kolejki podczas walki.
-- Raport 5-minutowy pokazuje osobno tempo naplywu i przetwarzania, co pozwala ustalic przyczyne narastania zaleglosci.
-- Bez usuwania danych, bez zmiany formatu synchronizacji, bez zmian w SavedVariables i bez wymuszania czyszczenia pamieci.
-
-Test: /inno perf reset, /inno perf watch 300, /inno perf, /inno perf details, /free reset, /free report 20.

@@ -1,6 +1,0 @@
-v1.5.20
-- Podmieniono podium rankingow na wysokiej jakosci medale 1/2/3.
-- Powiekszono prezentacje medali w Rankingi Zakonu.
-- W Grupy rajdowe usunieto gruba zolta kreske przy zaznaczeniu Twojej postaci.
-- Zawężono podswietlenie Twojej postaci, by nie wychodzilo poza tabele.
-- Przyciemniono przerwe miedzy grupami raidowymi.

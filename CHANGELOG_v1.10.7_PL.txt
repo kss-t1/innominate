@@ -1,5 +1,0 @@
-INNOMINATE LITE 1.10.7
-- Zaproszenia z menu listy czlonkow, profesji i LFG przez C_PartyInfo.InviteUnit, starsze API tylko gdy nowe nie istnieje.
-- Zachowanie dwuczlonowych nazw Forever, usuniecie sufiksu wlasnego serwera.
-- Bez komend czatu, makr, automatycznych zaproszen i nowych timerow.
-- Zmiany rang i profesji bez zmian. Test w kliencie wymagany.

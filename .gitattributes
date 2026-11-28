@@ -1,0 +1,5 @@
+# Files left out of the release bundle (git archive, .github/workflows/release.yml).
+.github         export-ignore
+.gitattributes  export-ignore
+CLAUDE.md       export-ignore
+README.md       export-ignore

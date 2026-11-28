@@ -1,4 +1,0 @@
-1.10.8 - Direct invite name fix
-- Usunieto pusty sufiks serwera z nazwy przekazywanej do API zaproszen.
-- Zachowano pelne dwuczlonowe nazwy i rzeczywiste sufiksy innych serwerow.
-- Bez zmian kluczy bazy danych, synchronizacji i timerow.
