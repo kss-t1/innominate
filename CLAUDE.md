@@ -60,12 +60,7 @@ more code will come from them.
 
 ## Fixing bugs
 
-1. State the bug in one line (what happens, how it shows). If unclear, ask
-   one focused question.
-2. Find the root cause by tracing the code path, not just the symptom.
-3. Give a short plan: root cause, fix and files, why it is correct, what not
-   to change.
-4. Implement, syntax-check, commit and push (see Git workflow).
+Follow the `bugfix` skill (`.claude/skills/bugfix/SKILL.md`) for every bug fix.
 
 ## Communication
 
