@@ -1,7 +1,13 @@
 # INNOMINATE - instructions for Claude
 
 INNOMINATE is a World of Warcraft: Forever addon for a Polish guild of several
-hundred players. We took over development from the previous developer.
+hundred players. We took over development from the previous developer; no
+more code will come from them.
+
+## Scope
+
+- Build only what you are asked to build. No extra branches, tooling,
+  automation or "prep for later" without asking first.
 
 ## Git workflow
 
@@ -21,8 +27,6 @@ hundred players. We took over development from the previous developer.
 - We develop the **full** edition (`ns.LITE = false`, raid modules included),
   not LITE. Don't strip raid features or add LITE-only paths. Keep the
   `ns.LITE` flag and its code paths for now (we may remove them later).
-- Releases from the previous developer arrive as zips with an `Innominate/`
-  subfolder. The repo keeps the addon files at its root, so flatten them.
 - The addon is shown in Polish without diacritics (the Forever client's fonts
   lack them). Visible text goes through `L["English key"]` with the Polish in
   `Locales/pl/Polski.lua`; don't hard-code display strings. Adding a language is
@@ -34,12 +38,6 @@ hundred players. We took over development from the previous developer.
 - The version in progress is 1.11.15 (not released yet). It will be the first
   release made this way: don't bump the version for it. Its release notes are
   written from the git history since the 1.11.3 import (commit 5af6e61).
-- New zips from the previous developer: never create or push extra branches
-  for them. Build the previous zip's files and the new zip's files (both without
-  the `.txt` files) in a scratch folder outside the repo, diff them, and apply
-  that diff to `main` with a 3-way merge so our cleanups stay. Commit and push
-  to `main` only. Then re-check the new code for the cleanups
-  (no Spanish, no LITE messages, labels through L[], README commands).
 - Keep README.md up to date when commands or user-facing features change.
 - Don't add per-version notes or readme `.txt` files.
 - There is no Lua interpreter installed; check syntax with a Lua parser
