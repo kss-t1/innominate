@@ -23,6 +23,57 @@ more code will come from them.
 - All Claude instructions live in Markdown files committed to this repo
   (this file, or other `CLAUDE.md` files), so every developer shares them.
   Commit any new or changed instructions unless told explicitly not to.
+- After any correction from the user, update the right section of this file
+  in the same response. Also record a non-obvious trap you only got past by
+  trial and error. No separate lessons file: these files are the record.
+- Record the rule itself, not how it was arrived at; keep entries short.
+
+## Coding principles
+
+- **Think before coding.** State assumptions; if unsure, ask. If a request
+  has more than one reading, present them rather than picking one silently.
+  If a simpler approach exists, say so.
+- **Simplicity first.** No features beyond what was asked, no abstractions
+  for single-use code, no error handling for impossible cases. If 200 lines
+  could be 50, rewrite it.
+- **Surgical changes.** Don't "improve" adjacent code, comments or
+  formatting; match the existing style. Every changed line traces to the
+  request. Remove only what your own change made unused; mention other dead
+  code instead of removing it.
+- **Comment sparingly.** A comment must say something the code cannot (a
+  trap, an ordering that matters, a deliberate omission). Never restate the
+  code or narrate how it was written. The inherited code's long narrative
+  comments are not a style to copy.
+- **Apply agreed change lists exactly.** Do each item as agreed or stop and
+  ask. Call out every deviation, omission or judgment call in the same
+  message that delivers the work.
+
+## Safety and evidence
+
+- **Test the predicate before a destructive action.** Before deleting or
+  removing by a pattern (glob, regex, list), run it against real files and
+  check one it must keep and one it must remove. Treat "make sure not to",
+  "don't remove" as hard boundaries.
+- **Verify before trusting.** Don't take bug reports or "potential issues"
+  at face value: read the code and confirm or refute them. Never guess root
+  causes; back each hypothesis with evidence before proposing a fix.
+
+## Fixing bugs
+
+1. State the bug in one line (what happens, how it shows). If unclear, ask
+   one focused question.
+2. Find the root cause by tracing the code path, not just the symptom.
+3. Give a short plan: root cause, fix and files, why it is correct, what not
+   to change.
+4. Implement, syntax-check, commit and push (see Git workflow).
+
+## Communication
+
+- Be terse.
+- Never ask the user to run a command you can run yourself.
+- Before reporting something as a problem or asking the user to act,
+  re-check it is still the case.
+- End a task with a short summary: what was done, and what is still open.
 
 ## Project
 
