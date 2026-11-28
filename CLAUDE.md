@@ -8,6 +8,8 @@ more code will come from them.
 
 - Build only what you are asked to build. No extra branches, tooling,
   automation or "prep for later" without asking first.
+- If you have a genuinely good idea for something to build, mention it briefly
+  and ask before implementing it. Do this rarely: usually just do the task.
 
 ## Git workflow
 
