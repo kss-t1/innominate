@@ -51,7 +51,8 @@ Lista zmian każdej wersji jest w opisie jej wydania.
 | `/inno settings` | Ustawienia |
 | `/inno refresh` | Odśwież roster i synchronizację |
 | `/inno comms` | Diagnostyka komunikacji |
-| `/inno perf [watch 300\|details\|reset\|stop]` | Wydajność |
+| `/inno perf [watch 300\|summary\|details\|reset\|stop]` | Wydajność: pomiar i podsumowanie |
+| `/inno perf export` / `exportfull` | Raport wydajności do skopiowania (skrócony / pełny) |
 | `/inno minimap` | Pokaż/ukryj przycisk przy minimapie |
 
 ## Dla deweloperów

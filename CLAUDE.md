@@ -31,9 +31,14 @@ hundred players. We took over development from the previous developer.
   `## Version:` in `Innominate.toc`); the annotated tag message is the
   changelog, and `.github/workflows/release.yml` builds the ZIP bundle and the
   GitHub release from it. See README.md, "Wydanie". Release only when asked.
-- The version in progress is 1.11.3 (not released yet). It will be the first
+- The version in progress is 1.11.15 (not released yet). It will be the first
   release made this way: don't bump the version for it. Its release notes are
   written from the git history since the 1.11.3 import (commit 5af6e61).
+- New zips from the previous developer: the `upstream` branch holds their
+  releases as-is (without the `.txt` files). Commit the new zip's files onto
+  `upstream`, push it, then cherry-pick that commit onto `main` so our
+  cleanups stay. Then re-check the new code for the cleanups
+  (no Spanish, no LITE messages, labels through L[], README commands).
 - Keep README.md up to date when commands or user-facing features change.
 - Don't add per-version notes or readme `.txt` files.
 - There is no Lua interpreter installed; check syntax with a Lua parser
