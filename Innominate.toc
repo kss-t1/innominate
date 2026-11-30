@@ -31,7 +31,6 @@ EventGroups.lua
 Attendance.lua
 RaidAlert.lua
 Export.lua
-Json.lua
 Invite.lua
 Loot.lua
 SoftRes.lua
