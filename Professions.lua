@@ -40,7 +40,6 @@ local RecipeData = ns.RecipeData
 local Professions = {}
 ns.Professions = Professions
 
-
 local SCAN_DELAY    = 0.65      -- settle the manually opened skill window
 local RETRY_DELAY   = 10
 local RETRY_TRIES   = 30

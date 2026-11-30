@@ -1271,10 +1271,6 @@ function Attendance.finalize(id, cb, force)
     end)
 end
 
--- When to look again for something to finalize; and whether anything has
--- changed since the last look (ns.onChange), which makes it look now.
-local finalizing = { dirty = true, next = 0 }
-
 -- ---------------------------------------------------------------------
 -- Events
 -- ---------------------------------------------------------------------
@@ -1304,7 +1300,6 @@ scheduleAttendance(TICK)
 ns.onChange(function()
     if ns.notifiedLightOnly and ns.notifiedLightOnly() then return end
     near.list = nil
-    finalizing.dirty = true
     if inOwnRaid() then scheduleAttendance(0.5) end
 end)
 

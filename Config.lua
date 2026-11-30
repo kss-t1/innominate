@@ -108,8 +108,9 @@
   Professions) read and write only through Config.item, each, put and
   putMany and the key helpers; Config.limits holds the caps.
 
-  This file is at Lua's limit of 200 locals in one chunk: put anything
-  new in a table (Raid, Raid.More), never in a new file-level local.
+  Lua allows 200 locals in one chunk and this file uses most of them:
+  put anything new in a table (Raid, Raid.More), never in a new
+  file-level local.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -135,9 +136,9 @@ local GRANT_LETTERS   = { "b", "e", "r" }   -- the wire's order
 
 -- Raid events and what hangs off them (E N M W F), and alt links (L):
 -- their limits, letters, reasons and state here, and their helpers below
--- (function Raid.x), all in this one table. This file is at Lua's limit
--- of 200 locals in one chunk: anything new goes in a table like this
--- one, never in a local of its own.
+-- (function Raid.x), all in this one table. Anything new goes in a
+-- table like this one, never in a local of its own (Lua's limit of 200
+-- locals in one chunk).
 local Raid = {
     HORIZON     = 210 * DAY,    -- an event, every version, past its id's created
     EARLY       = DAY,          -- a start no earlier than this before created
@@ -307,7 +308,6 @@ local BAD_NAME      = ns.Lkey("That isn't a guild member.")
 local TAKEN         = ns.Lkey("Someone else has just made raid group %d.")
 local CHANGED       = ns.Lkey("Someone else has changed raid group %d since you opened it.")
 
-
 local ROLES = { T = true, H = true, D = true }
 
 -- For /fg comms. rejected counts every item refused on receipt,
@@ -401,7 +401,6 @@ local function keyKind(key)
     if name then
         return "R", name
     end
-
 
     local event = key:match("^E:(.+)$")
     if event then
@@ -539,7 +538,7 @@ local function digitsOf(set)
     return table.concat(out)
 end
 
---- One member's grant letters, cleaned: { b, e, m, p, r, x = true? }, or nil
+--- One member's grant letters, cleaned: { b, e, r = true? }, or nil
 --- when none is set.
 local function grantOf(g)
     if type(g) ~= "table" then
@@ -557,7 +556,7 @@ local function grantOf(g)
     return any and out or nil
 end
 
---- Personal grants, cleaned: full name -> { b, e, m, p, r, x = true? }, only
+--- Personal grants, cleaned: full name -> { b, e, r = true? }, only
 --- names that hold at least one.
 local function grantSet(value)
     local out, n = {}, 0
@@ -780,11 +779,9 @@ end
 ---   U: which = the session id, who = the drop's ref
 ---   Z: which = the session id, who = the author; then ref, at
 ---   Q: nothing more
----   T: which = the character
 ---   S: which = the character, who = the profession (its skill line id)
 ---   O: which = the request id, who = the requester
 ---   I: which = the request id, who = the crafter
----   K: which = the tab, "1" to "8", or "g" for the gold
 function Raid.More.keyKind(key)
     local More = Raid.More
     if key == "Q" then
@@ -3793,7 +3790,6 @@ local function orphans(changes, pause, deferAside)
         taken[PERMS] = true
     end
 
-
     local old = ns.Comms and ns.Comms.oldPeers and ns.Comms.oldPeers()
     local now = ns.now()
 
@@ -5356,7 +5352,6 @@ function Config.setRole(name, role, cb)
     return true
 end
 
-
 --- The Guild Master's "remove all": perms back to the defaults, and every
 --- shared item made before it gone, on every client that takes these
 --- perms.
@@ -6259,7 +6254,6 @@ function Config.lootThreshold()
 
     return q and q.quality or Raid.More.THRESHOLD, q
 end
-
 
 --- Bitsets (a profession's known recipes): bits(value, maxBits) the clean digits from a list or set of
 --- 1-based indexes (or digits), nil if not one; bitSet(bits, i); bitList

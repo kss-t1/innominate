@@ -1296,7 +1296,6 @@ ns.on("ADDON_LOADED", function(name)
         end
     end
 
-
     -- guildKey -> what this client last saw of that guild's data
     -- (Store and Comms own the shape).
     db.cache     = db.cache or {}

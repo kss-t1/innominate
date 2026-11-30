@@ -498,7 +498,6 @@ local function characterRows(e, ctx)
     return rows
 end
 
-
 local columnsKey
 
 --- Columns for the list, set again only when they differ.

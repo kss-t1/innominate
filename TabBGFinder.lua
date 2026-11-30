@@ -16,7 +16,6 @@ local G  = ns.GroupFinderTab
 local T = {}
 ns.BGFinderTab = T
 
-
 local CARD_H    = 193
 local TOP       = CARD_H + 6
 local NOTICE_H  = 24

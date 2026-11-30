@@ -516,7 +516,6 @@ local function caret(b, centred)
     end
 end
 
-
 --- A pill to pick (Coming, Tentative, ...): its colour's tint, stronger
 --- and edged while it is the one picked. b:SetSelected(v).
 local function choicePill(parent, text, colour, tipText)
