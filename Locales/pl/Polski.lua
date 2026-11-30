@@ -1096,9 +1096,6 @@ PL["your main"] = "Twoja glowna postac"
 
 PL["Fishing"] = "Fishing"
 
--- 1.8.8 — permanent addon audit
-
--- INNOMINATE Lite 1.9.34: manual profession snapshots.
 PL["Refresh my professions"] = "Wczytanie profesji"
 PL["Starts a 4-minute manual refresh. Open each of your own profession windows. Already shared recipes stay searchable while their crafters are offline."] = "Wlacza reczne odswiezanie na 4 minuty. Otworz kolejno swoje okna profesji. Zapisane receptury pozostaja dostepne takze, gdy rzemieslnik jest offline."
 PL["Nobody has shared a recipe yet. Click Refresh my professions and open your profession window."] = "Nikt jeszcze nie udostepnil receptur. Kliknij 'Wczytanie profesji', a nastepnie otworz swoje okno profesji."

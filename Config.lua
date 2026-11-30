@@ -1,573 +1,115 @@
 --[=[---------------------------------------------------------------------
-  Config — everything the guild shares through the addon: the Guild
-  Master's permissions and personal grants, the raid groups and who is
-  on them, every member's role, the raid events with their signups,
-  lineup, attendance records and finals, every character's alt link, the
-  bounties with their claims and verdicts, and the excommunication list.
+  Config — the data the guild shares through the addon, and its sync.
 
-  WHY THE ADDON KEEPS IT ITSELF
+  The game gives addons no guild-wide store (no guild info text, no
+  officer notes on Forever), so every client keeps a full copy in
+  SavedVariables and the copies are kept in step over addon messages.
 
-  The game keeps addons out of every guild-wide store: the guild
-  information text can't be written, and on Forever neither can officer
-  notes (C_GuildInfo.SetNote is for the Blizzard UI alone; the old
-  GuildRosterSetOfficerNote is gone). So every client running the addon
-  keeps a copy, saved in SavedVariables, and the copies are kept in step
-  over addon messages: a change goes to the guild at once, and a client
-  that logs in compares its copy with everyone online and is sent what
-  it lacks.
+  ITEMS (key: what it holds). Every item carries t (server time) and by
+  (full name of its author).
 
-  ITEMS
+    P                  the Guild Master's perms: rank sets (ranksEdit,
+                       ranksBuild, ranksRaids), ownRole, personal grants
+                       (name -> b e r), resetAt
+    G1..G10            a raid group, or its tombstone
+    R:<name>           a member's role (T, H, D or none)
+    E:<id>             a raid event, or its tombstone; id = <created>.<hhhh>,
+                       hhhh a hash of the creator's name (posterHash)
+    N:<id>:<char>      a signup        M:<id>:<player>   a lineup place
+    W:<id>:<recorder>  an attendance record
+    F:<id>             an event's final attendance (marks, corrections)
+    L:<char>           a character's alt link (Alts.lua)
+    D:<sid>            a loot session  U:<sid>:<ref>     an edit of a drop
+    Z:<sid>:<ref>:<at>:<who>           a loot audit entry
+    Q                  the loot threshold
+    S:<char>:<prof>    a character's profession (recipes as bits)
+    O:<rid>            a craft request I:<rid>:<crafter> a claim on it
 
-  Each stamped with the server time it was last changed and by whom
-  (full name), keyed:
+  Names inside keys and lists are without realm (Realms.key / bare), so
+  every client keys them alike. Retired kinds (B H V X bounties and
+  excommunications, K bank, A addon request, J call to arms, T
+  attunements) are not keys any more: keyKind returns nil and they are
+  dropped on load and on receipt.
 
-    P            ranksEdit, ranksBuild, ranksBounty, ranksBountyMgr,
-                 ranksExcom, ranksRaids, ownRole, discord (the bounty
-                 channel's name, "#bounties" when none is set), the
-                 personal grants (name -> any of b e m p r x), and resetAt
-    G1 ... G9    a raid group: name, size, visible, members; or a
-                 tombstone once deleted, so a client that missed the
-                 delete cannot bring it back
-    R:<name>     one member's role: T, H, D, or none
-    B:<id>       a bounty: reward (gold), poster, target, note; or a
-                 tombstone once removed (it keeps the poster). The id is
-                 <created>.<hhhh>: the stamp it was first posted at, and
-                 four hex digits of a hash of the poster's name without
-                 realm, so an id belongs to its poster for good
-    H:<id>:<who> a claim on that bounty, <who> the claimer's name without
-                 realm (as the claimer is spelt): claimer, claimT (when
-                 claimed); or withdrawn
-    V:<id>:<who> a verdict on that claim: a(pproved) or r(ejected), the
-                 claimT it judged, judge and judgedAt
-    X:<name>     an excommunication (kind e) of a player who need not be
-                 a member, or a blocklisting (kind b, until expires, 0
-                 for good): a blocklisting shared by 1.1.0; 1.2.0 never
-                 creates one (blocklisting is personal now: Blacklist.lua,
-                 never shared). Name as typed, guid when known, reason,
-                 addedBy, addedAt; or lifted (the name kept). <name> is
-                 the name without realm, case-folded (Store.fold)
-    E:<id>       a raid event: creator, title, start (at, server time),
-                 duration in minutes, size, team (a raid group's id, or
-                 none), note, series (the first event's id, on each one
-                 Repeat weekly made), cancelled, and (1.1.0) site: the
-                 forevercommunity.org id of an event imported from there
-                 (1 to 32 of A-Z a-z 0-9 _ -, kept through every edit);
-                 or a tombstone once
-                 deleted (it keeps the creator). The id is <created>.
-                 <hhhh> as a bounty's is, the hash of its creator's name
-    N:<id>:<who> a signup for that event, <who> the character's name
-                 without realm: status (y coming, m tentative, l late,
-                 n can't), role, the character it brings (itself, or
-                 another of the player's), note, the event's start as it
-                 was when it signed (at), and when it first said coming,
-                 tentative or late (signed, kept through every edit).
-                 (1.1.0) Or one made on forevercommunity.org, via =
-                 "site": written by a Raid leader for the character the
-                 key names (char), bringing itself. The player's own
-                 signup always wins over such a one, whatever the stamps
-                 (newer)
-    M:<id>:<who> a lineup place, <who> the player's name without realm:
-                 lane (c confirmed, b bench, - back to signed up) and the
-                 event's start (at)
-    W:<id>:<who> an attendance record, <who> its recorder's name without
-                 realm: the event's start (at), how many samples (n), the
-                 minutes from the start its samples covered (cover = {
-                 first, last }), and for each character seen, by name
-                 without realm, its first and last minute and how often
-                 (seen, at most 80: a raid of 40 and everyone who swapped
-                 in or out of it)
-    F:<id>       an event's attendance once finalized (final), or being
-                 corrected before that: its start (set once, never copied
-                 from the event again), title and team, the marks derived
-                 when it was finalized and the corrections, by player name
-                 without realm (at most 80 each): p present, l late, e left
-                 early, a absent, x excused; n (marks only) a team member
-                 who never answered
-    L:<who>      a character's alt link, <who> its name without realm:
-                 its GUID, its main (name without realm, itself on a
-                 main), and on a main the alts it lists (at most 20).
-                 Linked only when both agree (Alts.lua)
+  WHICH COPY WINS: the later t; on the same second the greater author,
+  then the greater wire form, so every client resolves alike. A stamp
+  more than CLOCK_SLACK ahead of the server is refused. resetAt in P is
+  the Guild Master's "remove all": everything stamped (events, sessions
+  and requests: created) at or before it is gone everywhere.
 
-  2.0.1 (design/2.0.1.md) adds the guild's loot history, attunements,
-  professions, craft requests and bank. A <sid> is a loot session's id,
-  <created>:<the master looter's name without realm>; a <rid> a craft
-  request's, <created>:<the requester's>:
+  WHAT IS DROPPED, the same on every client and read off the items
+  alone: an event Raid.HORIZON after its id's created; its signups,
+  lineup and records SIGNUP_KEEP after its start, and with the event; a
+  final FINAL_KEEP after its start; loot LOOT_KEEP and craft requests
+  CRAFT_KEEP after their created. Professions, roles and links never by
+  age.
 
-    D:<sid>      a loot session, recorded by the raid's master looter
-                 alone: the raid event it belongs to (or none: an ad-hoc
-                 session, named by its instance and date), the instance,
-                 whether it is closed, the bosses (sources) in order, and
-                 every drop at or above the threshold in order (at most
-                 150): its item, its boss (a place in that list, 0 when
-                 not known), and undistributed (-), assigned (a) or traded
-                 inside the instance (t), to whom (a name without realm)
-    U:<sid>:<ref> an edit of one drop by a Raid leader: the drop as shown
-                 from then on (item, boss, state, to). A state is also
-                 given (g, a Raid leader's choice), disenchanted (d),
-                 banked (b), rotted (r) or deleted (x). <ref> is the
-                 drop's place in the session (1, 2, ...), or for a missed
-                 drop a Raid leader added, an id <created>.<hhhh> (the
-                 hash of the adder's name)
-    Z:<sid>:<ref>:<at>:<who>
-                 an audit entry, written once by <who> (without realm),
-                 the editor or the master looter's client raising a flag,
-                 at <at>: the drop's state before (none for an added one)
-                 and after, the flag (l: traded after leaving the
-                 instance, not counted) and the reason
-    Q            the guild's loot threshold: a quality, Rare (3) when unset
-    T:<who>      a character's attunements: two sets of bits over the
-                 shipped list (DataAttunements.lua), done and known (an
-                 attunement it hasn't checked yet is unknown)
-    S:<who>:<prof> a character's profession (prof: its skill line id):
-                 skill and its cap, the recipes it knows as bits over the
-                 shipped catalogue (DataRecipes.lua) and the ids of any
-                 outside it (none until its window has been opened:
-                 scanned), and when each cooldown is ready; or dropped
-    O:<rid>      a craft request: the recipe or item, how many, "I have
-                 the mats" (h) or "need mats" (n), a tip in gold, a note,
-                 open (o), done (d) or cancelled (c)
-    I:<rid>:<who> a claim on it, "I'll make it", by <who> (without realm):
-                 made (c) or withdrawn (w)
-    K:<n>        a guild bank tab (n: 1 to 8) as it was last seen: its name,
-                 its icon (a file id, or the name of one in Interface\Icons)
-                 and its slots (up to 98: place, item id, count); who saw it
-                 (any member who had it open and could view the tab) and when
-    K:g          the bank's gold (copper), seen the same way
+  WHO MAY CHANGE WHAT (mayAuthor), checked by every client for its own
+  edits and everything it receives: P the GM; G a builder; R the member
+  (while ownRole) or a role editor; E M F a Raid leader; W its recorder
+  while a Raid leader; N L S the character itself (a site signup: a Raid
+  leader); D Z their author while a Raid leader; U Q any Raid leader; O I
+  the requester / crafter. An author is judged by the rank they held at
+  the item's stamp (Store's rank history) under the perms in force now.
+  A refused item is held aside and retried when the roster, the rank
+  history or the perms change. The GM's client makes over in its own
+  name any item whose author no longer passes, so a first install still
+  takes it; items whose key names their only author (Raid.FIXED) are
+  never made over.
 
-  1.3.5 adds one, the Guild Master's alone:
+  TRUST: an item in a change (C) must be its sender's own; an answer (A)
+  passes on other people's items and is taken on the roster check alone.
+  A modified client can therefore forge items; nothing here is proof.
 
-    J            who may call to arms: the ranks (as the perms' sets, laid
-                 out again by the rank history), and members by full name
+  ON THE WIRE (Comms carries it, chunked; GUILD channel only)
 
-  1.3.6 adds another, the Guild Master's alone:
+    C;<item>^<item>...        a change: its author's own items
+    Y;<digests>               "compare with me": 16 bucket digests
+    A;<to>^<bucket>^<digest>^<item>^...
+                              one bucket of the sender's copy for <to>,
+                              then the items it holds aside there
 
-    A            the message the Addon Audit whispers to a member asked to
-                 get the addon, as the Guild Master typed it (commas and
-                 all); empty for each client's own default, in its
-                 language
-                 (the Guild Manager's c grants). Not in P, whose wire form
-                 a 1.3.0 client reads field by field: an item of its own
-                 kind, which such a client skips (it decodes item by item),
-                 so it still takes the perms. Its bucket then differs from
-                 theirs until they update, once anyone has the right; none
-                 is made while nobody has it (Config.setPerms). Wiped by a
-                 remove all, as any item stamped before it is
+  Item forms (encodeItem / decodeItem; text fields are cleaned of every
+  separator by Store.clean):
 
-  Lists and sets of names inside items (a lineup place's player, the
-  characters an attendance record saw, the marks and corrections, a
-  link's main and alts) hold names without realm, sorted on the wire:
-  half the bytes, and nothing for two clients to disagree on (each holds
-  a name from another internal server with that server's name, and its
-  own server's without: Realms.lua). The tabs show them through
-  Store.canonical. Two members who share a name on two servers share it
-  there too; only a signup's, claim's and verdict's key tells them apart
-  (Realms.key).
-
-  History shown in the window is stored, never read off t and by: a
-  claim's claimT, a verdict's judge and judgedAt, an entry's addedBy and
-  addedAt, a bounty's and an event's created (the id), an event's
-  creator, a signup's signed, a final's start. So the Guild Master's
-  client can make an item over in its own name (below) without changing
-  what it says, or breaking the match between a verdict and its claim.
-
-  Newer wins, item by item: the later stamp, and on the same second the
-  greater author name (then the greater wire form), so every client that
-  holds the same items resolves them the same way. A received stamp more
-  than two minutes ahead of the server is refused: each client would
-  hold it to its own moment of receipt, and no longer agree on which
-  copy is newer.
-
-  resetAt is the Guild Master's "remove all": every group, role,
-  excommunication and alt link stamped at or before it is gone, and
-  every bounty created at or before it with its claims and verdicts, and
-  every raid event created at or before it with its signups, lineup,
-  records and final, and every loot session opened at or before it with
-  its edits and audit entries, and every craft request with its claims
-  (attunements, professions, the threshold and the bank by their own stamp), on
-  every client, as soon as that client holds the
-  perms carrying it. One field does what a tombstone per item would, and
-  covers items this client never heard of. A character logged in when it
-  takes such perms publishes its alt link again (Config.onReset).
-
-  WHAT IS DROPPED
-
-  The same on every client, on receipt, on a retry, at load and before
-  every digest, so copies still compare equal:
-
-    a claim or verdict whose bounty is a tombstone (and one arriving
-    while the tombstone is held is refused)
-    a bounty, claim or verdict whose bounty was created 180 days ago
-    a blocklisting seven days after it ended: not dropped but made a
-    lift, in its own stamp and author's name (and taken as that lift
-    when it arrives). Every version of an entry shares its key but not
-    its end, so dropping it would leave nothing newer than a version it
-    replaced, and a client offline since (still holding that one, an
-    excommunication for good, say) would bring it back on every client.
-    All versions of a bounty share their id's created, so the horizon
-    takes them together and leaves none to come back.
-    a raid event 210 days after its id's created, every version and the
-    tombstone alike (its start is at most 120 days after created, so this
-    is 90 days past the start at least), and with it what is left of it
-    a raid event's signups, lineup places, attendance records and final
-    once the event is a tombstone (and one arriving while it is held is
-    refused)
-    a signup, lineup place or attendance record seven days past the
-    event's start: the start the event says while it is held, else its
-    own (an edit can move the start, and the event's word is the
-    newest); and in any case with the event, by its id's created
-    a final 90 days past its own start, set once and the same in every
-    version for that reason
-    a loot session, its edits and its audit entries 180 days after the
-    session's created (the key holds it); a craft request and its claims
-    7 days after the request's. Nothing of either is ever a tombstone, so
-    a whole family goes at once, by its key, and nothing needs a cascade
-    (a deleted drop is an edit that says so, its audit entries kept)
-    attunements, professions and the threshold: never by age; with
-    their author (set aside) or by a remove all
-    a bank tab and the gold: never by age (a snapshot is as old as its
-    last opener); a remove all, or made over in the Guild Master's name
-    once its author leaves
-
-  Every horizon is read off the items themselves (an event, and an item
-  of that event), never off anything this client alone knows, so every
-  client holding the same copy drops the same items at the same moment.
-
-  The API refuses a 26th live bounty by one poster and a 301st entry on
-  the excommunication list. The raid events' own limits (40 events not
-  yet over, how far a start may move, signing up for an event that is
-  over or cancelled, whom a signup may bring) are Raids.lua's and
-  Attendance.lua's, for their own edits: never checked on receipt (WHO
-  MAY CHANGE WHAT).
-
-  WHO MAY CHANGE WHAT
-
-  Checked by every client, for its own edits and for every item it
-  receives, against its own read of the roster:
-
-    P      the Guild Master only
-    G      a builder: the GM, a rank the perms make builders, or a
-           personal "b" grant
-    R      a role editor (the GM, a rank, or an "e" grant), or the member
-           themselves while the perms let members set their own role
-    B      its poster, while they may post bounties (a rank, a "p"
-           grant, or managing them); or a bounty manager (the GM, a
-           rank, an "m" grant)
-    H      the claimer themselves, any member; or a bounty manager
-    V      a bounty manager, and never on their own claim unless they
-           are the Guild Master
-    X      whoever may excommunicate (the GM, a rank, an "x" grant)
-    E M F  whoever may set up raid events (the GM, a rank, an "r" grant)
-    W      its recorder themselves, while they may set up raid events
-    N L    the character the key names, any member; (1.1.0) a signup
-           via "site" whoever may set up raid events, for the character
-           the key names (never themselves)
-    D      the master looter the key names, while they hold Raid leader
-           (the Raid leader right, as for attendance records)
-    U Q    any Raid leader
-    Z      the author the key names, while they hold Raid leader
-    T S    the character the key names, any member
-    O      the requester the key names; I the crafter it names
-    K      any member: the newest snapshot of a tab wins (by its stamp,
-           the one who saw it kept inside the item as who and at, so the
-           Guild Master's client making one over keeps them)
-
-  Whether an item is well formed and who may author it is read off the
-  item, its key, the roster and the perms, and nothing else: never
-  another item, and the clock only for a stamp ahead of it. Two clients
-  that heard the same items in another order, or at another time, must
-  still take the same ones. (The horizons, WHAT IS DROPPED, read the
-  clock, and for an event's parts the event: the same for every client
-  holding the same copy, and settled as the copies are.) Whether a raid
-  event is open, cancelled or over, whether a signup came late or may
-  bring that character, how many events there are: Raids.lua's and
-  Attendance.lua's to check, for their own edits. A signup or record for
-  an event this client has not heard of is taken as it is.
-
-  Every writer here builds its item the way a receiver rebuilds it from
-  the wire (normalize) and commits exactly that: one byte of difference
-  and the author's digest would never match anyone's again.
-
-  An author is judged by the rank they held when the item was made (its
-  stamp; the rank history, CHANGES IN LEADERSHIP in Store.lua), with
-  the perms in force now: what a Guild Master, an officer or anyone made
-  while they had the right stays good after they lose it or leave the
-  guild, on every client, a first install's and a stale copy's included;
-  what they make after is refused. A stamp is the author's word, so an
-  item counts as made no earlier than it could have reached us
-  (Raid.arrived: a change, just now; one passed on, at its stamp unless
-  we were reading the roster then and it should have come), and that
-  moment is kept with the saved copy. What a guildmate says its author
-  just lost a rank for waits for our own roster read (Store.unsettled). An item whose key names its only
-  author (FIXED, below) is theirs while they are on our roster. An
-  author we know nothing of is refused. A refused item is not taken, but
-  kept aside (one per key, until a newer copy replaces it) and tried
-  again when the roster, the rank history or the perms change: at login
-  the answers can arrive before the roster has been read, and a
-  builder's group would otherwise be lost to this client.
-
-  The Guild Master's client keeps every item takeable: one whose author
-  would no longer pass (a rank losing a right, members no longer setting
-  their own role; and while a client of 1.2.0 or before is online, which
-  judges by the roster now, a new Guild Master, a demoted officer, a
-  builder leaving: Comms.oldPeers) is made
-  over in the GM's name, unchanged. Otherwise a client with no copy yet
-  would refuse what everyone else keeps. Where a newer copy of that item
-  is held aside, that one is made over instead, so a removal, a
-  withdrawn claim, a lift or a delete is never undone. So is any newer
-  copy held aside whose own author no longer passes: where the GM's
-  copy's author still would (a manager who took down someone else's
-  bounty, then lost the right), and where the GM's client holds none at
-  all (an officer who listed someone, approved a claim or built a group
-  while the GM was offline, then left the guild or lost the right). Not
-  the perms, nor a role (heldNewer says why). Every other client has
-  set such a copy aside by then, so each passes on what it holds aside
-  at the end of its answers (in no digest, and even after another's
-  answer that lacked it), and answers the Guild Master's Y in every
-  bucket where it holds something aside, even where the two digests
-  agree (both copies lacking the item); and none takes an older copy
-  over one it holds aside, or that copy would go round as everyone's.
-  These live only in the memory of the clients that saw them, so they
-  reach the GM's client only while one of those is online, and are lost
-  once all of them have logged off first. A guildmate running a
-  modified addon could have an item of its own held aside everywhere,
-  and so made over by the GM's client; it could as well pass that item
-  on in an officer's name (WHO SENT IT), so this gives it nothing more.
-  A role of someone who left the guild is set aside, as everyone else's
-  client does. So is, whatever the reason its author fails (left the
-  guild, lost the right), every item whose key names its only author: a
-  signup (N), an attendance record (W), an alt link (L), and since 2.0.1
-  a loot session (D), an audit entry (Z), attunements (T), a profession
-  (S), a craft request (O) and a claim (I). The GM can't
-  write those, so a copy in the GM's name would be refused everywhere
-  and never match; and none of them is passed on at the end of an
-  answer, or kept from being taken by an older one (heldNewer). Raid
-  events, lineup places and finals are made over as raid groups are,
-  and so are loot edits and the loot threshold.
-  Only once the session's first compare has had its answers, or a copy
-  saved last session would be stamped over newer versions still on
-  their way; the GM's own Save settings does it at once.
-
-  WHO SENT IT
-
-  The author's name is written inside the item, so anyone could write
-  any name there. A C is a change, broadcast by its author: an item in
-  it under someone else's name is dropped. An A passes on what its
-  sender holds, so it carries other people's items, ours included (from
-  another computer, or before our saved variables were lost), and those
-  are taken on the roster check alone. A guildmate running a modified
-  addon could therefore pass on items in someone else's name; nobody can
-  do more without one. So a verdict is a record for the officer who pays
-  out, never proof: they check the screenshot in Discord first.
-
-  ON THE WIRE (Comms carries all three, in chunks when long; GUILD only)
-
-    C;<item>^<item>...              a change, its author's own items
-    Y;<digests>                     "compare with me": this client's
-                                    sixteen bucket digests
-    A;<to>^<bucket>^<digest>^<item>^<item>...
-                                    one bucket of the sender's copy, for
-                                    the asker <to>, and the sender's
-                                    digest of that bucket; then the
-                                    copies it holds aside there
-
-    P,<t>,<by>,<e>,<b>,<p>,<m>,<x>,<r>,<1|0>,<resetAt>,<discord>,<grants>
-                                    e b p m x r: the ranks (digits) that
-                                    edit roles, build, post bounties,
-                                    manage them, excommunicate, set up
-                                    raid events; grants:
-                                    Name-Realm=be~Name-Realm=bmpr
-                                    (letters in bemprx order)
-    G,<id>,<t>,<by>,<size>,<v|h>,<members>,<name>
-                                    members: Name-Realm~Name-Realm; the
-                                    group name last, cleaned
-    G,<id>,<t>,<by>,-               a tombstone
-    R,<t>,<by>,<T|H|D|->,<name>     the member's full name last
-    B,<id>,<t>,<by>,<reward>,<poster>,<target>,<note>
-    B,<id>,<t>,<by>,-,<poster>      removed
-    H,<id>,<t>,<by>,<claimT>,<claimer>
-    H,<id>,<t>,<by>,-,<claimer>     withdrawn
-    V,<id>,<t>,<by>,<a|r>,<claimT>,<judgedAt>,<judge>,<claimer>
-    X,<t>,<by>,<e|b>,<expires>,<addedAt>,<guid|->,<addedBy>,<name>,<reason>
-    X,<t>,<by>,-,<name>             lifted
+    P,<t>,<by>,<e>,<b>,,,,<r>,<1|0>,<resetAt>,#bounties,<grants>
+                              the empty fields and "#bounties" are retired
+                              settings, kept so older clients read it
+    G,<id>,<t>,<by>,<size>,<v|h>,<members>,<name>   (G,<id>,<t>,<by>,-)
+    R,<t>,<by>,<T|H|D|->,<name>
     E,<id>,<t>,<by>,<start>,<dur>,<size>,<team|->,<c|o>,<series|->[~<site>],<creator|->,<title>,<note>
-                                    c: cancelled; title and note last;
-                                    ~<site> (1.1.0) only on an event from
-                                    forevercommunity.org
-    E,<id>,<t>,<by>,-,<creator|->   deleted
-    N,<id>,<t>,<by>,<y|m|l|n>,<T|H|D|->,<start>,<t-signed|->,<bring|->,<note>
-                                    (1.1.0) a site signup's <by> is
-                                    <by>=<the character, without realm>
+    N,<id>,<t>,<by>,<y|m|l|n>,<role|->,<start>,<t-signed|->,<bring|->,<note>
     M,<id>,<t>,<by>,<c|b|->,<start>,<player>
-    W,<id>,<t>,<by>,<start>,<n>,<first:last|->,<seen>
-                                    seen: Name=first:last:count~...; the
-                                    cover "-" only for a record of no
-                                    samples (n 0)
+    W,<id>,<t>,<by>,<start>,<n>,<first:last|->,<Name=first:last:count~...>
     F,<id>,<t>,<by>,<start>,<team|->,<1|0>,<marks>,<fixes>,<title>
-                                    marks, fixes: p=Name~Name/l=Name
-                                    (a group per letter, p l e a x n)
     L,<t>,<by>,<guid|->,<main|->,<alts>
-                                    alts: Name~Name; the GUID without
-                                    its "Player-"
     D,<created>,<t>,<by>,<instance|->,<event|->,<o|c>,<drops>,<bosses>
-                                    drops: <drop>~<drop>, in order;
-                                    bosses: Name~Name, in order, last
     U,<created>,<looter>,<ref>,<t>,<by>,<drop>
     Z,<created>,<looter>,<ref>,<at>,<t>,<by>,<l|->,<drop|->,<drop>,<reason>
-                                    before and after; the reason last
-                                    a drop: <item>:<boss>:<state><to>,
-                                    e.g. 16800:3:aMirelle Hart, 18205:0:-
     Q,<t>,<by>,<quality>
-    T,<t>,<by>,<done>,<known>       bits: six to a digit, 0-9 A-Z a-z + /
     S,<t>,<by>,<prof>,<skill>,<max>,<known|->,<extra>,<cooldowns>
-                                    known "-": not scanned; extra:
-                                    id~id; cooldowns: spell:<ready>~...
-    S,<t>,<by>,<prof>,-             dropped
     O,<created>,<t>,<by>,<o|d|c>,<prof|->,<recipe|->,<item|->,<qty>,<h|n>,<tip>,<note>
     I,<created>,<requester>,<t>,<by>,<c|w>
-    K,<t>,<by>,<n>,<age>,<icon|->,<slots>,<name>
-    K,<t>,<by>,g,<age>,<copper>
-                                    age: how long before t it was seen
-                                    (usually 0); <by> is <by>=<who> once
-                                    the Guild Master's client has made it
-                                    over (no one else may name a seer but
-                                    themselves); slots: <place>:<item>[:<count>]~...
-                                    (empty places left out); name last
-    J,<t>,<by>,<ranks>,<names>      ranks: digits; names: Name-Realm~...
-                                    (1.3.5)
-    A,<t>,<by>,<text>               the text last, its % , ^ ~ = [ and ]
-                                    written %XX (1.3.6)
 
-  A signup's character, a record's recorder and a link's character are
-  their author, so they travel once, as <by>, and the key is made from
-  it; so are a loot session's looter, an audit entry's author, a
-  sheet's character (T, S), a request's requester and a claim's crafter.
-  A 2.0.1 <t> is the seconds after the session's or request's <created>
-  (an audit entry's <at> after <created>, its <t> after <at>), and a
-  cooldown's <ready> the seconds after the profession's t.
-  "-" for an event's creator is its author again, for a signup's
-  bring the character itself, for a link's main the character itself.
-  <start> is at as the seconds after the event's created (the id's
-  first part), and <t-signed> how long before its t a signup first said
-  coming, tentative or late: short numbers, where a whole guild's worth
-  of them goes in every first sync. Names inside lists are without
-  realm, sorted.
+  Times inside an item are written relative to its created or start to
+  keep them short. Every writer builds its item exactly as a receiver
+  rebuilds it (normalize): one byte of difference and digests never
+  match again.
 
-  Text (targets, notes, the channel name, names on the list, reasons,
-  event titles and notes, signup notes, boss names, audit reasons, craft
-  request notes) is cleaned by Store.clean, which
-  takes out every separator, so a field never holds one. The addon
-  request message (A) is the one exception: Store.cleanMessage keeps
-  them, and its wire form writes them as %XX.
+  BUCKETS: every key hashes into one of 16 buckets with a digest over
+  its items' wire forms. A client sends Y at login, on Refresh and about
+  every half hour; whoever differs answers that bucket (A), staggered by
+  name (the first addon user online answers first) and dropping a
+  bucket once someone else's matching answer is heard. The asker then sends back its own copy of the buckets that
+  differed.
 
-  BUCKETS
+  NOTICES: Config.onTaken(fn), onTakenBatch(fn) and onReset(fn) hear what
+  this client takes. The modules (Raids, Attendance, Alts, Loot,
+  Professions) read and write only through Config.item, each, put and
+  putMany and the key helpers; Config.limits holds the caps.
 
-  Every key falls in one of sixteen buckets, by a hash of the key, and
-  each bucket has a digest: a hash of its items' wire forms in key
-  order. Two clients holding the same items agree on all sixteen.
-
-  A client asks at login, on Refresh, and every quarter of an hour (Y).
-  Whoever differs in a bucket answers that bucket (A), on the guild
-  channel, so everyone online takes it in. The answers are spread out,
-  because the game lets a client send only about one message a second,
-  and a first install can need dozens: the first addon user online by
-  name answers within a second, the second after twelve, everyone else
-  after half a minute. Each sends one bucket at a time, the next only
-  once the last has left, and drops a bucket it was going to send once
-  it hears an answer for the same asker whose digest matches its own
-  (and that carried every copy it holds aside there); so the later
-  ones answer only what the first could not. The Guild Master's Y is
-  answered in every bucket where the answerer holds a copy aside too,
-  its digest the same or not (see WHO MAY CHANGE WHAT). The perms bucket
-  goes first, since the perms decide whether the rest are taken; then
-  the first answerer goes up the buckets, the second down, and the rest
-  start at a place of their own, so they do not follow one another. An answer of
-  nothing still goes: it tells the asker that bucket holds something its
-  sender lacks. The asker then sends its own copy of every bucket an
-  answer to its Y showed different, once per Y; nobody answers that in
-  turn.
-
-  NOTICES
-
-  Config.onTaken(fn) hears every received item this client takes:
-  fn(key, before, after, live), before the item it replaced (or nil),
-  live true when it came in a C. Bounty.lua turns that into chat lines.
-  Config.onTakenBatch(fn) hears the same once per message (or retry):
-  fn(events), each { key, before, after, live }, for notices grouped one
-  line per change. Config.onReset(fn) hears a remove all: fn(resetAt),
-  once the copy holds perms with a later resetAt than before, received
-  or the Guild Master's own.
-  Claims and verdicts made here wait for this session's first compare to
-  have had its answers (Config.compared): a copy saved last session can
-  show a bounty open that the guild has since seen claimed. That is
-  counted from when the Y actually left, not from when it was queued:
-  in messaging lockdown (a relog inside an instance, say) it can wait
-  in Comms' queue for minutes, and nothing can answer it before it has
-  gone. So are Config.synced, the window for sending back, and the
-  Guild Master's adoptions.
-
-  FOR THE RAID MODULES
-
-  Raids.lua, Attendance.lua and Alts.lua keep their rules on top of a
-  small layer here, and never reach into the items themselves:
-
-    Config.eventKey(id), signupKey(id, char), musterKey(id, player),
-    recordKey(id, recorder), finalKey(id), linkKey(char): the keys
-    Config.keyKind(key)       kind, which, who of any key
-    Config.newEventIds(n)     n fresh event ids for ns.me()
-    Config.item(key)          a copy of the item held, or nil
-    Config.each(kind, fn, id) every item held of a kind (of one event)
-    Config.put(key, item, cb, opts), Config.putMany(list, cb)
-                              our own edits, as one change (C)
-    Config.sizes()            what the copy weighs on the wire, by kind
-
-  put fills in what is ours to fill (by, t, the event's creator, a
-  signup's character and signed), checks the author as every receiver
-  will, normalizes, and commits exactly that. Each is described where it
-  is defined, below.
-
-  FOR THE FOREVERCOMMUNITY.ORG IMPORT (1.1.0, CommunityImport.lua)
-
-    Config.roleChange(name, role), groupChange(id, def, expected)
-                              what setRole and setGroup would do, done
-                              nowhere: a change, true (nothing to send),
-                              or nil and why
-    Config.setRoles(list, answer)
-                              many roles in one change, as setGroups
-    Config.siteOk(id), Config.OWN_SIGNUP
-                              an event's site id, and why a site signup
-                              is refused over the player's own
-
-  FOR THE 2.0.1 MODULES
-
-  Loot.lua, Attunements.lua and Professions.lua the same way, through
-  the same Config.item, Config.each, Config.put and Config.putMany, and:
-
-    Config.lootId(created, looter), requestId(created, requester),
-    splitId(id)               a session's or request's id, and back
-    Config.lootKey(sid), lootEditKey(sid, ref), auditKey(sid, ref, at,
-    author), thresholdKey(), attunementKey(char), professionKey(char,
-    prof), requestKey(rid), craftClaimKey(rid, crafter): the keys
-    Config.newLootSession(), newRequest(), newDropRef(sid),
-    newAuditKey(sid, ref)     fresh ids and keys for ns.me()
-    Config.lootThreshold()    the quality recorded from (Rare unset)
-    Config.bankKey(n), bankGoldKey()
-                              the keys of a bank tab (1 to 8) and the gold
-    Config.bits(value, max), bitSet(bits, i), bitList(bits)
-                              the bitsets
-    Config.limits             the caps and horizons
-
-  The rules of their own (who is the master looter, the loot window, a
-  trade after leaving, which requests reach which crafters, what the
-  shown state of a drop is) are those modules'; put refuses only what a receiver
-  would, plus a sixth open craft request and an audit entry written
-  again.
-
-  The budget (design/2.0.1.md §8): the whole copy stays under 350 KB on
-  the wire for the fixture guild of 150 members (375 characters) with
-  180 days of loot, every character's attunements, two professions a
-  main, a week of craft requests and the guild bank in eight full tabs
-  (2026-10-25: 339.4 KB, of it 2.0's 181.7 and the bank's 7.6; the loot
-  about 47 B a drop with its edits and audit entries).
+  This file is at Lua's limit of 200 locals in one chunk: put anything
+  new in a table (Raid, Raid.More), never in a new file-level local.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -625,24 +167,21 @@ local Raid = {
     -- Past MARKS, which marks a final keeps: those that say most first
     -- (who came, then who didn't), excused last (it counts for nothing).
     MARK_KEEP  = { p = 1, l = 2, e = 3, a = 4, n = 5, x = 6 },
-    -- Kinds whose key names their only author (a signup, an attendance
-    -- record, an alt link): never made over by the Guild Master's client.
-    -- 2.0.1 adds a loot session, an audit entry, an attunement set, a
-    -- profession, a craft request and a claim (Raid.More).
+    -- Kinds whose key names their only author: never made over by the
+    -- Guild Master's client.
     FIXED    = { N = true, W = true, L = true, D = true, Z = true, S = true, O = true, I = true },
     -- Of those, the loot history's: a session and an audit entry whose
     -- author left or lost Raid leader are vouched for by the Guild
     -- Master's client instead, signed in its name with the key still
-    -- naming their author, so the guild's history stays (the owner,
-    -- 2026-10-25). Nobody else may sign one in another's name.
+    -- naming their author, so the guild's history stays. Nobody else may
+    -- sign one in another's name.
     VOUCHED  = { D = true, Z = true },
     -- Kinds keyed by a raid event's id: wiped and dropped with the event.
     OF_EVENT = { E = true, N = true, M = true, W = true, F = true },
 
-    -- 1.1.0 (design/forevercommunity.md): an event made on
-    -- forevercommunity.org keeps the site's id (site), at most this many of
-    -- [A-Za-z0-9_-]; a signup made there is written by a Raid leader for
-    -- the player (via = "site").
+    -- An event imported from forevercommunity.org keeps the site's id
+    -- (site), at most this many of [A-Za-z0-9_-]; a signup made there is
+    -- written by a Raid leader for the player (via = "site").
     SITE_ID      = 32,
     -- The refusals below are keys (ns.Lkey), shown in the player's
     -- language where they leave this file (fail, and the calls that
@@ -668,10 +207,9 @@ local Raid = {
     issued      = {},
 }
 
--- 2.0.1's kinds (design/2.0.1.md): loot sessions (D), loot edits (U),
--- audit entries (Z), the loot threshold (Q), attunements (T),
--- professions (S), craft requests (O), claims on them (I) and the guild
--- bank's tabs and gold (K). Their
+-- Loot sessions (D), loot edits (U), audit entries (Z), the loot
+-- threshold (Q), professions (S), craft requests (O) and claims on them
+-- (I). Their
 -- limits, letters, reasons and helpers (function Raid.More.x), in this
 -- table hung off Raid: no local is left for them.
 Raid.More = {
@@ -697,16 +235,13 @@ Raid.More = {
     CRAFT_NOTE   = 60,
     OPEN         = 5,           -- craft requests one member may have open (put's own rule)
 
-
-    -- The 64 digits of a bitset (attunements, a recipe catalogue): six
+    -- The 64 digits of a bitset (a recipe catalogue): six
     -- bits each, the first digit holding bits 1 to 6; "0" is none set.
     DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/",
 
     -- Every kind here; those whose key names their only author; the loot
     -- family and the craft family (wiped and dropped by the created
     -- stamp their key holds); those Config.each finds by a whole key.
-    -- (1.3.5's J, who may call to arms, and 1.3.6's A, the addon request
-    -- message, ride here too: keys of one letter, as the threshold's is.)
     KINDS = { D = true, U = true, Z = true, Q = true, S = true, O = true, I = true },
     LOOT  = { D = true, U = true, Z = true },
     CRAFT = { O = true, I = true },
@@ -847,12 +382,11 @@ local function roleKey(name)
     return "R:" .. name
 end
 
---- "P", "G", "R", "B", "H", "V", "X", "E", "N", "M", "W", "F", "L", and
---- what the key holds: the group's id, the member's name, the bounty id
---- (and for H and V the claimer's name without realm), the excommunicated
---- name's fold; the event id (and for N, M and W the character's, the
---- player's or the recorder's name without realm), the linked
---- character's name without realm.
+--- A key's kind and what it holds (the header's ITEMS): "P"; "G" and the
+--- group's id; "R" and the member's name; "E", "F" and the event id;
+--- "N", "M", "W" with the event id and a name without realm; "L" and the
+--- linked character; the loot and craft kinds via Raid.More.keyKind.
+--- nil for anything else, retired kinds included.
 local function keyKind(key)
     if key == PERMS then
         return "P"
@@ -868,9 +402,6 @@ local function keyKind(key)
         return "R", name
     end
 
-    -- Removed in 1.9.9: B (bounties), H (claims), V (verdicts), X (exclusions)
-    -- are not valid shared-data keys any longer. This also removes old
-    -- SavedVariables records on load via sanitize().
 
     local event = key:match("^E:(.+)$")
     if event then
@@ -1124,13 +655,13 @@ local function countOf(set)
 end
 
 -- ---------------------------------------------------------------------
--- Text, bounty ids, excommunication keys
+-- Text and ids
 -- ---------------------------------------------------------------------
 
 local clean = ns.Store.clean
 local fold = ns.Store.fold
 
---- A bounty id's created stamp and hash digits, or nil if it isn't one.
+--- An event id's created stamp and hash digits, or nil if it isn't one.
 local function idParts(id)
     if type(id) ~= "string" then
         return nil
@@ -1204,16 +735,13 @@ end
 --   U:<sid>:<ref>                   an edit of one of its drops
 --   Z:<sid>:<ref>:<at>:<author>     an audit entry for one (who = author)
 --   Q                               the guild's loot threshold
---   T:<char>                        a character's attunements
 --   S:<char>:<prof>                 a character's profession (who = prof)
 --   O:<rid>                         a craft request (who = the requester)
 --   I:<rid>:<crafter>               a claim on it (who = the crafter)
---   K:<n>                           guild bank tab n (1 to 8), as last seen
---   K:g                             the guild bank's gold
 --
 -- A drop's ref is its place in the session's list (1, 2, ...), or for a
 -- drop a Raid leader added the id "<created>.<hhhh>" (the hash of the
--- adder's name, as a bounty's id has its poster's).
+-- adder's name, as an event's id has its creator's).
 
 --- created (a number) and the name of a session's or request's id
 --- "<created>:<name>", or nil.
@@ -1496,9 +1024,8 @@ local function normalize(key, raw, wire)
         local atOk = at ~= nil and isInt(at, created - Raid.EARLY, created + Raid.AHEAD)
 
         if kind == "E" then
-            -- The id names its creator (the hash digits), as a bounty's
-            -- names its poster. One spelling for one character: the
-            -- author's, when the author made it.
+            -- The id names its creator (the hash digits). One spelling for
+            -- one character: the author's, when the author made it.
             local creator = raw.creator == nil and raw.by or raw.creator
             if not validName(creator) or posterHash(creator) ~= digits then
                 return nil
@@ -1773,8 +1300,6 @@ local function encodeItem(key, item, nm)
         return Raid.encodeRaid(kind, item, t, by, nm)
     end
 
-    -- (Here, not in Raid.More.encode: its names compare as the grants'
-    -- do, through nm.)
     if Raid.More.KINDS[kind] then
         return Raid.More.encode(kind, item, t, by)
     end
@@ -2646,8 +2171,8 @@ end
 
 --- Dropped by age: a loot session, its edits and audit entries 180 days
 --- after the session's created; a craft request and its claims 7 days
---- after the request's. Attunements, professions and the threshold go
---- only with their author (set aside) or a remove all.
+--- after the request's. Professions and the threshold go only with their
+--- author (set aside) or a remove all.
 function Raid.More.pruned(kind, which, now)
     local More = Raid.More
     local made = More.familyOf(kind, which)
@@ -2771,11 +2296,9 @@ local function resetAt()
     return p and p.resetAt or 0
 end
 
---- Gone by a remove all at at: a group, role, excommunication or alt
---- link stamped at or before it; a bounty, claim or verdict whose bounty
---- was created at or before it, whatever its own stamp; and so a raid
---- event, and every signup, lineup place, record and final of it, by the
---- event's created: a reset takes whole families.
+--- Gone by a remove all at at: a group, role or alt link stamped at or
+--- before it; a raid event, and every signup, lineup place, record and
+--- final of it, by the event's created: a reset takes whole families.
 local function wipedBy(key, item, at)
     if key == PERMS then
         return false
@@ -2803,7 +2326,7 @@ local function wiped(key, item)
     return wipedBy(key, item, resetAt())
 end
 
---- Dropped by age or with its bounty (WHAT IS DROPPED in the header),
+--- Dropped by age or with its event (WHAT IS DROPPED in the header),
 --- judged against tbl, the copy the item is in or joining.
 local function prunedIn(tbl, key, item, now)
     local kind, which = keyKind(key)
@@ -2898,8 +2421,7 @@ end
 
 --- The copy held aside for key, if it is newer than what we hold there
 --- (or we hold nothing) and not gone; else nil. A removal (a deleted
---- group, a removed bounty, a withdrawn claim, a lift) or a live item
---- alike: its author left or lost the right, so it is in nobody's copy
+--- group or event) or a live item alike: its author left or lost the right, so it is in nobody's copy
 --- but held aside on every client that saw it. Such a copy is passed on
 --- at the end of our answers, keeps an older copy from being taken here,
 --- and is what the Guild Master's client makes over. Never the perms
@@ -2993,7 +2515,7 @@ end
 
 -- v1.9.38: a digest may be requested from a coroutine while a large
 -- guild snapshot needs expiration cleanup. The old prune() executes its
--- entire table walk without yielding. Plan removal/lift changes first,
+-- entire table walk without yielding. Plan removals first,
 -- then commit only if the exact revision and held epoch are unchanged.
 -- Main-thread callers retain the original synchronous prune() semantics.
 Raid.pruneFlow = { rounds = 0, retries = 0, scanYields = 0,
@@ -3299,8 +2821,7 @@ local function sanitize(saved)
     end
 
     -- What a remove all has taken, and what is dropped by age or with
-    -- its bounty; an ended blocklisting past its keep is the lift it
-    -- became.
+    -- its event.
     local p = out[PERMS]
     local at, now = p and p.resetAt or 0, ns.now()
     for key, item in pairs(out) do
@@ -3318,7 +2839,7 @@ local function clearHeld()
     Raid.heldEpoch = Raid.heldEpoch + 1
 end
 
---- The character a signup, claim or verdict is of (full name, as held),
+--- The character a signup is of (full name, as held),
 --- or nil.
 function Raid.ownerOf(key, item)
     local kind = keyKind(key)
@@ -3342,7 +2863,7 @@ function Raid.twoCharacters(key, a, b)
     return Realms.bare(x) ~= Realms.bare(y) or Realms.fold(Realms.serverOf(x)) ~= Realms.fold(Realms.serverOf(y))
 end
 
---- Every signup, claim and verdict under the key it belongs under now
+--- Every signup under the key it belongs under now
 --- (Realms.key: with the server when two members share the name): when
 --- two members come to share a name on two servers (or stop), every
 --- client moves the same items the same way. Where two items meet under
@@ -3488,7 +3009,7 @@ local function ensureLoaded()
 end
 
 -- The roster's names two members share changed (Realms.index): their
--- signups, claims and verdicts move to the keys that tell them apart.
+-- signups move to the keys that tell them apart.
 ns.Realms.onShared(function()
     if Raid.rekey() then
         invalidate()
@@ -3721,12 +3242,9 @@ end
 ---   Z      the author the key names, while they hold Raid leader (the
 ---          editor, or the master looter's client raising a flag); or the
 ---          Guild Master, vouching for it
----   T S    the character the key names
+---   S      the character the key names
 ---   O      the requester the key names
 ---   I      the crafter the key names
----   K      any member, naming only themselves as the seer (the Guild
----          Master may name another, making it over)
----   J      the Guild Master (1.3.5: who may call to arms)
 --- Rights are the author's own character's, never widened by an alt link.
 --- rights: mayAuthor's (as they stood when the item was made); Store's
 --- now without.
@@ -3737,11 +3255,6 @@ function Raid.More.mayAuthor(kind, which, who, by, item, rights)
         own = which
     end
 
-    -- The guild bank as someone last saw it: any member's, the newest
-    -- winning. (Never one whose key names its author: it stays good if its
-    -- author leaves, and the Guild Master's client may make one over.) Whom it says saw
-    -- it is the author's own name unless the Guild Master made it over;
-    -- the seer need not be on the roster, for one who left is named.
     if kind == "D" or kind == "Z" then
         if bare(by) ~= own then
             -- Vouched for (Raid.VOUCHED): the Guild Master alone.
@@ -3868,11 +3381,10 @@ end
 
 --- A received item with every name as our roster has it (Store.canonical),
 --- and its key to match. Called again on retry: the roster may not have
---- been read when it first came. Only the realm can change, so a claim's,
---- verdict's or signup's key (which holds the name without it) stays as
---- it is, unless two members share the name: then it holds the name as
---- our roster has it, server and all (Realms.key).
---- The name on an excommunication is nobody's on the roster: as typed.
+--- been read when it first came. Only the realm can change, so a
+--- signup's key (which holds the name without it) stays as it is, unless
+--- two members share the name: then it holds the name as our roster has
+--- it, server and all (Realms.key).
 local function canon(key, item)
     local c = ns.Store.canonical
     item.by = c(item.by) or item.by
@@ -4233,7 +3745,7 @@ local function commit(changes, opts)
 end
 
 --- item made over in by's name, unchanged otherwise: every history field
---- (claimT, judge, judgedAt, addedBy, addedAt, the bounty's id) as it was.
+--- (an event's creator, a signup's signed) as it was.
 local function remade(key, item, by)
     local copy = {}
     for k, v in pairs(item) do
@@ -4248,7 +3760,7 @@ end
 --- changes, plus every item we hold whose author would no longer pass,
 --- made over in our name. The GM's alone: the GM may author anything.
 --- Where a newer copy is held aside, that is the one made over: a
---- removal, a withdrawn claim, a lift or a delete must never be undone.
+--- removal or a delete must never be undone.
 --- So is any newer copy held aside whose author fails (heldNewer: a
 --- removal or a live item), whoever wrote the copy we hold, or if we
 --- hold none.
@@ -4344,11 +3856,9 @@ local function orphans(changes, pause, deferAside)
 
     -- A copy held aside, newer than what we hold for its key (if
     -- anything), by an author who no longer passes, though our own copy's
-    -- author still does, or we hold none: a manager's removal of someone
-    -- else's bounty, withdrawal of someone else's claim or lift of
-    -- someone else's entry, a builder's delete of another builder's
-    -- group; or an entry, an approval, a group or a claim whose author
-    -- left or lost the right, made while we were offline. Every other
+    -- author still does, or we hold none: a builder's delete of another
+    -- builder's group; or a group or event whose author left or lost the
+    -- right, made while we were offline. Every other
     -- client has set it aside, so ours would go round and undo it (or it
     -- would be lost when the last of them logs off): it is made over.
     -- Only one made before the perms we hold (a rank since losing a right
@@ -5857,106 +5367,10 @@ function Config.setRole(name, role, cb)
     return true
 end
 
---- One member's role as Config.setRoles commits it, by me, checked as
---- Config.setRole checks it: { key, item }; true when it is what we hold
---- already (nothing to send); or nil and why.
-function Raid.roleChange(name, role, me)
-    name = type(name) == "string" and ns.fullName(name) or nil
-    if not validName(name) or not ns.Store.member(name) then
-        return nil, BAD_NAME
-    end
-
-    if role == "-" or role == "" then
-        role = nil
-    end
-    if role ~= nil and not ROLES[role] then
-        return nil, BAD_ROLE
-    end
-
-    local key = roleKey(name)
-    local ok, reason = mayAuthor(key, me)
-    if not ok then
-        return nil, reason
-    end
-
-    local current = items[key]
-    if (current and current.role == role and mayAuthor(key, current.by, current)) or (not current and role == nil) then
-        return true
-    end
-
-    return { key = key, item = { name = name, role = role, by = me, t = stampAfter(current, key) } }
-end
-
---- (1.1.0) Several roles in one change (C), as Config.setGroups does for
---- raid groups: list = { { name =, role = }, ... }, each as Config.setRole
---- takes it; one refused is left out, the rest go in the one commit (a
---- member given twice: the second is refused). answer(i, ok, why) for
---- every entry, in order, once the commit is made. Returns how many it
---- sent. CommunityImport's Apply.
-function Config.setRoles(list, answer)
-    answer = answer or noop
-    ensureLoaded()
-
-    local me = ns.me()
-    local changes, results, seen = {}, {}, {}
-
-    for i, w in ipairs(type(list) == "table" and list or {}) do
-        local change, why
-        local name = type(w) == "table" and type(w.name) == "string" and bare(w.name) or nil
-        if not name then
-            why = BAD_NAME
-        elseif seen[name] then
-            why = Raid.TWICE
-        else
-            change, why = Raid.roleChange(w.name, w.role, me)
-        end
-        if name then
-            seen[name] = true
-        end
-
-        if type(change) == "table" then
-            changes[#changes + 1] = change
-        end
-        results[i] = { change ~= nil, why }
-    end
-
-    if #changes > 0 then
-        commit(changes)
-    end
-    for i, r in ipairs(results) do
-        answer(i, r[1], L[r[2]])
-    end
-
-    return #changes
-end
-
---- (1.1.0) What Config.setRole and Config.setGroup would do, without
---- doing it: a change ({ key, item }), true for nothing to send, or nil
---- and why. CommunityImport's Check.
-function Config.roleChange(name, role)
-    ensureLoaded()
-
-    local change, why = Raid.roleChange(name, role, ns.me())
-
-    return change, L[why]
-end
-
-function Config.groupChange(id, def, expected)
-    ensureLoaded()
-
-    local change, why = Raid.groupChange(id, def, expected, ns.me())
-
-    return change, L[why]
-end
-
---- (1.1.0) Is id a forevercommunity.org event id an E may keep? And why
---- a site signup is refused where its player signed up in game.
-Config.siteOk     = Raid.siteOk
-Config.OWN_SIGNUP = Raid.OWN_SIGNUP
 
 --- The Guild Master's "remove all": perms back to the defaults, and every
---- group, role, bounty and excommunication gone, on every client that
---- takes these perms.
+--- shared item made before it gone, on every client that takes these
+--- perms.
 function Config.resetAll(cb)
     cb = cb or noop
     ensureLoaded()
@@ -6100,8 +5514,7 @@ function Config.synced()
 end
 
 --- Has this session's first compare had time for its answers, counted
---- from when its Y left (see NOTICES in the header)? Claims and verdicts
---- wait for it, and so do the notices Bounty.lua prints at login.
+--- from when its Y left? The Guild Master's adoptions wait for it.
 --- Config.synced is not enough: it is true for any saved copy.
 function Config.compared()
     asking.look()
@@ -6213,10 +5626,6 @@ function Config.onReset(fn)
     end
 end
 
--- Deprecated in INNOMINATE 1.9.9: bounty and exclusion subsystems have
--- been removed, including their guild-wide records and event listeners.
--- Local loot/raid/craft data remains unchanged.
--- Keep the general item-pruning helper used by other subsystems.
 local function pruneNow()
     if Raid.pruneIfDue() then
         changed()
@@ -6339,8 +5748,7 @@ end
 --- 2.0.1's kinds too ("D", "U", "Z", "Q", "T", "S", "O", "I", "K"): with id a
 --- loot session's id, its session (D), its edits (U) or its audit
 --- entries (Z); a request's id, the request (O) or its claims (I); a
---- character's name without realm, its attunements (T) or professions
---- (S), or a bank tab's number ("1" to "8", or "g" for the gold; K).
+--- character's name without realm, its professions (S).
 --- which and who are keyKind's (Config.keyKind).
 -- v1.9.25: keep a sorted key index per kind, like ForeverGuild's
 -- Raid.kindKeys; never persist it. Invalidation happens for every edit,
@@ -6548,7 +5956,6 @@ function Raid.More.prepare(key, kind, which, raw, me)
         t = floor
     end
     item.t, item.by = t, me
-    -- A bank tab is always as we saw it just now.
     local norm = normalize(key, item, false)
     if not norm then
         return nil, Raid.BAD_ITEM
@@ -6675,11 +6082,9 @@ end
 --- event deleted). An entry that is what we hold already, by an author
 --- who still passes, is left out. All or nothing: cb(false, why) with
 --- nothing sent, or every change in one message, then cb(true). Returns
---- ok, why. Only these six kinds, and 2.0.1's eight (FOR THE 2.0.1
---- MODULES in the header: loot sessions D, loot edits U, audit entries
---- Z, the threshold Q, attunements T, professions S, craft requests O,
---- claims I): anything else is refused (the raid groups, roles, bounties
---- and the list keep their own calls).
+--- ok, why. Only these six kinds, and the loot and craft kinds (D U Z Q
+--- S O I): anything else is refused (raid groups and roles keep their own
+--- calls).
 --- opts (optional): { urgent = false } queues the change behind what
 --- already waits to go (an attendance record), rather than in front.
 function Config.putMany(list, cb, opts)
@@ -6721,10 +6126,10 @@ function Config.announceOwnLink()
 end
 
 -- ---------------------------------------------------------------------
--- Loot, attunements, professions, craft requests (2.0.1)
+-- Loot, professions, craft requests
 --
--- The layer Loot.lua, Attunements.lua and Professions.lua build on (FOR
--- THE 2.0.1 MODULES in the header): keys, fresh ids, and the bitsets.
+-- The layer Loot.lua and Professions.lua build on: keys, fresh ids, and
+-- the bitsets.
 -- Read through Config.item and Config.each, written through Config.put
 -- and Config.putMany, as the raid modules are.
 -- ---------------------------------------------------------------------
@@ -6867,8 +6272,7 @@ function Config.lootThreshold()
 end
 
 
---- Bitsets (an attunement set's done and known, a profession's known
---- recipes): bits(value, maxBits) the clean digits from a list or set of
+--- Bitsets (a profession's known recipes): bits(value, maxBits) the clean digits from a list or set of
 --- 1-based indexes (or digits), nil if not one; bitSet(bits, i); bitList
 --- (bits) -> the indexes, in order.
 function Config.bits(value, maxBits)
