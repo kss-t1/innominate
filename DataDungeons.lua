@@ -11,7 +11,7 @@
   dungeons      n, name, short, min / max (levels), size, new (new in
                 Forever), side (a faction's entrance), live (false: not
                 confirmed yet)
-  battlegrounds n, name, short, team, min, brackets, maxGroup, new
+  battlegrounds n, name, short, team, min, brackets, new
   raids         n, name, size, live, opens, new
 -----------------------------------------------------------------------]=]
 
@@ -61,10 +61,10 @@ local DungeonData = {
 
   battlegrounds = {
     -- brackets: the usual ten-level queue brackets; the true list is not published (see dungeons.md).
-    { n = 1, name = ns.Lkey("Warsong Gulch"),     short = "WSG", team = 10, min = 10, brackets = { 10, 20, 30, 40, 50, 60 }, maxGroup = 10, new = false },
-    { n = 2, name = ns.Lkey("Arathi Basin"),      short = "AB",  team = 15, min = 20, brackets = { 20, 30, 40, 50, 60 },     maxGroup = 15, new = false },
-    { n = 3, name = ns.Lkey("Alterac Valley"),    short = "AV",  team = 40, min = 51, brackets = { 51 },                     maxGroup = 5,  new = false },
-    { n = 4, name = "Darkspear Islands", short = "DI",  team = 15, min = 30, brackets = { 30, 40, 50, 60 },         maxGroup = 15, new = true },
+    { n = 1, name = ns.Lkey("Warsong Gulch"),     short = "WSG", team = 10, min = 10, brackets = { 10, 20, 30, 40, 50, 60 }, new = false },
+    { n = 2, name = ns.Lkey("Arathi Basin"),      short = "AB",  team = 15, min = 20, brackets = { 20, 30, 40, 50, 60 },     new = false },
+    { n = 3, name = ns.Lkey("Alterac Valley"),    short = "AV",  team = 40, min = 51, brackets = { 51 },                      new = false },
+    { n = 4, name = "Darkspear Islands", short = "DI",  team = 15, min = 30, brackets = { 30, 40, 50, 60 },         new = true },
   },
 
   raids = {

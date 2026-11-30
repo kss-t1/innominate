@@ -3121,10 +3121,8 @@ end
 --- when its author later loses the right, or leaves the guild, and one
 --- made after that is refused (CHANGES IN LEADERSHIP, Store.lua). An
 --- item only its own character may write (FIXED) is theirs while they
---- are in the guild. The item is needed for B, H and V (whose poster or
---- claimer decides), and its absence refuses them; for the raid kinds
---- and alt links the key and the rights decide alone. The reason is
---- worded for our own edits.
+--- are in the guild. The key and the rights decide; the reason is worded
+--- for our own edits.
 local function mayAuthor(key, by, item, at)
     at = at or Raid.madeAt(key, item)
     local Store = Raid.rightsAt(at)
@@ -5724,12 +5722,12 @@ function Config.item(key)
 end
 
 --- fn(key, item, which, who) for every item held of kind ("E", "N", "M",
---- "W", "F", "L"; "R", "B", "H", "V", "X" work too), in key order; with
+--- "W", "F", "L"; "R" works too), in key order; with
 --- id, only those of that raid event (for E and F, that one). What is
 --- gone is dropped first. The items are the live ones: read them, never
 --- change them, and copy what is kept. fn may put: the keys are taken
 --- before the first call. Returns how many there were.
---- 2.0.1's kinds too ("D", "U", "Z", "Q", "T", "S", "O", "I", "K"): with id a
+--- The loot and craft kinds too ("D", "U", "Z", "Q", "S", "O", "I"): with id a
 --- loot session's id, its session (D), its edits (U) or its audit
 --- entries (Z); a request's id, the request (O) or its claims (I); a
 --- character's name without realm, its professions (S).
