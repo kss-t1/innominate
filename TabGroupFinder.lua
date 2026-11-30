@@ -352,20 +352,6 @@ function T.paintBoxes(list)
     end
 end
 
---- "Warrior" for the class file token WARRIOR.
-function T.className(class)
-    if not (ns.usable(class) and type(class) == "string" and class ~= "") then
-        return ""
-    end
-
-    local names = LOCALIZED_CLASS_NAMES_MALE
-    if type(names) == "table" and type(names[class]) == "string" then
-        return names[class]
-    end
-
-    return class:sub(1, 1):upper() .. class:sub(2):lower()
-end
-
 -- ---------------------------------------------------------------------
 -- Words
 -- ---------------------------------------------------------------------

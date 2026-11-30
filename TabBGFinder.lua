@@ -53,9 +53,8 @@ local status
 -- ---------------------------------------------------------------------
 
 --- Where each part of the pane goes: key -> { x, r, y, b, w, h }, pixels
---- in from the pane's left, right, top and bottom edges. count: the
---- battlegrounds on the list; premade: rows of Form premade buttons.
-function T.layout(count, premade)
+--- in from the pane's left, right, top and bottom edges.
+function T.layout()
     return {
         card={x=0,r=0,y=0,h=CARD_H},
         list={x=0,r=0,y=TOP,b=NOTICE_H+GAP},
@@ -93,9 +92,6 @@ local function listRows(pane)
     return rows
 end
 
--- ---------------------------------------------------------------------
--- Form premade
--- ---------------------------------------------------------------------
 
 -- PvP announcement is local text composed at the user's request, no extra comms.
 -- Chat messages do not accept raw pipe characters as separators. This helper
@@ -226,7 +222,6 @@ local function build(pane)
     local parts = {}
     pane.parts = parts
     pane.say = reporter(pane)
-    pane.buttons = {}
 
     pane.card = S.card(pane, L["Battleground Finder"])
     parts.card = pane.card
@@ -375,8 +370,7 @@ refresh = function(pane)
     end
     pane.message:Hide()
 
-    local count=#GF.battlegrounds()
-    G.apply(pane,T.layout(count,0),"manual")
+    G.apply(pane,T.layout(),"manual")
     if GF.groupSize()>1 and pane.pvpMode=="LFG" then pane.pvpMode="LFM" end
     syncPvPControls(pane)
     pane.leave:SetEnabled(next(GF.ticked("b"))~=nil)

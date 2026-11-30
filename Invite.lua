@@ -239,9 +239,9 @@ local function drainQueue()
 end
 
 --- The invites themselves, for whoever may send them (Invite.players,
---- Invite.group, Invite.premade): leading the group, then as the header
---- says. what names them in the guild's chat line ("Raid invites").
-local function invite(names, label, what)
+--- Invite.group): leading the group, then as the header
+--- says.
+local function invite(names, label)
     if not leads() then
         return false, L[NOT_LEADING]
     end
@@ -278,7 +278,7 @@ local function invite(names, label, what)
         inviteName(name)
     end
 
-    sendChat(L["%s going out for %s (%d online)."]:format(what or L["Raid invites"], label, #list), "GUILD")
+    sendChat(L["%s going out for %s (%d online)."]:format(L["Raid invites"], label, #list), "GUILD")
 
     local msg = L["invited %d for %s."]:format(#now, label)
     if #queue > 0 then
@@ -302,16 +302,6 @@ function Invite.players(names, label)
     return invite(names, label)
 end
 
---- Invite these guildmates for a battleground premade (label: the
---- battleground). Anyone's, the owner said (2026-10-25): no right
---- needed, only leading the group (or not being in one). The Battleground
---- Finder's Form premade.
-function Invite.premade(names, label)
-    label = (type(label) == "string" and label ~= "") and label or L["a battleground"]
-
-    return invite(names, label, L["Premade invites"])
-end
-
 --- Invite for raid event id: those confirmed, else those coming or late
 --- (Raids.invitees), as Invite.players.
 function Invite.event(id)
@@ -321,12 +311,6 @@ function Invite.event(id)
     end
 
     return Invite.players(ns.Raids.invitees(id), e.title)
-end
-
---- What Invite.event(id) would do now (Invite.plan's): for the "Invite N
---- online" button.
-function Invite.planEvent(id)
-    return Invite.plan(ns.Raids.invitees(id))
 end
 
 --- Invite every online member of raid group id. A builder's. Returns ok
