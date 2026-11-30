@@ -39,7 +39,6 @@
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
-local L = ns.L
 
 local RecipeData = {}
 ns.RecipeData = RecipeData

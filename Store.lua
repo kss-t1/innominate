@@ -2235,12 +2235,6 @@ local function queuedHistory(payload, sender, channel)
     historyAsync.schedule()
 end
 
---- Rank index i as the ranks were laid out at server time t, as they are
---- laid out now (rank moves since applied).
-function Store.rankNow(i, t)
-    return forward(history(), i, t or 0)
-end
-
 --- A perms rank set ({ [index] = true }) as the ranks were laid out at
 --- t, as they are laid out now: a fresh table.
 function Store.rankSetNow(set, t)

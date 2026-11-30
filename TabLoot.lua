@@ -1429,12 +1429,6 @@ function T.search()
     return search
 end
 
-function T.setSearch(text)
-    search = type(text) == "string" and text or ""
-    forget()
-    redraw()
-end
-
 function T.period()
     return period
 end
@@ -1482,12 +1476,6 @@ end
 
 function T.expanded()
     return expanded
-end
-
---- Show a drop's history (or hide it), as a click on it does.
-function T.expand(sid, ref)
-    expanded = sid and (sid .. "|" .. ref) or nil
-    redraw()
 end
 
 function T.status()

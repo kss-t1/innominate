@@ -1,6 +1,5 @@
 local _, ns = ...
 local S,UI=ns.Skin,ns.UI
-local T={}
 local function build(pane)
     pane.title=S.heading(pane,"POSTEPY BOSSOW",16)
     pane.title:SetPoint("TOPLEFT",pane,"TOPLEFT",2,-2)

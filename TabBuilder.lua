@@ -525,12 +525,6 @@ function B.buildDefs()
     return out
 end
 
---- Kept for the view and the tests: member changes are part of each
---- group's item now, so there are no writes of their own.
-function B.buildOps()
-    return {}
-end
-
 function B.isDirty()
     return draft ~= nil and #B.buildDefs() > 0
 end
@@ -1056,14 +1050,6 @@ function B.save(done)
     redraw()
 
     return n
-end
-
-function B.isSaving()
-    return saving
-end
-
-function B.isWaiting()
-    return false
 end
 
 function B.status()

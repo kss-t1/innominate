@@ -88,10 +88,6 @@ function SR.status(id, player)
     return "open", nil, assigned
 end
 
-function SR.isLocked(id)
-    return SR.status(id) == "locked"
-end
-
 function SR.canReserve(id, player)
     local state, reason, assigned = SR.status(id, player)
     return state == "open", reason, assigned

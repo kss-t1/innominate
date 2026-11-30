@@ -146,10 +146,6 @@ local LOOK_AGAIN      = 30            -- no event matched the group: look again 
 local COMMIT_EVERY    = 15 * 60
 local NEAR_START      = 15            -- minutes (present / late)
 local NEAR_END        = 15            -- minutes (left early)
-local FINALIZE_AFTER  = 30 * 60       -- past the event's end
-local FINALIZE_WAIT   = 5 * 60        -- for those who are not the lowest-named recorder
-local FINALIZE_WITHIN = 7 * 24 * 60 * 60
-local FINALIZE_LOOK   = 30            -- seconds between looks for an event to finalize
 local KEEP            = 7 * 24 * 60 * 60   -- a local record, past its event's start
 local MIN_OVERLAP     = 3
 local MIN_SHARE       = 0.25
@@ -1375,69 +1371,6 @@ end
 -- When to look again for something to finalize; and whether anything has
 -- changed since the last look (ns.onChange), which makes it look now.
 local finalizing = { dirty = true, next = 0 }
-
---- On a recorder's client: finalize what is due (see FINALIZING). The
---- copy is read only when something changed, or a time worked out at the
---- last look has come.
-local function autoFinalize(now)
-    local Config, Store = ns.Config, ns.Store
-    if not Config.compared() then
-        return
-    end
-
-    local me = ns.me()
-    if not (Store.member(me) and Store.can(me, "raids")) then
-        return
-    end
-
-    if not finalizing.dirty and now < finalizing.next then
-        return
-    end
-    finalizing.dirty, finalizing.next = false, math.huge
-    local function later(t)
-        finalizing.next = math.min(finalizing.next, t)
-    end
-
-    local mine, ids = bare(me), {}
-    Config.each("W", function(_, w, id, who)
-        if who == mine and w.n >= 1 then
-            ids[#ids + 1] = id
-        end
-    end)
-
-    local list = records() or {}
-    for _, id in ipairs(ids) do
-        local e = eventItem(id)
-        local f = Config.item(Config.finalKey(id))
-        local rec = list[Config.recordKey(id, me)]
-        local waiting = type(rec) == "table" and not rec.done and rec.n > (rec.sentN or 0)
-        local at = e and (e.at + e.dur * 60 + FINALIZE_AFTER)
-        if e and not e.cancelled and not (f and f.final) and now <= e.at + FINALIZE_WITHIN then
-            if now < at then
-                later(at)
-            elseif waiting then
-                -- Ours still has samples to send: once it has gone.
-                later(now + FINALIZE_LOOK)
-            else
-                -- The lowest-named recorder online goes first.
-                local lowest
-                Config.each("W", function(_, w)
-                    local m = Store.member(w.recorder)
-                    local online = bare(w.recorder) == mine or (m ~= nil and m.online)
-                    if w.n >= 1 and online and (not lowest or bare(w.recorder) < lowest) then
-                        lowest = bare(w.recorder)
-                    end
-                end, id)
-
-                if lowest == mine or now >= at + FINALIZE_WAIT then
-                    Attendance.finalize(id)
-                else
-                    later(at + FINALIZE_WAIT)
-                end
-            end
-        end
-    end
-end
 
 -- ---------------------------------------------------------------------
 -- Events

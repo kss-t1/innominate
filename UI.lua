@@ -739,16 +739,6 @@ function List:ScrollToTop()
     S.scrollTo(self.scroll, 0)
 end
 
---- Where the list is scrolled to, in pixels from the top.
-function List:GetScroll()
-    return S.scrollOffset(self.scroll)
-end
-
---- Scroll to y pixels from the top (kept within the rows).
-function List:SetScroll(y)
-    return S.scrollTo(self.scroll, y)
-end
-
 function UI.newList(parent)
     local list = setmetatable({ pool = {}, version = 0 }, List)
 

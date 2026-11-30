@@ -32,17 +32,8 @@ local T = {}
 ns.CharactersTab = T
 
 -- Geometry (the pane is 606 x 410 at the window's smallest).
-local BAR_H        = 22     -- the view buttons' row
-local SUMMARY_Y    = 28     -- the summary line, under it
-local LIST_TOP     = 50
 local STRIP_H      = 30     -- under the list in My Characters: the note and Make main
-local VIEW_W       = 112
-local GUILD_VIEW_W = 150
-local TEAM_W       = 190
 local MAKE_W       = 164
-local USABLE_LESS  = 30     -- a list row's cells are the pane's width less this (576 at 606)
-local NAME_MIN     = 110    -- the guild matrix: the name column at least
-local COL_MIN, COL_MAX = 30, 56
 
 -- My Characters' columns: a label, the fill, and what sits on the right.
 local LABEL_W, RIGHT_W = 90, 300

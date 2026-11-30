@@ -36,9 +36,6 @@ local function nameOf(name, row)
     end
     return n
 end
-local function fmt(v)
-    return tostring(v or 0)
-end
 -- Visible only in the crafting ranking. Uses the already-built profile:
 -- no roster scan, profession scan, timers or network requests here.
 -- A read means a saved profession snapshot exists for that character;

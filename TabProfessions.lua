@@ -1675,33 +1675,8 @@ function Tab.selected()
     return state.spell
 end
 
---- Pick a request in Requests (nil: none).
-function Tab.selectRequest(rid)
-    state.rid = rid
-    state.form = false
-    redraw()
-end
-
-function Tab.pickedRequest()
-    return state.rid
-end
-
 function Tab.filter()
     return state.filter
-end
-
-function Tab.setFilter(key)
-    for _, f in ipairs(FILTERS) do
-        if f.key == key then
-            state.filter = key
-            forget()
-            redraw()
-        end
-    end
-end
-
-function Tab.formOpen()
-    return state.form
 end
 
 function Tab.status()

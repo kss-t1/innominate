@@ -134,7 +134,6 @@ local NEW_W      = 142
 local BRING_W    = 190
 local SAVE_W     = 92
 local ROLE_W     = 40
-local CHOICE_PAD = 8
 local PILL_PAD   = 6     -- S.pill's room each side of its text
 local FORM_MAX_W = 560
 local CONFIRMED_SHARE = 0.6   -- of the lineup column's height, the rest the Bench's
@@ -304,10 +303,6 @@ end
 
 local function dim(text)
     return S.hex.dim .. tostring(text) .. "|r"
-end
-
-local function colourOf(token)
-    return S.colour[token] or S.colour.dim
 end
 
 --- A name in the class colour the roster has for it.
@@ -592,28 +587,6 @@ local function caret(b, centred)
     end
 end
 
-local CHOICE_BACKDROP = { bgFile = S.FLAT, edgeFile = S.FLAT, edgeSize = 1 }
-
-local function paintChoice(b)
-    local c = colourOf(b.colour)
-    if not b:IsEnabled() then
-        b:SetBackdropColor(c[1], c[2], c[3], 0.05)
-        b:SetBackdropBorderColor(c[1], c[2], c[3], b.selected and 0.35 or 0)
-        b.label:SetTextColor(unpack(S.colour.dim))
-
-        return
-    end
-
-    local bg, edge, label = 0.08, 0, 0.8
-    if b.selected then
-        bg, edge, label = 0.32, 0.9, 1
-    elseif b.hovered then
-        bg, edge, label = 0.18, 0.45, 1
-    end
-    b:SetBackdropColor(c[1], c[2], c[3], bg)
-    b:SetBackdropBorderColor(c[1], c[2], c[3], edge)
-    b.label:SetTextColor(c[1], c[2], c[3], label)
-end
 
 --- A pill to pick (Coming, Tentative, ...): its colour's tint, stronger
 --- and edged while it is the one picked. b:SetSelected(v).
@@ -2920,33 +2893,6 @@ removeRaidGroup = function(id)
     return true,"Grupa usunieta. Zapisy graczy nie zostaly zmienione."
 end
 
-
-local function removePlayerFromEventGroups(ev, player)
-    if not (ns.Store.can(ns.me(),"build") and ns.Raids.canManage()) then
-        return false,"Brak uprawnien do zmian grup rajdowych."
-    end
-    if not ns.Config.synced() then return false,"Trwa synchronizacja gildii." end
-    local canonical = ns.Store.canonical(player)
-    if not canonical then return false,"Nieznana postac." end
-    local choices = raidGroupsFor(ev)
-    local changes = {}
-    for _, entry in ipairs(choices) do
-        local g = entry.group
-        if (g.members or {})[canonical] then
-            local copy = {}
-            for name, yes in pairs(g.members or {}) do if yes and name ~= canonical then copy[name] = true end end
-            changes[#changes+1] = {id=entry.id, expected={t=g.t,by=g.by},
-                def={name=g.name,size=g.size,visible=g.visible,members=copy}}
-        end
-    end
-    if #changes == 0 then return true,"Gracz nie byl przypisany do zadnej grupy." end
-    local refused, reason
-    ns.Config.setGroups(changes,function(_,ok,why)
-        if not ok then refused=true; reason=reason or why end
-    end)
-    if refused then return false, reason or "Nie mozna zaktualizowac grup." end
-    return true, "Usunieto przypisanie do grupy."
-end
 
 local function setLaneNow(id, player, lane)
     local accepted, reason

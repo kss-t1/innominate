@@ -331,16 +331,6 @@ function Time.localText(t)
     return dayText(w) .. ", " .. clockText(w, Time.military())
 end
 
---- The same with the year, for a date that may be a year or more away:
---- "Fri Oct 23 2026, 8:00 PM" ("vie 23 oct 2026, 8:00 p. m."). The game's
---- date() names months in English whatever the language; this does not.
-function Time.localLong(t)
-    t = math.floor(tonumber(t) or ns.now())
-    local w = readingOf(t + Time.localOffset(t))
-
-    return dayText(w) .. " " .. w.year .. ", " .. clockText(w, Time.military())
-end
-
 --- Does this computer's clock show t otherwise than the realm's?
 function Time.differs(t)
     return Time.localText(t) ~= Time.format(t)

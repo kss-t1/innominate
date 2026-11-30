@@ -389,12 +389,6 @@ function S.button(parent, text, width, height, variant)
     return b
 end
 
---- Change a skinned button's variant ("plain", "primary", "danger").
-function S.setVariant(button, variant)
-    button.variant = LOOK[variant] and variant or "plain"
-    paintButton(button)
-end
-
 --- A close "x" for a skinned window, top right.
 function S.closeButton(frame)
     local b = S.button(frame, "X", 20, 20, "danger")

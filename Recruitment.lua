@@ -327,7 +327,6 @@ ns.UI.command("ikony",function()
     local ok=gm and publishBadges() or (not gm and sendWire("Q2"))
     ns.print(ok and (gm and "Wyslano komplet ikon rang." or "Wyslano prosbe o synchronizacje ikon rang.") or "Nie udalo sie wyslac synchronizacji ikon.")
 end)
-local lastRequest=0
 local lastBadgeReply, lastFullReply = 0, 0
 local gotBadgeSnapshot=false
 ns.on("PLAYER_LOGIN",function()

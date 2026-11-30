@@ -251,10 +251,6 @@ local function joinAnd(list)
     return L["%s and %s"]:format(table.concat(list, ", ", 1, #list - 1), list[#list])
 end
 
--- Dim words written in place below (" (you)", "* corrected"): dim()
--- looks its text up, so they are keys; any other text reads as itself.
-local DIM_WORDS = { ns.Lkey(" (you)"), ns.Lkey("* corrected") }
-
 --- text dimmed, in the player's language when it is a key.
 local function dim(text)
     return S.hex.dim .. L[text] .. "|r"

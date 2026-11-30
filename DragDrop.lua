@@ -60,7 +60,6 @@
 -----------------------------------------------------------------------]]
 
 local _, ns = ...
-local L = ns.L
 
 local DragDrop = {}
 ns.DragDrop = DragDrop
@@ -469,23 +468,6 @@ function DragDrop.target(frame, opts)
     return frame
 end
 
---- Frame is no drop target any more.
-function DragDrop.untarget(frame)
-    local entry = byFrame[frame]
-    if not entry then
-        return
-    end
-
-    light(entry, nil)
-    byFrame[frame] = nil
-    for i, e in ipairs(targets) do
-        if e == entry then
-            table.remove(targets, i)
-            break
-        end
-    end
-end
-
 --- A scroll frame (with .child, as UI.newList's and S.scrollTo's) that
 --- auto-scrolls during a drag on its tab (opts.scope), besides the clip
 --- frames targets name.
@@ -555,16 +537,6 @@ end
 --- Should a list row ignore a click now (a drag on, or just ended)?
 function DragDrop.blocksClicks()
     return guard
-end
-
---- The target a release now would drop on: frame, opts; nil for none.
-function DragDrop.hitTest()
-    local entry = drag and hit(drag.payload)
-    if not entry then
-        return nil
-    end
-
-    return entry.frame, entry.opts
 end
 
 --- The ghost frame (for the tests), once a drag has made it.

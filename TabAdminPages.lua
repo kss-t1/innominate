@@ -1,7 +1,7 @@
 -- Administration navigation: reuse the original pages as lazily built
 -- children. Only the page on screen is refreshed; no new timers or comms.
 local _, ns = ...
-local UI, S, L = ns.UI, ns.Skin, ns.L
+local UI, S = ns.UI, ns.Skin
 local A = {}
 ns.AdminPages = A
 
