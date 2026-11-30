@@ -1,41 +1,24 @@
 --[=[---------------------------------------------------------------------
-  DataRecipes — the recipe catalogue per profession (design/2.0.1.md §4),
-  built from the sources researched at build time (design/2.0.1-research/
-  recipes.md: Blizzard's client data for WoW: Forever 1.60.1.70532).
+  DataRecipes — the recipe catalogue per profession, from WoW: Forever
+  1.60.1's client data.
 
-  APPEND ONLY
-
-  A recipe's place in its profession's list is its bit in every
-  character's shared profession (Config's S items): never reorder or
-  remove an entry, only add at the end (at most Config.limits.
-  recipeBits, 1536, per profession), in every one of the parallel lists
-  below (recipes, items, names) at once. A recipe a character knows that
-  isn't in the catalogue is shared by its id instead (at most
-  Config.limits.extra, 40). The catalogue's number goes up with each
-  addition; a receiver with an older catalogue ignores the bits past its
-  own end. tests/guild/test_v7_prof_data.lua pins every list so far.
+  APPEND ONLY: a recipe's place in its profession's list is its bit in
+  every character's shared profession (Config's S items). Never reorder
+  or remove an entry; only add at the end (at most Config.limits.
+  recipeBits per profession), in the parallel lists (recipes, items,
+  names) together. A known recipe outside the catalogue is shared by its
+  id (at most Config.limits.extra). A client with an older catalogue
+  ignores bits past its end.
 
   ns.RecipeData.professions[skillLineID] = {
-      name      = "Tailoring",
-      child     = 2948,               -- Forever's per-tier skill line
-      recipes   = { spellID, ... },   -- the catalogue, in bit order (bit 1 first)
-      items     = { itemID, ... },    -- the item each crafts (0: none, an enchant)
-      names     = { "name", ... },    -- the recipe's name
-      cooldowns = { [spellID] = seconds },  -- the ones that have one
+      name, child (Forever's per-tier skill line),
+      recipes = { spellID, ... },   items = { itemID or 0, ... },
+      names = { ... },              cooldowns = { [spellID] = seconds },
   }
-  The skill line ids are the game's (171 Alchemy, 164 Blacksmithing, 333
-  Enchanting, 202 Engineering, 165 Leatherworking, 186 Mining, 197
-  Tailoring, 185 Cooking, 129 First Aid). Mining's list is its smelting.
-
-  ns.RecipeData.gathering   skills with no craft recipes (Herbalism 182,
-                            Skinning 393, Fishing 356): their skill is shared, and
-                            they are never "not scanned"
-  ns.RecipeData.children    a child skill line -> its parent's
-  ns.RecipeData.groups      recipes that share one cooldown -> the one
-                            whose spell id keys it (every transmute)
-  ns.RecipeData.itemCooldowns  a recipe whose cooldown is on the crafted
-                            item's use (Salt Shaker, Snowmaster 9000) ->
-                            the item to ask
+  ns.RecipeData.gathering      skills without craft recipes
+  ns.RecipeData.children       a child skill line -> its parent
+  ns.RecipeData.groups         recipes sharing one cooldown -> its key spell
+  ns.RecipeData.itemCooldowns  recipes whose cooldown is on the crafted item
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...

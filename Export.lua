@@ -1,56 +1,22 @@
 --[=[---------------------------------------------------------------------
-  Export — the guild's raid groups as JSON, for the website.
+  Export — the guild's raid groups as JSON for the website (Raid
+  Builder's "Export to website", /inno export). An addon cannot make
+  HTTP requests, hence the copy box.
 
-  Raid Builder's "Export to website", and /fg export. The format is
-  docs/14-raid-groups-export-format.md. That document is the contract:
-  this file and the site's import are written against it, not against
-  each other, and a change here is a change there first.
+  It exports the SAVED data (Config's shared copy), never the Builder's
+  unsaved draft. Three rules, so the site's import can rely on them:
 
-  WHAT IT EXPORTS
+    1. Translate nothing: class tokens, rank indexes and GUIDs go out as
+       the client gave them (role letters become words, "T" -> "tank").
+    2. Same data, same bytes: keys sorted, lists in a fixed order; only
+       generated_at changes between two exports of the same data.
+    3. Unknown is null, never "" or 0.
 
-  The SAVED data, as this client holds it right now: the raid groups
-  from the guild's shared copy (Config, which every client running the
-  addon keeps and syncs), each with when and by whom it was last
-  changed, and every member's role and groups from the same copy. Never
-  the Raid Builder's unsaved draft, which nobody else can see and which
-  may never be saved.
-
-  THREE RULES, the same ones SystematicExport keeps for the roster:
-
-    1. TRANSLATE NOTHING. Class tokens, rank indexes and GUIDs go out as
-       the client gave them; the server maps them into its own words.
-       The one translation is role letters to words ("T" -> "tank"),
-       because the letters are this addon's private storage code, not
-       the game's.
-
-    2. SAME DATA, SAME BYTES. Object keys are sorted and every list has
-       a fixed order, so the same data gives the same bytes apart from
-       generated_at, the moment of export. source.as_of is the newest
-       change in the shared copy, so it moves only when something does.
-       To tell "nothing changed", compare groups and roles, not the
-       whole paste.
-
-    3. UNKNOWN IS null. A value the client did not give is null, never
-       "" or 0, so the server can tell "none" from "not known".
-
-  FRESH DATA
-
-  The roster a client holds is a copy that moves only when the server
-  answers a roster request. A promotion, a level gained or a member who
-  left is not in it until then, and the export would carry the old rank
-  and level. So Export.show asks the server first and builds on its
-  answer, as SystematicExport does: the next
-  GUILD_ROSTER_UPDATE, or after ANSWER_WAIT if none comes. Within
-  REQUEST_THROTTLE of our last request the client would drop another
-  unanswered, and its copy is as fresh as asking could make it, so then
-  the export is built at once. Only our own requests are counted (Store
-  does not say when anything else asked): one the client drops for
-  being too soon after another costs at most ANSWER_WAIT. Export.fresh
-  (1.1.0) waits the same way, on the same throttle, for the Export tab's
-  forevercommunity.org export (CommunityExport.lua).
-
-  An addon cannot make HTTP requests (WoW has no network API), hence the
-  copy box.
+  FRESH DATA: the client's roster only moves when the server answers a
+  roster request, so Export.show asks first and builds on the next
+  GUILD_ROSTER_UPDATE (or after ANSWER_WAIT). Within REQUEST_THROTTLE of
+  our last request the client would drop another, so the export is built
+  at once.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -472,11 +438,6 @@ function Export.build()
     }
 end
 
---- The export document as JSON: what the copy box holds.
-function Export.json()
-    return Export.encode(Export.build())
-end
-
 -- ---------------------------------------------------------------------
 -- The copy box
 -- ---------------------------------------------------------------------
@@ -728,17 +689,10 @@ local function present(note)
     selectAll()
 end
 
---- The server has answered, or has had its chance to: the copy box for
---- Export.show, and every Export.fresh waiting (1.1.0), told whether the
---- roster has loaded at all.
+--- The server has answered, or has had its chance to: open the copy box.
 local function deliver(ticket)
     ns.Store.refresh(true)
-    if ticket.show then
-        present(ticket.note)
-    end
-    for _, fn in ipairs(ticket.fns) do
-        fn(#ns.Store.members() > 0)
-    end
+    present(ticket.note)
 end
 
 --- Open the copy box with a fresh export: at once, or once the server
@@ -754,7 +708,7 @@ function Export.show(note)
     -- Already waiting: that answer opens this one. Asking again inside
     -- the throttle would get nothing, and exporting now would not wait.
     if waiting then
-        waiting.note, waiting.show = note, true
+        waiting.note = note
 
         return
     end
@@ -780,7 +734,7 @@ function Export.show(note)
         return
     end
 
-    local ticket = { note = note, show = true, fns = {} }
+    local ticket = { note = note }
     waiting = ticket
 
     -- Safety net for an answer that never comes (a request the client
@@ -803,59 +757,6 @@ function Export.show(note)
     end
 
     ns.print(L["asking the server for the guild roster…"])
-end
-
---- (1.1.0) Run fn once this client's roster is as fresh as asking the
---- server can make it, by Export.show's rules and on its throttle (one
---- request serves both): at once within REQUEST_THROTTLE of our last
---- request, else on the server's answer or after ANSWER_WAIT. fn(loaded):
---- false when the roster still has not loaded at all (then asked for, as
---- Export.show does). Returns "now" when fn has run, "asking" while it
---- waits. The forevercommunity.org export (CommunityExport.lua).
-function Export.fresh(fn)
-    if waiting then
-        waiting.fns[#waiting.fns + 1] = fn
-
-        return "asking"
-    end
-
-    local Store = ns.Store
-    Store.refresh(true)
-
-    if #Store.members() == 0 then
-        if not recentlyAsked() then
-            ask()
-        end
-        fn(false)
-
-        return "now"
-    end
-
-    if recentlyAsked() then
-        fn(true)
-
-        return "now"
-    end
-
-    local ticket = { fns = { fn } }
-    waiting = ticket
-
-    C_Timer.After(ANSWER_WAIT, function()
-        if waiting == ticket then
-            waiting = nil
-            deliver(ticket)
-        end
-    end)
-
-    ask()
-
-    if waiting ~= ticket then
-        deliver(ticket)
-
-        return "now"
-    end
-
-    return "asking"
 end
 
 -- The server's answer. Any roster update while waiting counts: the

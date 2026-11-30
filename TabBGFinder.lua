@@ -1,33 +1,8 @@
 --[=[---------------------------------------------------------------------
-  TabBGFinder — the Battleground Finder tab (design/2.0.1.md §6, in the
-  PvP group): battlegrounds to tick, the Healer flag, the guildmates
-  queued for each, Form premade.
-
-  WHAT IT SHOWS
-
-  Top, the battleground list: a row each with a box, its name, the level
-  it takes, how many are queued against its team size ("7 of 10", you
-  counted when you ticked it) and how many of them are healers. A click
-  on the row ticks or unticks it; one below the level it takes says so
-  on the status line. Above it, the Healer flag ("I'm healing") that
-  rides with your queue, and Leave all.
-
-  Middle, for each battleground you ticked: how the queue stands, then
-  each guildmate queued for it (healers first), their level and class
-  from the guild roster. A click on a name opens Whisper / Invite to
-  group.
-
-  Under them, Form premade: a button for each battleground you ticked.
-  It invites everyone queued for it through Invite.players (a party of
-  five first, the rest once it is a raid); a battleground whose queue
-  takes a group of less than a team (Alterac Valley takes five) gets
-  that many and the line says so. Invite.players is a Raid leader's, so
-  the buttons are disabled for everyone else, with the reason as their
-  tooltip. Below, the chat-notice option ("Warsong Gulch has 10 - form
-  up!") and the last action's outcome.
-
-  pane.layout is where each part went (T.layout), for the tests. What is
-  shared with the Group Finder tab is ns.GroupFinderTab's.
+  TabBGFinder — the PvP page of the Group Finder: compose an LFG/LFM
+  announcement for battlegrounds (bracket, roles, how many needed) and
+  send it to guild chat only on "OGLOS /g". No queues, matching or addon
+  messages. Shares layout helpers with ns.GroupFinderTab.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...

@@ -1,28 +1,20 @@
 --[=[---------------------------------------------------------------------
   Comms — the guild addon channel: who has the addon, and the messages
-  between them.
+  between clients.
 
-  Every message uses the common transport prefix and protocol. The S tag
-  announces only presence, Guild Master capability, the sender's GUID,
-  rank-history support and activity synchronization capability. It does
-  NOT include the installed addon version. The Q tag requests presence,
-  not a version check. V packets from older clients are ignored.
+  S announces presence (Guild Master capability, GUID, rank-history and
+  activity support), never the addon version; Q asks for presence.
 
-  THE THROTTLE
+  THE THROTTLE: the client allows a short burst per prefix, then about
+  one message a second, and silently drops the rest (which looks like
+  the addon forgetting things). Everything goes through one queue that
+  spends tokens at that rate, changes first. A message holds 255 bytes,
+  so long ones travel in numbered chunks.
 
-  The client allows a short burst of addon messages per prefix and then
-  about one a second; anything beyond is dropped silently, which looks
-  like the addon forgetting things. Everything goes through one queue
-  that spends tokens at that rate, with changes at the front. A message
-  holds 255 bytes, so a long one travels in numbered chunks and is put
-  back together on the other side.
-
-  A message may name a slot: at most one message of a slot waits in the
-  queue, a newer one taking out what is left of the older, all of it or
-  the chunks still waiting (receivers drop a message whose chunks stop
-  coming, after CHUNK_TTL). For a change a newer one makes moot: an
-  attendance record committed again while messaging lockdown holds the
-  queue would otherwise go out once per commit, stale copies first.
+  SLOTS: at most one message of a slot waits in the queue; a newer one
+  replaces what is left of the older (receivers drop a message whose
+  chunks stop coming, after CHUNK_TTL). Without it, a record committed
+  again during messaging lockdown would go out once per commit.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...

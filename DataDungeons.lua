@@ -1,33 +1,18 @@
 --[=[---------------------------------------------------------------------
-  DataDungeons — the dungeons and battlegrounds the Group Finder and the
-  Battleground Finder list (design/2.0.1.md §5-§6): every current one and
-  every one announced for Forever, with level ranges and team sizes.
-  Researched 2026-10-24 (design/2.0.1-research/dungeons.md: the sources,
-  how sure each range is, what is estimated). Forever's own ranges, not
-  Classic Era's. Nothing here has been checked in game: compare it with
-  the Adventure Guide on the first day.
+  DataDungeons — the dungeons, battlegrounds and raids the finders and
+  the raid title suggestions list: level ranges and team sizes as
+  announced for Forever (not Classic Era's), researched 2026-10-24 and
+  not checked in game.
 
-  Nothing here is shared through Config's copy: the finders announce
-  over a Comms tag of their own (GroupFinder.lua), by each entry's n.
-  APPEND-ONLY, because n is what travels: never renumber, reorder or
-  delete an entry (a client one release behind would read it as another
-  dungeon); later content goes at the END of its list with the next n,
-  and catalogue goes up by one.
+  Names are English keys, shown through L. Keep n stable for each entry
+  (the finders and saved selections refer to it): add new content at
+  the end of its list.
 
-  Names are English keys, shown through L where they are drawn
-  (Locales/Locale.lua); n, not the name, is what travels. A name with
-  no translation shows as it is.
-
-  dungeons      n, name (the checklist label), short, min / max (the
-                character levels it is run at), size (players), new (new in
-                Forever), side ("Alliance" or "Horde" when the entrance is
-                that faction's), live (false: estimated or not on the beta
-                list; the checklist marks it).
-  battlegrounds n, name, short, team (players a side), min (the lowest
-                level that may queue), brackets, maxGroup (the largest group
-                the queue takes), new.
-  raids         n, name, size, live (announced with a date), opens, new.
-                Not the finders': the raid title suggestions use them.
+  dungeons      n, name, short, min / max (levels), size, new (new in
+                Forever), side (a faction's entrance), live (false: not
+                confirmed yet)
+  battlegrounds n, name, short, team, min, brackets, maxGroup, new
+  raids         n, name, size, live, opens, new
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...

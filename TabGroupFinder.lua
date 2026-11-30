@@ -1,32 +1,10 @@
 --[=[---------------------------------------------------------------------
-  TabGroupFinder — the Group Finder tab (design/2.0.1.md §5, in the Guild
-  group): the dungeon checklist, your roles, and the guildmates who
-  ticked the same dungeons. What it shows is GroupFinder.lua's.
-
-  WHAT IT SHOWS
-
-  Left, the checklist: a row per dungeon with a box, its name, the levels
-  it is run at and how many guildmates are looking for it. A click on the
-  row ticks or unticks it. It shows the dungeons at your level and for
-  your faction (a little either side of its range); "Show all levels"
-  shows the rest, and a dungeon you ticked is always shown. A dungeon
-  the beta list does not have yet (Upper Blackrock Spire) is marked with
-  a question mark after its levels and says so in its tooltip.
-
-  Right, for each dungeon you ticked: its name, how the queue stands
-  ("1 tank, 1 healer, 2 DPS - you're the 5th"), and each guildmate who
-  ticked it, with their roles, level and class (read off the guild
-  roster, not from what they announced). A click on a name opens a menu
-  with Whisper and Invite to group.
-
-  Above them, your roles (Tank, Healer, DPS: any number) and Leave all.
-  Below, the chat-notice option and the last action's outcome. A tick
-  needs a role: without one, the status line says so.
-
-  pane.layout is where each part went (T.layout), for the tests.
-  ns.GroupFinderTab (T) also holds what the Battleground Finder tab
-  shares: placing parts, the rows' boxes, the guildmate menu, the
-  names of classes.
+  TabGroupFinder — the Group Finder tab: compose an LFG/LFM announcement
+  for dungeons (ticked dungeons, your roles, roles needed) and send it to
+  guild chat only on "OGLOS /g". No queues, matching or addon messages.
+  Its pages are dungeons (here), leveling (TabLevelFinder) and PvP
+  (TabBGFinder); ns.GroupFinderTab (T) holds the layout helpers they
+  share.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...

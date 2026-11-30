@@ -1,25 +1,13 @@
 --[[---------------------------------------------------------------------
-  TabGroups — the Raid Groups tab: each raid team and who is on it.
+  TabGroups — the Raid Groups tab: each raid team and who is on it, from
+  the saved shared copy, never a builder's draft. Hidden teams show only
+  to builders, who can click a team to open it in Raid Builder.
 
-  Drawn from what is saved, never from anyone's draft: the teams and
-  their members come from the guild's shared copy (Config), so every
-  member sees the same teams, and a builder's half-finished work in Raid
-  Builder shows up here only once it is saved.
+  Before the guild has answered a first install's compare, a team says
+  its members haven't loaded and shows "?" for the count: an empty-
+  looking team that is really full would be wrong.
 
-  Hidden teams are a builder's work in progress. Only those who can build
-  see them, marked "hidden"; everyone else sees the visible ones only.
-  A builder can click a team's header to open it in Raid Builder.
-
-  A first install holds nothing until the guild has answered its first
-  compare. Until then each team says its members haven't loaded rather
-  than "nobody", and shows "?" where the count would be: an
-  empty-looking team that is really full is wrong.
-
-  2.0: every list of raid teams goes by name, A to Z (the owner's rule),
-  the number breaking a tie: the teams here, and the teams in a member's
-  tooltip. Store.groups already sorts so; the tab sorts again, so its
-  order never rests on that. A member's tooltip says whose alt they are,
-  or lists their alts, from the guild's two-sided alt links (Alts.lua).
+  Teams are listed by name, A to Z, the number breaking a tie.
 -----------------------------------------------------------------------]]
 
 local _, ns = ...
