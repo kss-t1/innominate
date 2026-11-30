@@ -440,32 +440,6 @@ function Realms.guildServers()
     return out
 end
 
---- Are two servers of one realm? By their names' rulesets when both say
---- one; else both on our guild's roster (a guild is on one realm), or the
---- same name but for a number at the end (the beta's ClassicBetaPvP and
---- ClassicBetaPvP2).
-function Realms.sameGroup(a, b)
-    local fa, fb = Realms.fold(a), Realms.fold(b)
-    if not fa or not fb or fa == "" or fb == "" then
-        return false
-    end
-    if fa == fb then
-        return true
-    end
-
-    local ra, rb = Realms.ruleset(a), Realms.ruleset(b)
-    if ra and rb then
-        return ra == rb and Realms.region(a) == Realms.region(b)
-    end
-
-    local ours = Realms.guildServers()
-    if ours[fa] and ours[fb] then
-        return true
-    end
-
-    return not ra and not rb and (fa:gsub("%d+$", "")) == (fb:gsub("%d+$", ""))
-end
-
 --- A server's realm as shown: "PvP", "RP-PvP", ..., or "?" when its name
 --- says nothing.
 function Realms.label(server)
@@ -528,14 +502,6 @@ function Realms.guildKey(guild, server)
     end
 
     return key
-end
-
---- The key a layer graph is saved under, before its faction: the realm
---- ("PvP realms"), or the server itself when its name says nothing.
-function Realms.worldKey(server)
-    server = server or ns.realm()
-
-    return groupLabel(server) or server
 end
 
 -- ---------------------------------------------------------------------

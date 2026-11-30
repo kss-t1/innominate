@@ -1911,17 +1911,6 @@ function Raid.More.unsigner(field)
     return field, bare(field)
 end
 
---- Free text on the wire (the addon request message, A): every
---- character the wire gives a meaning (% , ^ ~ = [ ]) written %XX, and
---- read back. unescape leaves a % that starts no pair as it is.
-function Raid.More.escape(text)
-    return (tostring(text or ""):gsub("[%%,%^~=%[%]]", function(c) return ("%%%02X"):format(c:byte()) end))
-end
-
-function Raid.More.unescape(text)
-    return (tostring(text or ""):gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
-end
-
 function Raid.More.encode(kind, item, t, by)
     local More = Raid.More
 

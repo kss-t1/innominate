@@ -629,12 +629,6 @@ local function undistributedIn(L)
     return n
 end
 
-function Loot.undistributed()
-    local L = current()
-
-    return L and undistributedIn(L) or 0
-end
-
 local function warn(text)
     ns.print(text, ns.C.warn)
     if RaidNotice_AddMessage and RaidWarningFrame then
@@ -1737,34 +1731,6 @@ function Loot.log(opts)
     return out
 end
 
---- The drops a character was given (assigned, traded or given), the
---- newest first: { drop, session }. forPlayer folds the character's
---- alts in.
-function Loot.forCharacter(name, alts)
-    local mine = {}
-    if alts then
-        for _, full in ipairs(ns.Alts.charactersOf(name)) do
-            mine[bare(full)] = true
-        end
-    end
-    mine[bare(name)] = true
-
-    local out = {}
-    for _, S in ipairs(Loot.sessions()) do
-        for _, drop in ipairs(S.drops) do
-            if drop.to and mine[drop.to] and (drop.state == "a" or drop.state == "t" or drop.state == "g") then
-                out[#out + 1] = { drop = drop, session = S }
-            end
-        end
-    end
-
-    return out
-end
-
-function Loot.forPlayer(name)
-    return Loot.forCharacter(name, true)
-end
-
 -- ---------------------------------------------------------------------
 -- Raid leaders' edits
 -- ---------------------------------------------------------------------
@@ -1963,63 +1929,6 @@ end
 -- ---------------------------------------------------------------------
 -- Imported corrections (1.1.0, CommunityImport)
 -- ---------------------------------------------------------------------
-
---- What one imported correction of a drop would put, by the rules of the
---- edits above, against the copy as Loot.sessions last read it (the
---- caller checks Loot.ready and calls Loot.forget once, not per drop):
---- state "g" (given, to a name: the roster's spelling or any a guest goes
---- by), "d", "b", "r" or "x" (deleted). Returns the drop's state after
---- and before ({ item, boss, state, to }), or nil and why (Loot.NOTHING:
---- it is so already). Never writes.
-function Loot.planEdit(sid, ref, state, to)
-    local S = Loot.session(sid)
-    if not S then
-        return nil, Loot.NO_SESSION
-    end
-
-    local d = S.byRef[tostring(ref)]
-    if not d then
-        return nil, Loot.NO_DROP
-    end
-    if d.deleted then
-        return nil, Loot.DELETED
-    end
-
-    if state == "g" then
-        to = type(to) == "string" and clean(bare(to), 64) or ""
-        if to == "" then
-            return nil, Loot.BAD_TO
-        end
-        if d.to == to and (d.state == "a" or d.state == "t" or d.state == "g") then
-            return nil, Loot.NOTHING
-        end
-    elseif state == "d" or state == "b" or state == "r" or state == "x" then
-        to = nil
-    else
-        return nil, Loot.BAD_STATE
-    end
-
-    if state == d.state and to == d.to then
-        return nil, Loot.NOTHING
-    end
-
-    return { item = d.item, boss = d.boss, state = state, to = to }, stateCopy(d)
-end
-
---- The drop's edit (U) and its audit entry (Z) for that change, as the
---- edits above put them, for one Config.putMany: two { key, item }; or
---- nil when no audit key can be had (our own name not known yet).
-function Loot.editEntries(sid, ref, after, before, reason)
-    local Config = ns.Config
-    local ukey = Config.lootEditKey(sid, ref)
-    local zkey = Config.newAuditKey(sid, ref)
-    if not ukey or not zkey then
-        return nil
-    end
-
-    return { ukey, { item = after.item, boss = after.boss, state = after.state, to = after.to } },
-        { zkey, { after = stateCopy(after), before = before, reason = clean(reason or "", Config.limits.reason) } }
-end
 
 -- ---------------------------------------------------------------------
 -- The export

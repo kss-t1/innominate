@@ -1430,22 +1430,6 @@ local function buildScroll(pane)
     scroll:SetScript("OnScrollRangeChanged", syncBar)
 end
 
---- A tooltip on hover: a title, then wrapped lines (a function of
---- nothing returning them is read at each hover).
-local function tooltip(frame, title, lines)
-    frame:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(title, 1, 1, 1)
-        for _, line in ipairs(type(lines) == "function" and lines() or lines) do
-            GameTooltip:AddLine(line, S.colour.text[1], S.colour.text[2], S.colour.text[3], true)
-        end
-        GameTooltip:Show()
-    end)
-    frame:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-    end)
-end
-
 local function build(pane)
     buildScroll(pane)
 

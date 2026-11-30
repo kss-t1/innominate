@@ -192,26 +192,6 @@ function Store.clean(s, max)
     return s
 end
 
---- A chat message as typed (1.3.6's addon request message): its commas
---- and the like kept, a chat escape's | and control characters taken
---- out, spaces run together, cut to max characters (200 when not given)
---- and to the 255 bytes a whisper holds.
-function Store.cleanMessage(s, max)
-    s = clientString(s) or ""
-
-    s = s:gsub("[|%c]", " ")
-    s = s:gsub("%s+", " ")
-    s = s:match("^%s*(.-)%s*$")
-    local n = max or 200
-    s = cutChars(s, n)
-    while #s > 255 do
-        n = n - 1
-        s = cutChars(s, n)
-    end
-
-    return (s:match("^(.-)%s*$"))
-end
-
 --- Case-folded for comparing names: ASCII A-Z to a-z, and the two-byte
 --- UTF-8 Latin-1 capitals (C3 80 to C3 9E, except C3 97, the
 --- multiplication sign) to their small letters. A byte map of its own:

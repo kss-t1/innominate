@@ -133,7 +133,6 @@
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
-local L = ns.L
 
 local Attendance = {}
 ns.Attendance = Attendance

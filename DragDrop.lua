@@ -76,7 +76,6 @@ local GHOST_X, GHOST_H, GHOST_PAD = 16, 22, 8
 
 local targets = {}     -- in the order registered: { frame, opts, state, tint }
 local byFrame = {}     -- frame -> its entry in targets
-local areas   = {}     -- scroll frames to auto-scroll besides the clip frames: { scroll, scope }
 
 local drag             -- the drag on now: { payload, source, list }
 local guard = false    -- list rows ignore their clicks while true
@@ -259,8 +258,7 @@ end
 -- Auto-scroll
 -- ---------------------------------------------------------------------
 
---- The scroll areas of the tab on screen: its targets' clip frames, and
---- those registered with DragDrop.scrollArea.
+--- The scroll areas of the tab on screen: its targets' clip frames.
 local function scrollAreas()
     local scope, seen, out = currentScope(), {}, {}
 
@@ -273,9 +271,6 @@ local function scrollAreas()
 
     for _, entry in ipairs(targets) do
         add(entry.opts.clip, entry.opts.scope)
-    end
-    for _, a in ipairs(areas) do
-        add(a.scroll, a.scope)
     end
 
     return out
@@ -466,22 +461,6 @@ function DragDrop.target(frame, opts)
     end
 
     return frame
-end
-
---- A scroll frame (with .child, as UI.newList's and S.scrollTo's) that
---- auto-scrolls during a drag on its tab (opts.scope), besides the clip
---- frames targets name.
-function DragDrop.scrollArea(scroll, opts)
-    for _, a in ipairs(areas) do
-        if a.scroll == scroll then
-            a.scope = opts and opts.scope
-
-            return scroll
-        end
-    end
-    areas[#areas + 1] = { scroll = scroll, scope = opts and opts.scope }
-
-    return scroll
 end
 
 --- Start a drag carrying payload, from the frame source (a list row) of
