@@ -509,14 +509,14 @@ frame:SetScript("OnEvent", function(_, event, ...)
     end
 end)
 
--- 1.6.7: defer non-urgent background work while fighting, drain gradually.
+-- Defer non-urgent background work while fighting, drain gradually.
 ns.Performance = {}
 function ns.Performance.inCombat()
     return (InCombatLockdown and InCombatLockdown())
         or (UnitAffectingCombat and UnitAffectingCombat("player")) or false
 end
 
--- 1.9.16: passive operation timings plus optional, bounded hitch diagnostics.
+-- Passive operation timings plus optional, bounded hitch diagnostics.
 -- No additional guild queries, no automatic GC, no full-time OnUpdate.
 -- The frame interval is NOT a CPU usage percentage or proof of causation.
 local perfRows, perfSlow = {}, {}
@@ -1160,7 +1160,7 @@ function ns.onChange(fn)
     listenerLabels[#listeners] = callbackLabel("Notify", fn, #listeners)
 end
 
--- (1.4.1) Whether everything behind the coming round was Config's items
+-- Whether everything behind the coming round was Config's items
 -- changing (ns.notify("items")), and nothing else: the roster, the rank
 -- history, our rights and the rest notify plainly. Config skips its
 -- check of every item's author on such a round unless the perms moved.

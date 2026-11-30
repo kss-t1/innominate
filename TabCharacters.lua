@@ -1,8 +1,6 @@
--- INNOMINATE: detailed 1.9.25 My Characters (from 1.10.1), without raid/attunement subviews.
 --[=[---------------------------------------------------------------------
-  TabCharacters — detailed 1.9.25 account character list, profession
-  summaries, two-sided alt links and main selector. The raid and
-  attunement subviews of FULL 1.0.1 are not part of this tab yet.
+  TabCharacters — this account's characters, their professions, their
+  alt links, and the main selector.
 
   MY CHARACTERS
 
@@ -500,8 +498,6 @@ local function characterRows(e, ctx)
     return rows
 end
 
--- ---------------------------------------------------------------------
--- The guild attunement matrix (FULL 1.0.1) is not part of this tab yet.
 
 local columnsKey
 

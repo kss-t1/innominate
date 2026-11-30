@@ -1,4 +1,4 @@
--- INNOMINATE v1.5.27: recruitment, welcome messages and guild chat badges.
+-- Recruitment, welcome messages and guild chat badges.
 -- All management settings are GM-authored and mirrored over GUILD addon messages.
 -- Saved ad macros are local to the player's account, not broadcast.
 local _, ns = ...

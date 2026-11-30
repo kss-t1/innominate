@@ -840,13 +840,13 @@ function C.report()
             local st, sum = ns.Config.stamps(), ns.Config.summary()
             ns.print(string.format("Dane: %d grup raidowych, %d rol.",
                 n(liveGroups(st.groups)), n(st.roles)))
-            -- 2.0: the raid events and what hangs off them, the alt
+            -- The raid events and what hangs off them, the alt
             -- links, and what the whole copy weighs: a first install is
             -- sent all of it, at about a message a second.
             ns.print(string.format(L["raids: %d events (%d upcoming, %d cancelled), %d signups, %d lineup places, %d attendance records, %d finalized; %d alt links."],
                 n(st.events), n(sum.raidsUpcoming), n(st.cancelled), n(st.signups), n(st.lineup),
                 n(st.records), n(st.finals), n(st.links)))
-            -- 2.0.1: loot history, professions, craft requests.
+            -- Loot history, professions, craft requests.
             ns.print(string.format(L["loot: %d sessions, %d drops, %d edits, %d audit entries; %d professions; craft requests: %d (%d open), %d claims."],
                 n(st.lootSessions), n(st.drops), n(st.lootEdits), n(st.audits),
                 n(st.professions), n(st.requests), n(st.requestsOpen), n(st.craftClaims)))

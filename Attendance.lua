@@ -1279,7 +1279,7 @@ local finalizing = { dirty = true, next = 0 }
 -- Events
 -- ---------------------------------------------------------------------
 
--- 1.9.11: one adaptive clock rather than a permanently active 5s ticker.
+-- One adaptive clock rather than a permanently active 5s ticker.
 -- Raid roster events wake it immediately; reminders and Config sync live
 -- in their own modules and are not paused by this attendance optimization.
 local clockGeneration, clockDue = 0, nil

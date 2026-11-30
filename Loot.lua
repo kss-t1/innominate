@@ -98,8 +98,7 @@ Loot.STATES = translated({
     d = ns.Lkey("Disenchanted"), b = ns.Lkey("Banked"), r = ns.Lkey("Rotted"), x = ns.Lkey("Deleted"),
 })
 
--- The refusals stay English (they are compared: CommunityImport, the
--- tests); the screen shows them as L[why].
+-- The refusals are English keys; the screen shows them as L[why].
 Loot.NOT_IN_GUILD  = ns.Lkey("You are not in a guild.")
 Loot.NOT_READY     = ns.Lkey("The guild hasn't answered yet. Try again in a moment.")
 Loot.NOT_ON_ROSTER = ns.Lkey("The guild roster hasn't loaded yet. Try again in a moment.")
@@ -1299,7 +1298,7 @@ local function look()
     Loot.tick()
 end
 
--- 1.9.11: adaptive raid-loot clock. No full session scan every 5 seconds
+-- Adaptive raid-loot clock. No full session scan every 5 seconds
 -- while questing or doing PvP, but unfinished session/flags still retry.
 local lootClockGeneration, lootClockDue = 0, nil
 local function lootInterval()
@@ -1829,9 +1828,6 @@ function Loot.setThreshold(quality, cb)
     end)
 end
 
--- ---------------------------------------------------------------------
--- Imported corrections (1.1.0, CommunityImport)
--- ---------------------------------------------------------------------
 
 -- ---------------------------------------------------------------------
 -- The export

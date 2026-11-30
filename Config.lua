@@ -1046,7 +1046,7 @@ local function normalize(key, raw, wire)
                 or (raw.team ~= nil and not (team and isInt(team, 1, MAX_GROUPS))) or title == "" then
                 return nil
             end
-            -- (1.1.0) The site's id, for an event made on forevercommunity.org.
+            -- The site's id, for an event made on forevercommunity.org.
             if raw.site ~= nil and not Raid.siteOk(raw.site) then
                 return nil
             end
@@ -1067,7 +1067,7 @@ local function normalize(key, raw, wire)
 
         if kind == "N" then
             -- The key holds the character, and only it signs itself up:
-            -- stored in its author's spelling. (1.1.0) Or a signup made on
+            -- stored in its author's spelling. Or a signup made on
             -- forevercommunity.org (via "site"), written by a Raid leader
             -- for the player: the key's character is never its author
             -- then, may be named without realm, and brings itself.
@@ -1239,14 +1239,14 @@ function Raid.encodeRaid(kind, item, t, by, nm)
             return table.concat({ "E", item.id, t, by, "-", creator }, ",")
         end
 
-        -- (1.1.0) The site's id follows the series after a "~".
+        -- The site's id follows the series after a "~".
         return table.concat({ "E", item.id, t, by, ("%d"):format(item.at - created), ("%d"):format(item.dur),
             ("%d"):format(item.size), item.team and ("%d"):format(item.team) or "-", item.cancelled and "c" or "o",
             (item.series or "-") .. (item.site and ("~" .. item.site) or ""), creator, item.title, item.note or "" }, ",")
     end
 
     if kind == "N" then
-        -- (1.1.0) A site signup's author signs as <by>=<the character>:
+        -- A site signup's author signs as <by>=<the character>:
         -- the character as our roster has it, server and all, so that every
         -- client keys it as the same one of two members who share a name
         -- (1.2.0 takes the server off). Without it in what is compared.
@@ -1423,7 +1423,7 @@ function Raid.decodeRaid(kind, rest)
             return nil
         end
 
-        -- (1.1.0) The series, then "~" and the site's id when it has one.
+        -- The series, then "~" and the site's id when it has one.
         local site
         series, site = series:match("^([^~]+)~?(.*)$")
         if not series then
@@ -1440,7 +1440,7 @@ function Raid.decodeRaid(kind, rest)
     if kind == "N" then
         local status, role, at, before, bring, note =
             tail:match("^([ymln]),([THD%-]),(%-?%d+),([^,]+),([^,]+),(.*)$")
-        -- (1.1.0) A site signup: <by>=<the character>, a Raid leader's for
+        -- A site signup: <by>=<the character>, a Raid leader's for
         -- the player; the key is the character's. The character comes
         -- with its server (1.2.0 sends it without), so a leader who shares
         -- a name with the player on another server is told apart: only a
@@ -2261,7 +2261,7 @@ local function newer(key, a, b)
         return true
     end
 
-    -- (1.1.0) A signup its player made in game always wins over one a
+    -- A signup its player made in game always wins over one a
     -- Raid leader imported for them from forevercommunity.org, whatever
     -- their stamps. (Only a signup has via.)
     if a.via ~= b.via then
@@ -2300,7 +2300,7 @@ local function wipedBy(key, item, at)
         return made ~= nil and made <= at
     end
 
-    -- 2.0.1: a loot session and its edits and audit entries by the
+    -- A loot session and its edits and audit entries by the
     -- session's created, a craft request and its claims by the request's.
     local family = Raid.More.familyOf(kind, which)
     if family then
@@ -2458,7 +2458,7 @@ end
 
 function Config.performanceRevision() return Raid.performanceRevision or 0 end
 
--- v1.9.25: caches are session-local, never written to SavedVariables.
+-- Caches are session-local, never written to SavedVariables.
 -- Derived key lists are invalidated on every mutation; callbacks may
 -- mutate Config while iterating, so callers always receive a stable list.
 Raid.readCache = {
@@ -2502,7 +2502,7 @@ local function prune()
     return any
 end
 
--- v1.9.38: a digest may be requested from a coroutine while a large
+-- A digest may be requested from a coroutine while a large
 -- guild snapshot needs expiration cleanup. The old prune() executes its
 -- entire table walk without yielding. Plan removals first,
 -- then commit only if the exact revision and held epoch are unchanged.
@@ -3188,7 +3188,7 @@ local function mayAuthor(key, by, item, at)
         return false, Raid.NOT_RAIDS
     end
 
-    -- (1.1.0) A signup made on forevercommunity.org: a Raid leader's, for
+    -- A signup made on forevercommunity.org: a Raid leader's, for
     -- the player the key names.
     if kind == "N" and type(item) == "table" and item.via == "site" then
         if Store.can(by, "raids") then
@@ -3397,7 +3397,7 @@ local function canon(key, item)
     elseif kind == "E" and item.creator then
         item.creator = c(item.creator) or item.creator
     elseif kind == "N" and item.via then
-        -- (1.1.0) A site signup: the player as our roster spells them;
+        -- A site signup: the player as our roster spells them;
         -- a name two members share, sent without its server (by 1.2.0),
         -- as it came: completing it would make it our own server's
         -- namesake's here and another's elsewhere.
@@ -3871,7 +3871,7 @@ end
 --- before this session's first compare has had its answers: adopting
 --- re-stamps an item now, and a copy saved last session could otherwise
 --- be stamped over a newer version still on its way to us.
--- 1.9.24: bounded and deduplicated background GM adoption audit.
+-- Bounded and deduplicated background GM adoption audit.
 -- Routine roster-status or Config traffic must NOT cancel an in-flight scan
 -- or restart a full scan every 0.5 seconds. Real authority changes still
 -- invalidate a running plan. Manual permissions edits keep the synchronous
@@ -3969,7 +3969,7 @@ local function adoptOrphans()
     end
     step = function()
         if not stillAuthorized() then cancel(); return end
-        -- 1.9.35: Run small audit slices during combat as well; never
+        -- Run small audit slices during combat as well; never
         -- accumulate a batch for PLAYER_REGEN_ENABLED.
         sliceStarted = nowMs()
         local started = ns.Performance and ns.Performance.begin and ns.Performance.begin()
@@ -4045,7 +4045,7 @@ end
 --- has since set them aside as their author left or lost the right):
 --- without them, it would make over the item a removal took down, and
 --- undo the removal everywhere, or never hear of a live item at all.
--- v1.9.36: Build a cached, sorted per-bucket key index only when a reply
+-- Build a cached, sorted per-bucket key index only when a reply
 -- needs it. It is local to this client's session and never sent or saved.
 -- Old clients keep the exact same bucket choice, key order and wire format.
 Raid.answerBucketIndex = nil
@@ -4338,7 +4338,7 @@ end
 --- Send asker the next bucket we still differ in, then wait for it to
 --- leave before the next: an answer heard meanwhile may make the rest
 --- unnecessary (onAnswer takes them out of p.buckets).
--- 1.9.35 LITE: One cooperative scheduler for the three historical Config
+-- One cooperative scheduler for the three historical Config
 -- synchronization lanes (incoming answers, incoming asks, outgoing answers),
 -- plus the GM adoption-audit coroutine.
 -- Always runs in combat; no post-combat burst, catch-up multiplier or drops.
@@ -4580,7 +4580,7 @@ local function decodeAll(texts, sender, ownOnly)
     local sliceAt = (type(debugprofilestop) == "function" and debugprofilestop()) or GetTime() * 1000
 
     for i, text in ipairs(texts) do
-        -- v1.9.29: normally at most 2 records per slice; time-budgeted on every record.
+        -- Normally at most 2 records per slice; time-budgeted on every record.
         -- One individual record remains atomic for compatibility.
         -- Never discard or reorder incoming records.
         if i > 1 and Raid.maySlice() then
@@ -4736,7 +4736,7 @@ local function onChange(payload, sender, channel)
     end
 end
 
--- 1.9.27: Y arrives on CHAT_MSG_ADDON. Never compute all 16 bucket
+-- Y arrives on CHAT_MSG_ADDON. Never compute all 16 bucket
 -- digests in the chat event: that previously produced ~45 ms Comms Y
 -- callbacks when the cache was cold. One latest request per sender is
 -- kept; each worker coroutine can yield during digest generation.
@@ -4752,7 +4752,7 @@ function Raid.processAsk(job, serial, theirs)
         if digestOf(b) ~= theirs[b] or (gm and heldIn(b)) then
             different[b] = true
         end
-        -- 1.9.29: spread digest/held checks over smaller pieces so one
+        -- Spread digest/held checks over smaller pieces so one
         -- ask-worker resume does not compare four buckets at once.
         if b % 2 == 1 and Raid.maySlice() then coroutine.yield() end
         if job.guild ~= ns.guildKey() then return end
@@ -5514,7 +5514,7 @@ end
 --- Compare our copy with everyone online (Y). False if nothing was sent.
 --- Comms.refresh calls it: the Refresh button, /fg refresh, and
 --- joining a guild mid-session.
--- 1.9.35: Prepare full comparisons incrementally even when fighting.
+-- Prepare full comparisons incrementally even when fighting.
 -- Never calculate all 16 bucket digests on the event handler's stack.
 Raid.compareWorker = nil
 function Config.request()
@@ -5739,7 +5739,7 @@ end
 --- entries (Z); a request's id, the request (O) or its claims (I); a
 --- character's name without realm, its professions (S).
 --- which and who are keyKind's (Config.keyKind).
--- v1.9.25: keep a sorted key index per kind, like ForeverGuild's
+-- Keep a sorted key index per kind, like ForeverGuild's
 -- Raid.kindKeys; never persist it. Invalidation happens for every edit,
 -- expired record, guild switch, and bulk adoption.
 function Raid.kindKeys(kind, id)
@@ -5829,7 +5829,7 @@ function Raid.prepare(key, raw, me)
     -- Who may write it is the key's and the rights' to say (another
     -- character's signup, a record of someone else's, no Raid leader
     -- right), before anything in it is looked at: but for a signup's
-    -- via, which says whose it may be (1.1.0).
+    -- via, which says whose it may be.
     local may, whyNot = mayAuthor(key, me, { via = raw.via })
     if not may then
         return nil, whyNot
@@ -5853,7 +5853,7 @@ function Raid.prepare(key, raw, me)
         if item.creator == nil then
             item.creator = current and current.creator or me
         end
-        -- (1.1.0) An edit made in game keeps the site's id.
+        -- An edit made in game keeps the site's id.
         if item.site == nil and current then
             item.site = current.site
         end
@@ -5890,7 +5890,7 @@ function Raid.prepare(key, raw, me)
         return nil, Raid.GONE_ITEM
     end
 
-    -- (1.1.0) A player's own signup is never replaced by one imported
+    -- A player's own signup is never replaced by one imported
     -- for them: no client would take it (newer).
     if norm.via and current and not current.via then
         return nil, Raid.OWN_SIGNUP
@@ -6096,7 +6096,7 @@ function Config.put(key, item, cb, opts)
     })
 end
 
--- Lite 1.10.1: repeat only this character's existing, authorized alt link.
+-- Repeat only this character's existing, authorized alt link.
 -- In 1.10.0 a local L was sometimes marked as "published" even though
 -- pauseTransfersWhenHidden prevented the actual C packet from leaving.
 -- A compact rebroadcast makes peers missing this link converge without
@@ -6335,7 +6335,7 @@ Raid.cpuAnswerQueue = { jobs = {}, head = 1, tail = 0, active = false, thread = 
     duplicate = 0, peak = 0, bytes = 0, peakBytes = 0, processed = 0,
     errors = 0, maxWait = 0, pendingBySender = {},
     enqueued = 0, slices = 0,
-    -- v1.9.28: all measurements below are local only (never put on wire).
+    -- All measurements below are local only (never put on wire).
     ticks = 0, budgetStops = 0, maxTickMs = 0, maxSliceMs = 0,
     peakSteps = 0, longSlices = 0, completeDuringTick = 0 }
 
@@ -6533,7 +6533,7 @@ end)
 -- item's author may now check out, and on the GM's client an item's
 -- author may no longer.
 --
--- (1.4.1) A round for item changes alone (ns.notifiedItemsOnly) skips
+-- A round for item changes alone (ns.notifiedItemsOnly) skips
 -- the check of every item's author when the copy, the perms and we are
 -- the same as at the last check: what came since was checked as it came
 -- in, and only the perms among the items decide who may author the
@@ -6595,7 +6595,7 @@ ns.onChange(function()
     -- Presence-only notifications require no Config audit.
     if ns.notifiedLightOnly and ns.notifiedLightOnly() then return end
     Raid.performanceFull = (Raid.performanceFull == true) or not ns.notifiedItemsOnly()
-    -- 1.9.35: Coalesce even outside combat; perform one maintenance pass
+    -- Coalesce even outside combat; perform one maintenance pass
     -- in the existing Smooth Sync scheduler. There is no combat gate or
     -- special catch-up after combat ends.
     if Raid.maintenancePending then return end

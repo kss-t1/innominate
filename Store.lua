@@ -217,7 +217,7 @@ function Store.fold(s)
         return s
     end
 
-    -- Two pattern passes, not a table and a string per byte (1.4.1).
+    -- Two pattern passes, not a table and a string per byte .
     -- No capital in the first pattern is a byte of a two-byte letter,
     -- and "\195" followed by a byte of the range is always one letter.
     return (s:gsub("[A-Z]", FOLD_ASCII):gsub("\195[\128-\150\152-\158]", FOLD_LATIN))
@@ -254,9 +254,7 @@ end
 
 --- A tag as one short string: role (or -), group digits, grant letters.
 --- "" for no tag. What the export and the change detection compare.
---- Only the b and e grants, on purpose: this is the export's tag format
---- (docs/14), and the bounty and excommunication rights (p, m, x) are
---- not part of it.
+--- Only the b and e grants, on purpose: this is the export's tag format.
 function Store.tagBody(tag)
     if type(tag) ~= "table" then
         return ""
@@ -1045,7 +1043,7 @@ local ANSWER_STEP   = 3             -- seconds between answerers, by their place
 local ANSWER_PLACES = 4             -- from this place on, a client answers only if nobody else has
 local MAX_ENTRIES   = 3000          -- in one message: past any guild's history
 
--- 1.10.0: history H messages may carry thousands of rank transitions.
+-- History H messages may carry thousands of rank transitions.
 -- An ordinary short rank change remains synchronous for prompt security;
 -- full-history answers/digests are processed in a single ordered worker.
 -- The received wire format, permission checks and merge rules stay intact.
@@ -2194,9 +2192,8 @@ function Store.isGM(fullName)
 end
 
 --- Does the perms' rank set hold this rank (as laid out now)? None does
---- while there are no perms, and perms saved before 1.1 have no bounty or
---- excommunication sets at all. A set saved before a rank moved holds
---- the rank where it was then.
+--- while there are no perms. A set saved before a rank moved holds the
+--- rank where it was then.
 local function ranked(p, set, rankIndex)
     if p == nil or type(p[set]) ~= "table" then
         return false

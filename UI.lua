@@ -50,7 +50,7 @@ local SCREEN_MARGIN = 20
 
 local TICK_SECONDS = 5
 
--- (1.4.1) The tabs whose redraw is costly and whose clock-driven text
+-- The tabs whose redraw is costly and whose clock-driven text
 -- moves by the minute at the finest: on the ticker they redraw every
 -- CALM_SECONDS, unless the mouse has been over the window within
 -- ACTIVE_SECONDS (a status line then clears on time, a countdown moves
@@ -112,7 +112,7 @@ for i, g in ipairs(GROUPS) do
     GROUP_RANK[g.key] = i
 end
 
--- 1.3.5: the order inside a group, by tab id, for the tabs listed here;
+-- The order inside a group, by tab id, for the tabs listed here;
 -- the rest of a group comes after them, A to Z.
 local ORDER = {
     statistics = 0, characters = 1, roster = 2, groupfinder = 3, professions = 4, rankings = 5,
@@ -545,7 +545,7 @@ function List:SetColumns(columns)
     end
 end
 
--- 1.10.0: Opt-in virtual rows for giant read-only lists (Rankingi Zakonu).
+-- Opt-in virtual rows for giant read-only lists (Rankingi Zakonu).
 -- Rows outside the viewport keep their data in self.rows; only a small fixed
 -- pool of frames/fonts is created, so a 500-member guild isn't 500 UI rows.
 -- The scrolling child still has the FULL height for the existing scrollbar.
@@ -1578,7 +1578,7 @@ local function build()
     window.tabButtons, window.panes = {}, {}
     window.tabLayout = {}
 
-    -- v1.5.17: the art has a fixed native aspect ratio, so the handle
+    -- The art has a fixed native aspect ratio, so the handle
     -- scales every element uniformly instead of stretching the banner.
     ns.settings.windowSize = nil
     window:SetSize(DEFAULT_W, DEFAULT_H)
@@ -1615,14 +1615,14 @@ local function build()
     band:SetPoint("TOPRIGHT", window, "TOPRIGHT", -1, -1)
     band:SetHeight(HEADER_H - 1)
     band:SetTexture("Interface\\AddOns\\Innominate\\Assets\\Banner.tga")
-    -- v1.5.10: native 1168x89 user artwork is stored without scaling
+    -- Native 1168x89 user artwork is stored without scaling
     -- at top-left of a 2048x128 RGBA TGA. Draw only the 1168x89 region;
     -- this avoids the text and character distortion of previous banners.
     band:SetTexCoord(0, 1168 / 2048, 0, 89 / 128)
     band:SetVertexColor(1, 1, 1, 0.99)
     window.headerBand = band
 
-    -- INNOMINATE 1.4.8: the complete banner includes the phoenix and
+    -- The complete banner includes the phoenix and
     -- entire ornate wordmark. Do not draw a second phoenix or title on top.
     -- Header stays one texture to prevent overlapping labels / cut-off art.
 
@@ -1743,7 +1743,6 @@ local function build()
     end)
     window.refreshButton = refresh
 
-    window.musicButton = nil
     window.footer = S.text(window.footerFrame or window, "", true)
     window.footer:SetPoint("LEFT", window.footerFrame or window, "LEFT", 12, 0)
     window.footer:SetPoint("RIGHT", refresh, "LEFT", -14, 0)
@@ -1842,9 +1841,6 @@ local function build()
             UI.tick()
         end)
         lastActive = GetTime()
-        if self.musicButton and ns.Music then
-            self.musicButton:SetText(ns.Music.playing and "Wylacz klimat" or "Wlacz klimat")
-        end
 
         -- A fresh opening: the remembered tab if it is shown, else the
         -- first one, quietly (see settle).
@@ -1881,7 +1877,7 @@ local function build()
         pending = nil
     end)
 
-    -- v1.5.15: GuildAtlas-style outer border must be on a SEPARATE
+    -- GuildAtlas-style outer border must be on a SEPARATE
     -- overlay. The ordinary SetBackdrop() on the window is under the
     -- opaque banner and green content surfaces, so its ornament disappears.
     -- This edge-only, mouse-transparent overlay is drawn above those
@@ -2045,9 +2041,6 @@ function UI.refresh()
         window.refreshButton:SetShown(not (current and (current.def.id == "characters" or current.def.id == "roster")))
     end
     window.footer:SetText(footerText())
-    if window.musicButton and ns.Music then
-        window.musicButton:SetText(ns.Music.playing and "Wylacz klimat" or "Wlacz klimat")
-    end
 
     local e = current
     if e and e.built and not e.broken and not e.waiting and e.def.refresh then
@@ -2137,16 +2130,7 @@ end)
 -- Commands
 -- ---------------------------------------------------------------------
 
--- 2.0: "raids" is Raid Signups now (it was an alias of Raid Groups, which
--- "teams" now is), and "attendance" the Attendance tab.
--- 2.0.1: My Characters ("characters", which opened the roster's Your
--- characters card before; "alts" still does), Professions ("prof"), the
--- Group Finder ("finder"), Loot History ("loot") and the BG Finder ("bg"),
--- and Settings ("settings", or "options"; both used to open the Guild
--- Manager, whose This client section moved there), and the Guild Bank
--- ("bank").
--- 1.1.0: forevercommunity.org's Export ("exportall": /fg export is still the
--- raid groups for systematic.gg) and Import.
+-- Commands that open the tab of the same id. Keep README.md's table in step.
 local TAB_COMMANDS = {
     manager = true, characters = true, roster = true, statistics = true, prof = true,
     finder = true, bg = true, settings = true, optimization = true,
@@ -2174,7 +2158,6 @@ local ALIASES = {
 }
 
 -- Commands other files own (UI.command): name -> fn(rest, whole message).
--- 2.0.1: Layers ("layers", and "hop") has subcommands of its own.
 local commands = {}
 
 --- Make /fg <name> run fn(rest, msg): rest is what follows the name,
@@ -2184,8 +2167,7 @@ function UI.command(name, fn)
     commands[name] = fn
 end
 
---- The tab a command names: its id, else the tab whose short label it is
---- ("claims" for Manage Bounties).
+--- The tab a command names: its id, else the tab whose short label it is.
 local function tabFor(cmd)
     if byId[cmd] then
         return cmd

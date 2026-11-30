@@ -239,7 +239,7 @@ local lastFailure
 -- explanation in its place): together, whether a failure is seen there.
 local rosterPane
 
--- 1.9.20: Guild Roster is a deliberately relaxed display. Data in the
+-- Guild Roster is a deliberately relaxed display. Data in the
 -- authoritative Store remains current for permission checks; this tab may
 -- display online/ranks/new members up to 60 seconds late. No private ticker.
 local ROSTER_VIEW_INTERVAL = 60

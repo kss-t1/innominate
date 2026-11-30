@@ -1,4 +1,4 @@
--- INNOMINATE 1.9.19: Group Finder is ONLY a local /g announcement composer.
+-- Group Finder is ONLY a local /g announcement composer.
 -- No LFG network tags, receiving, matching, notification, ticker or automatic requests.
 local _, ns = ...
 local GF = {}

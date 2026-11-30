@@ -301,8 +301,8 @@ end
 --- raid event
 --- or anything of one. Not the alt links: Remove all takes them too, but
 --- every character logged in publishes its own again at once (the Guild
---- Master's among them, design/2.0.md §2), so counting them would leave
---- the button on for good. 2.0.1: the loot history (sessions, edits,
+--- Master's among them), so counting them would leave the button on for
+--- good. The loot history (sessions, edits,
 --- audit entries), the loot threshold, craft requests and claims; not
 --- professions, which each character publishes again as it does its alt
 --- link.
@@ -1447,7 +1447,7 @@ local function build(pane)
         grantCols  = { unpack(G_X) },
         grantColW  = G_W,
         grantOrder = { unpack(GRANT_ORDER) },
-        -- 2.0: where a linked alt's line starts its note, and how many
+        -- Where a linked alt's line starts its note, and how many
         -- alt lines show before the list waits.
         altNote    = G_X0,
         altsShown  = ALTS_SHOWN,

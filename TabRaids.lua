@@ -193,7 +193,7 @@ local TEXT = localized({
     announced     = ns.Lkey("Announced in guild chat."),
     notAnnounced  = ns.Lkey("Guild chat didn't take the line just now: try again in a moment."),
     chatLocked    = ns.Lkey("Chat is locked during this fight: announce it once the fight is over."),
-    -- 1.1.0: a signup a Raid leader imported from forevercommunity.org.
+    -- A signup a Raid leader imported from forevercommunity.org.
     site          = ns.Lkey("site"),
     fromSite      = ns.Lkey("Signed up on forevercommunity.org, put in by %s. Their own signup in game replaces it."),
 })
@@ -2017,7 +2017,7 @@ local function buildForm(root, w)
     f:Hide()
 end
 
--- v1.5.31: Lua lexical-scope fix. The "Grupy..." callback below must
+-- Lua lexical-scope fix. The "Grupy..." callback below must
 -- capture this local declaration, not look up an undefined global.
 local makeTeamsFromConfirmed, createEmptyRaidGroups, createReserveGroup
 

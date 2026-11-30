@@ -347,7 +347,7 @@ local function faction()
     return "neutral"
 end
 
---- The export document (docs/14), from the stored data as of now.
+--- The export document, from the stored data as of now.
 function Export.build()
     local Store = ns.Store
 

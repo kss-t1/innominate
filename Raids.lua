@@ -258,7 +258,7 @@ local function newerSignup(a, b)
     if not b then
         return true
     end
-    -- (1.1.0) The player's own, made in game, before one made for them on
+    -- The player's own, made in game, before one made for them on
     -- forevercommunity.org, as Config keeps them.
     if a.via ~= b.via then
         return a.via == nil
@@ -1004,99 +1004,6 @@ function Raids.remove(id, cb, permanent)
     end
 
     return ns.Config.put(ns.Config.eventKey(id), { removed = true }, cb)
-end
-
--- ---------------------------------------------------------------------
--- Imported raids (1.1.0, CommunityImport)
--- ---------------------------------------------------------------------
-
---- How many events are not over and not cancelled at now: what the cap
---- of 40 counts, for an import that makes several.
-function Raids.openCount(now)
-    return openCount(now or ns.now())
-end
-
---- Raids.eventOf for the importer: the event held for id, or nil.
-function Raids.held(id)
-    return eventOf(id)
-end
-
---- What an imported raid would put, by this file's rules for our own
---- edits (create, edit, cancel): def = { title, at, dur, size, note,
---- cancelled, site, team (a raid group's id or nil, checked by the
---- caller: it knows the groups the same import makes) }; e the event
---- held for its site id, or nil for a new one. Returns the E item to put
---- and "new", "changed" or "cancelled"; nil and "same" when there is
---- nothing to put (as held; or cancelled, and not held at all); or nil
---- and why not. Never writes, and never counts the cap (the caller adds
---- up its new ones against Raids.openCount).
-function Raids.planEvent(def, e, now)
-    now = now or ns.now()
-
-    local f, bad = fields({ title = def.title, at = def.at, dur = def.dur, size = def.size, note = def.note or "",
-        team = false }, e)
-    if not f then
-        return nil, bad
-    end
-    f.team = def.team
-
-    if not e then
-        if def.cancelled then
-            return nil, "same"
-        end
-        if f.at + f.dur * 60 <= now then
-            return nil, Raids.PAST
-        end
-        if f.at > now + AHEAD then
-            return nil, Raids.BAD_AHEAD
-        end
-
-        local item = eventItem(f, nil, false)
-        item.site = def.site
-
-        return item, "new"
-    end
-
-    if e.cancelled then
-        if def.cancelled then
-            return nil, "same"
-        end
-
-        return nil, Raids.CANCELLED
-    end
-
-    if def.cancelled then
-        if over(e, now) then
-            return nil, Raids.OVER
-        end
-
-        return eventItem(e, e.series, true), "cancelled"
-    end
-
-    if f.title == e.title and f.at == e.at and f.dur == e.dur and f.size == e.size and f.team == e.team
-        and f.note == (e.note or "") then
-        return nil, "same"
-    end
-    if over(e, now) then
-        return nil, Raids.OVER
-    end
-
-    if f.at ~= e.at then
-        if now >= e.at then
-            return nil, Raids.STARTED
-        end
-        if math.abs(f.at - e.at) > MAX_MOVE and hasParts(e.id) then
-            return nil, Raids.TOO_FAR
-        end
-        if f.at < e.created - EARLY or f.at > e.created + AHEAD then
-            return nil, Raids.BAD_AHEAD
-        end
-        if f.at + f.dur * 60 <= now then
-            return nil, Raids.PAST
-        end
-    end
-
-    return eventItem(f, e.series, false), "changed"
 end
 
 -- ---------------------------------------------------------------------

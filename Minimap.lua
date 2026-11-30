@@ -186,7 +186,6 @@ function M.refresh()
 
     button:SetShown(ns.Access.allowed() and ns.settings.minimap and true or false)
 
-    -- One clear, neutral gold minimap rim, independent of legacy layers.
     button.ring:SetVertexColor(0.95, 0.82, 0.43)
 end
 

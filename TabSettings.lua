@@ -406,8 +406,7 @@ local function buildScroll(pane)
 end
 
 -- The built-in sections. Each setting is read where it is acted on
--- (RaidAlert on every look, CallToArms on every call, Excom on every
--- chat line), so a click has nobody to tell.
+-- (RaidAlert on every look), so a click has nobody to tell.
 
 -- Read by ns.L on every lookup (Locales/Locale.lua): what is drawn from
 -- now on follows it. This tab is built again at once (rebuild), the tab

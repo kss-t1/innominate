@@ -201,7 +201,7 @@ local function addLine(tip, textIn, colour, wrap)
     tip:AddLine(textIn, c[1], c[2], c[3], wrap ~= false)
 end
 
---- The crafted item's own tooltip (1.3.6), as the game shows it: by id,
+--- The crafted item's own tooltip , as the game shows it: by id,
 --- else by its link. False when the recipe makes no item (an enchant)
 --- or the client can show neither; the caller then writes its own title.
 local function itemTooltip(tip, item)
@@ -325,7 +325,7 @@ local function recipesModel()
         local ix = Professions.index()
         local rows, here, pass = {}, {}, Professions.newPass()
         for i, r in ipairs(all) do
-            -- Counted, not listed (1.4.1): a list per recipe was most of
+            -- Counted, not listed : a list per recipe was most of
             -- the tab's garbage.
             local players, on = Professions.counts(r.spell, ix, pass, here)
             if i <= ROWS_MAX then
@@ -1150,7 +1150,7 @@ local function buildRecipes(pane)
     d.title:SetWordWrap(false)
 
     -- Over the title: the crafted item's tooltip on hover, and a
-    -- shift-click puts its link in the chat line (1.3.6).
+    -- shift-click puts its link in the chat line .
     -- (A plain frame taking the mouse, not a button: nothing to press.)
     d.titleHover = CreateFrame("Frame", nil, b)
     d.titleHover:EnableMouse(true)

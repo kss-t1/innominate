@@ -1,4 +1,4 @@
--- INNOMINATE 1.5.8: guild-only access control.
+-- Guild-only access control.
 -- This is a client-side restriction, not cryptographic copy protection.
 local _, ns = ...
 
@@ -39,7 +39,7 @@ function A.refresh()
     -- Block any previously opened window, music, minimap button and tooltip.
     if not allowed then
         if ns.UI and ns.UI.hide then ns.UI.hide() end
-        if ns.Music and ns.Music.playing then ns.Music.stop() end
+
         -- Automatic access changes are silent; keep the membership restriction.
     end
     if ns.Minimap and ns.Minimap.refresh then ns.Minimap.refresh() end
@@ -48,9 +48,6 @@ function A.refresh()
         ns.Performance.after("Timer GuildAccess:48", 2, function()
             if A.allowed() then
                 if ns.Comms and ns.Comms.refresh then ns.Comms.refresh(true) end
-                if ns.layers and ns.layers.Comms and ns.layers.Comms.refresh then
-                    ns.layers.Comms.refresh(true)
-                end
             end
         end)
     end
