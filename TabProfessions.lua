@@ -1150,7 +1150,7 @@ local function buildRecipes(pane)
     d.title:SetWordWrap(false)
 
     -- Over the title: the crafted item's tooltip on hover, and a
-    -- shift-click puts its link in the chat line .
+    -- shift-click puts its link in the chat line.
     -- (A plain frame taking the mouse, not a button: nothing to press.)
     d.titleHover = CreateFrame("Frame", nil, b)
     d.titleHover:EnableMouse(true)

@@ -217,7 +217,7 @@ function Store.fold(s)
         return s
     end
 
-    -- Two pattern passes, not a table and a string per byte .
+    -- Two pattern passes, not a table and a string per byte.
     -- No capital in the first pattern is a byte of a two-byte letter,
     -- and "\195" followed by a byte of the range is always one letter.
     return (s:gsub("[A-Z]", FOLD_ASCII):gsub("\195[\128-\150\152-\158]", FOLD_LATIN))
