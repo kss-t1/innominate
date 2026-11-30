@@ -2,111 +2,36 @@
   UI — the window, its sidebar and footer, the widgets every tab shares,
   the dialogs, and the slash commands.
 
-  Each tab is its own file (TabRoster, TabGroups, TabBuilder,
-  TabBounties, TabManageBounties, TabExcom, TabManager, and 2.0's Raid
-  Signups and Attendance) that registers itself here with UI.registerTab
-  and draws only inside the pane it is handed. The window owns what is
-  the same on every tab: the header bar with the title, the sidebar, the
-  footer that says where the shared copy came from and the Refresh button.
-  The INNOMINATE window has a fixed layout and only shrinks when needed
-  to fit a small display.
+  Each tab is its own file that registers itself with UI.registerTab and
+  draws only inside the pane it is handed. A tab is built the first time
+  it is shown; only the tab on screen is refreshed, on ns.notify and on a
+  ticker that runs only while the window is open. A tab's build and
+  refresh run protected: an error in one leaves the window and the other
+  tabs working.
 
-  A tab is built the first time it is shown, not at login: most sessions
-  never open the window, and the Builder and Manager are opened by few.
-  Only the tab on screen is refreshed, on every change signal
-  (ns.notify) and on a ticker that runs only while the window is open,
-  so "3 min ago" in the footer stays true without anything else waking.
+  THE SIDEBAR: tabs are listed in groups (GROUPS); within a group the
+  tabs in ORDER first, then the rest by label. A tab with no group (or an
+  unknown one) goes below the groups, uncaptioned. Entries shrink (never
+  under 16 px) when the window is too short for them all.
+  window.tabLayout records what was drawn: { id, group, x, y, width,
+  label }.
 
-  A tab's own build and refresh run protected: an error in one is
-  reported the way the client reports any error, and the window, its
-  footer and the other tabs carry on working.
+  HIDDEN TABS: a tab may register shown() (Raid Builder: only for those
+  with the right). Until the roster is read nobody's rank is known, so a
+  gated tab counts as shown and its pane says "Reading the guild roster…".
+  The window never moves anyone off a tab without saying so, and never
+  says a right is missing while the rank is still loading.
 
-  THE SIDEBAR (2.0)
+  THE WINDOW: a fixed 1170 x 815 layout; on small displays only its
+  scale shrinks. It can be moved, not resized.
 
-  The tabs are listed down the left, in groups: Guild (My Characters,
-  Guild Roster, Guild Bank, Group Finder, Professions, Layers), Raids
-  (Raid Signups, Raid Groups, Raid Builder, Attendance, Loot History),
-  PvP (Bounties, Manage Bounties, BG Finder), Rules (Excommunication),
-  Admin (Export, Guild Manager, Import). A tab
-  registers its group and its icon (a 16 px texture: a path or a file
-  id; one the client won't take is left out, the label staying where it
-  is). Within a group the tabs in ORDER go first, in its order (1.3.5:
-  the Guild and Raids groups), then the rest A to Z by label, then id
-  (2.0.1: the order field a tab may still register no longer decides;
-  1.3.5 moved Raid Groups and Raid Builder to Raids). A tab with no group
-  (or one this file doesn't know) is listed after the groups, with no
-  caption: Settings, open to every member, is alone down there. Each
-  entry is 28 px, or less (never under 16) when the window is too short
-  for them all (2.0.1's tabs at 780 x 500; 1.1.0's Export and Import
-  made the Guild Master's nineteen with Settings, 17 px each, and 1.3.5's
-  Admin buttons, 16 px each): the active one has a gold bar on its
-  left, the hover face and a gold label; the mouse over another lays a
-  faint band on it. A group's dim caption shows only while one of its
-  tabs does. A label too long for the sidebar ends in an ellipsis, with
-  the whole one as its tooltip. window.tabLayout records what was drawn,
-  in order: { id, group, x, y, width, label } (y down from the
-  sidebar's top).
-
-  HIDDEN TABS
-
-  A tab may register shown(): Raid Builder and Manage Bounties are only
-  in the sidebar for those who hold the right. Excommunication registers
-  none and is in everyone's: anyone may keep a blocklist, in a guild or
-  not, and every member sees the guild's list. Until the roster has been
-  read nobody's rank is known, so a gated tab counts as shown then, and
-  the window puts "Reading the guild roster…" where its pane goes (the
-  tab itself is not built until it is known). So it does while the
-  client says we're in a guild but not yet which. The window never moves
-  anyone off a tab without saying so, and never tells anyone they lack a
-  right because their rank is still loading:
-
-    opening the window on a tab that is hidden    the first tab, quietly;
-                                                  the remembered tab is
-                                                  kept, and opened as soon
-                                                  as it is shown, unless a
-                                                  tab was clicked meanwhile
-    UI.open / a slash command for a hidden tab    the reason in chat, then
-                                                  the roster ("Still
-                                                  loading your guild
-                                                  rank…": opened once it is)
-    ...or a click, for one only waiting           the tab once its right
-                                                  is known, else the
-                                                  reason then, once
-    the tab on screen loses its right             "<tab> closed: you no
-                                                  longer have the right.",
-                                                  once; the first tab (the
-                                                  Builder's draft is kept)
-
-  "The first tab" is the Roster while it is in the sidebar (My
-  Characters is listed above it), else the first entry that is.
-
-  The sidebar is laid out on refresh and on show. Window dimensions are fixed.
-
-  THE WINDOW
-
-  Fixed layout: 1170 x 815 UI units. On small displays only its scale
-  decreases, keeping the whole interface within the screen. Users can
-  move it, but not resize it. On large monitors its scale stays at 1.
-
-  LISTS
-
-  UI.newList is the one list every tab draws rows with: a raised panel,
-  a scroll frame, the skin's flat scrollbar and a pool of 20 px rows laid
-  out by columns. Rows are pinned to both edges of the scroll child,
-  which follows the scroll frame's width; fixed-width rows ran under the
-  scrollbar in the sister addon once the window was resized. Rows are
-  striped in pairs (the count starting again after each header row and
-  blank spacer row), a clickable row lights under the mouse, a selected
-  one has the hover face and a 3 px gold bar on its left, and header rows
-  are small gold capitals. The list keeps its place across refreshes
-  (ScrollToTop goes back to the start).
-
-  A list whose rows may be dragged sets list.drag = function(rowData)
-  returning what the drag carries (nil: that row can't be dragged); the
-  rest is DragDrop.lua's. While a drag is on, every list row's click is
-  ignored (until the frame after it ends), and the list it came from
-  keeps its rows as they were until it ends, however often its tab
-  redraws them.
+  LISTS: UI.newList is the one list every tab draws rows with (a scroll
+  frame and a pool of 20 px rows laid out by columns). Rows are pinned
+  to both edges of the scroll child, so they never run under the
+  scrollbar. A list keeps its place across refreshes. A list whose rows
+  may be dragged sets list.drag = function(rowData) returning the
+  payload (nil: not draggable); the rest is DragDrop.lua's. While a drag
+  is on, row clicks are ignored and the source list keeps its rows.
 -----------------------------------------------------------------------]]
 
 local _, ns = ...

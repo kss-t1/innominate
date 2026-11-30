@@ -1,51 +1,19 @@
 --[=[---------------------------------------------------------------------
-  ForeverGuild+ — the guild's roster with roles, its raid groups, a
-  builder for them, raid events with signups, a lineup and attendance,
-  bounties on enemy players, and an excommunication list whose players'
-  chat and invites are hidden. For WoW: Forever.
+  INNOMINATE — the guild addon of Zakon Bezimiennych, for WoW: Forever.
+  This file loads first after the locales: the namespace helpers every
+  other file uses (names, events, change notices), the profiler
+  (ns.Performance), and the saved variables.
 
-  /fg              open the window
-  /fg help         everything else
+  Shared data lives in every client's SavedVariables and is kept in step
+  over addon messages (Config.lua); the tabs read it through Store.lua.
 
-  WHERE THE DATA LIVES
-
-  Nowhere in the guild itself: on Forever an addon can't write the
-  guild information text or officer notes (C_GuildInfo.SetNote is kept
-  for the Blizzard UI). So every client running the addon keeps a copy
-  of everything it shares, in SavedVariables: the Guild Master's
-  permissions and personal grants, the raid groups and who is on them,
-  every member's role, the raid events with their signups, lineups,
-  attendance records and finals, every character's alt link, the
-  bounties with their claims and verdicts, and the excommunication
-  list. The copies are kept in step over addon messages (protocol 4),
-  newest change winning (Config.lua), and the tabs read them through
-  Store.lua, which joins them to the guild roster. Bounty.lua prints the
-  bounty notices. Each player's own blocklist is never shared: it stays
-  in this client's SavedVariables (Blacklist.lua), and so does this
-  account's own list of its characters (below).
-
-  WHO CAN CHANGE WHAT
-
-  Nobody else needs to be online for a change: every client checks who
-  made it, against its own read of the roster, before taking it into its
-  copy. Permissions only from the Guild Master; a raid group only from a
-  builder; a role from the member themselves (while the Guild Master
-  allows that) or from a role editor; a raid event, a lineup place or an
-  attendance record from those with the Raid leader right, a signup and
-  an alt link from the character itself; a bounty from a poster or a
-  bounty manager, a claim from the claimer, a verdict from another
-  bounty manager; the excommunication list from those the Guild Master
-  lets keep it.
-
-  FOREVER
-
-  WoW: Forever (game version 1.60.1, interface 16001) keeps Retail
-  Midnight's add-on restrictions: no combat log, secret values in
-  restricted states, addon messaging lockdown, protected guild-note
-  writes. Character names are two words ("Malietho Solin") and
-  UnitName("player") returns only the first, so this client learns its
-  own full name by GUID. All of that is handled here, once, for every
-  other file.
+  FOREVER (game 1.60.1, interface 16001) keeps Retail Midnight's addon
+  restrictions: no combat log, secret values in restricted states
+  (ns.usable), addon messaging lockdown, protected guild-note writes.
+  Character names are two words ("Malietho Solin") and UnitName("player")
+  returns only the first, so this client learns its own full name by
+  GUID. Never split a name at a space, only at the hyphen before the
+  realm.
 -----------------------------------------------------------------------]=]
 
 local ADDON_NAME, ns = ...
