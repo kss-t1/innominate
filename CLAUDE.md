@@ -62,6 +62,12 @@ more code will come from them.
 
 Follow the `bugfix` skill (`.claude/skills/bugfix/SKILL.md`) for every bug fix.
 
+## Reviewing PRs
+
+"review <PR>" and "review loop <PR>" mean the `review` skill
+(`.claude/skills/review/SKILL.md`), not the built-in `/code-review`. If a
+command is unfamiliar, ask instead of guessing.
+
 ## Communication
 
 - Be terse.
