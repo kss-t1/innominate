@@ -854,9 +854,9 @@ function C.report()
             ns.print(string.format(L["raids: %d events (%d upcoming, %d cancelled), %d signups, %d lineup places, %d attendance records, %d finalized; %d alt links."],
                 n(st.events), n(sum.raidsUpcoming), n(st.cancelled), n(st.signups), n(st.lineup),
                 n(st.records), n(st.finals), n(st.links)))
-            -- 2.0.1: loot history, attunements, professions, craft requests.
-            ns.print(string.format(L["loot: %d sessions, %d drops, %d edits, %d audit entries; %d attunement sets, %d professions; craft requests: %d (%d open), %d claims."],
-                n(st.lootSessions), n(st.drops), n(st.lootEdits), n(st.audits), n(st.attunements),
+            -- 2.0.1: loot history, professions, craft requests.
+            ns.print(string.format(L["loot: %d sessions, %d drops, %d edits, %d audit entries; %d professions; craft requests: %d (%d open), %d claims."],
+                n(st.lootSessions), n(st.drops), n(st.lootEdits), n(st.audits),
                 n(st.professions), n(st.requests), n(st.requestsOpen), n(st.craftClaims)))
             if ns.Config.sizes then
                 ns.print(string.format(L["shared copy: %.1f KB on the wire; %d queued messages replaced by newer ones."],

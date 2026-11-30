@@ -21,7 +21,6 @@ Store.lua
 Comms.lua
 Config.lua
 Time.lua
-DataAttunements.lua
 DataDungeons.lua
 DataRecipes.lua
 Alts.lua
@@ -37,7 +36,6 @@ SoftRes.lua
 SoftResAlerts.lua
 Promotion.lua
 BossProgress.lua
-Attunements.lua
 Professions.lua
 GroupFinder.lua
 LevelFinder.lua

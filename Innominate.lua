@@ -1283,13 +1283,7 @@ local DEFAULTS = {
     -- PvP target alerts are opt-in; keep explicit existing preferences.
     pauseTransfersWhenHidden = false, -- Opt-in: silence sync while UI is closed.
     disableAllTransfers = false,      -- Opt-in: no automatic addon exchange even with UI open.
-    -- Call to Arms (CallToArms.lua): the on-screen button, and the raid
-    -- warning, sound and popup when a guildmate calls, and the map pin.
-    -- ctaPos is where the button was dragged (nil: under the minimap).
-    -- 1.3.5: the alerts and the pin start off; each member turns them on.
-    ctaButton      = true,
-    ctaAlerts      = false,
-    ctaPin         = false,
+
     -- Raid alerts (RaidAlert.lua), for raids you are signed up for or in
     -- the lineup of: "full" (a chat line, a raid warning, a sound and a
     -- popup), "chat" (the line alone) or "off"; and how many minutes
@@ -1315,13 +1309,6 @@ ns.on("ADDON_LOADED", function(name)
         end
     end
 
-    -- 1.3.5: Call to Arms alerts and the map pin go off once, however
-    -- they were set before; ticked again after this, they stay on.
-    if not db.ctaAlertsOff then
-        db.settings.ctaAlerts = false
-        db.settings.ctaPin    = false
-        db.ctaAlertsOff       = true
-    end
 
     -- guildKey -> what this client last saw of that guild's data
     -- (Store and Comms own the shape).

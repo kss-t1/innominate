@@ -50,7 +50,7 @@ local MAKE_TIP = ns.Lkey("Your characters' alt links settle again as each one lo
 local MAIN_FAILED = ns.Lkey("That character couldn't be made your main.")
 local NONE_YET = ns.Lkey("None of this account's characters is known in this guild yet.")
 local NOTE_HINT = ns.Lkey("Click a character to select it. Make main is for the alts.")
-local NOTE_ASKING = ns.Lkey("Asking the guild for its copy: attunements and professions may still change.")
+local NOTE_ASKING = ns.Lkey("Asking the guild for its copy: professions may still change.")
 
 local PROFESSION_NAMES = {
     [171] = "Alchemy", [164] = "Blacksmithing", [333] = "Enchanting", [202] = "Engineering",

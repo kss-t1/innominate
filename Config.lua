@@ -586,18 +586,7 @@ local MAX_GRANTS  = 200
 local BUCKETS     = 16
 
 local DAY             = 24 * 60 * 60
-local MAX_REWARD      = 999999
-local MAX_TARGET      = 40          -- characters
-local MAX_BOUNTY_NOTE = 60
-local MAX_DISCORD     = 32
-local MAX_REASON      = 60
-local MAX_XNAME       = 40
-local MAX_POSTED      = 25          -- live bounties per poster
-local MAX_EXCOM       = 300         -- entries on the excommunication list
-local MAX_DAYS        = 400         -- the longest a blocklisting can run
-local HORIZON         = 180 * DAY   -- a bounty older than this is dropped
-local EXPIRED_KEEP    = 7 * DAY     -- an ended blocklisting is kept this long
-local DEFAULT_DISCORD = "#bounties"
+
 local ID_PATTERN      = "^([1-9]%d*)%.([0-9a-f][0-9a-f][0-9a-f][0-9a-f])$"
 local GUID_PATTERN    = "^Player%-%d+%-%x+$"
 local GRANT_LETTERS   = { "b", "e", "r" }   -- the wire's order
@@ -640,7 +629,7 @@ local Raid = {
     -- record, an alt link): never made over by the Guild Master's client.
     -- 2.0.1 adds a loot session, an audit entry, an attunement set, a
     -- profession, a craft request and a claim (Raid.More).
-    FIXED    = { N = true, W = true, L = true, D = true, Z = true, T = true, S = true, O = true, I = true },
+    FIXED    = { N = true, W = true, L = true, D = true, Z = true, S = true, O = true, I = true },
     -- Of those, the loot history's: a session and an audit entry whose
     -- author left or lost Raid leader are vouched for by the Guild
     -- Master's client instead, signed in its name with the key still
@@ -665,10 +654,7 @@ local Raid = {
     NOT_OWN_CHAR = ns.Lkey("Only that character can change its own signup or alt link."),
     NOT_RECORDER = ns.Lkey("Only the officer who recorded it can change an attendance record."),
     BAD_ITEM     = ns.Lkey("That couldn't be saved: something in it is missing or out of range."),
-    -- 1.3.5: who may call to arms, saved before the guild's copy could come.
-    -- The addon request message when the Guild Master has set none (1.3.6).
-    ASK_DEFAULT = ns.Lkey("Hey, Could you download ForeverGuild+ from curseforge its a required addon and it has a built in view of professions, group finder, bg finder and raid signups."),
-    NOT_COMPARED = ns.Lkey("Still checking the guild's settings with everyone online. Try again in a moment."),
+
     GONE_ITEM    = ns.Lkey("That raid event is over or deleted, so it can't be changed any more."),
     TWICE        = ns.Lkey("The same thing is changed twice in one save."),
     WAIT_ROSTER  = ns.Lkey("Waiting for the guild roster to show a change in rank."),
@@ -699,8 +685,7 @@ Raid.More = {
     REASON       = 60,          -- an audit entry's reason
     QUALITY_MAX  = 7,
     THRESHOLD    = 3,           -- the loot threshold when none is set: Rare
-    ASK_MAX      = 200,         -- the addon request message, characters (and at most 255 bytes)
-    ATTUNE_BITS  = 64,          -- attunements the shipped list may ever hold
+
     RECIPE_BITS  = 1536,        -- recipes one profession's catalogue may ever hold
     EXTRA        = 40,          -- recipes a profession lists outside the catalogue
     COOLDOWNS    = 10,          -- cooldowns one profession shares
@@ -711,13 +696,7 @@ Raid.More = {
     TIP          = 999999,      -- gold
     CRAFT_NOTE   = 60,
     OPEN         = 5,           -- craft requests one member may have open (put's own rule)
-    BANK_TABS    = 8,           -- guild bank tabs (the game sells eight)
-    BANK_SLOTS   = 98,          -- slots in a bank tab
-    BANK_COUNT   = 99999,       -- a stack in a bank slot
-    BANK_NAME    = 24,          -- a bank tab's name, characters
-    BANK_ICON    = 40,          -- an icon given by name, characters
-    ICON_MAX     = 99999999,    -- an icon given by file id
-    BANK_GOLD    = 10000000000000,  -- the bank's gold, in copper (a billion gold)
+
 
     -- The 64 digits of a bitset (attunements, a recipe catalogue): six
     -- bits each, the first digit holding bits 1 to 6; "0" is none set.
@@ -728,10 +707,10 @@ Raid.More = {
     -- stamp their key holds); those Config.each finds by a whole key.
     -- (1.3.5's J, who may call to arms, and 1.3.6's A, the addon request
     -- message, ride here too: keys of one letter, as the threshold's is.)
-    KINDS = { D = true, U = true, Z = true, Q = true, T = true, S = true, O = true, I = true, K = true, J = true, A = true },
+    KINDS = { D = true, U = true, Z = true, Q = true, S = true, O = true, I = true },
     LOOT  = { D = true, U = true, Z = true },
     CRAFT = { O = true, I = true },
-    EXACT = { D = true, O = true, T = true, Q = true, K = true, J = true, A = true },
+    EXACT = { D = true, O = true, Q = true },
 
     -- A drop's state: undistributed, assigned (master loot), traded
     -- inside the instance, given (a Raid leader's choice), disenchanted,
@@ -747,8 +726,7 @@ Raid.More = {
     NOT_LOOTER    = ns.Lkey("Only the master looter who recorded it can change a loot record."),
     NOT_LOOT_LEAD = ns.Lkey("Only a Raid leader can record or edit loot, or set the loot threshold."),
     NOT_AUDITOR   = ns.Lkey("Only the one who wrote it can change an audit entry."),
-    NOT_SEER      = ns.Lkey("Only the Guild Master can name someone else as having seen a bank."),
-    NOT_OWN_SHEET = ns.Lkey("Only that character can change its own attunements or professions."),
+    NOT_OWN_SHEET = ns.Lkey("Only that character can change its own professions."),
     NOT_REQUESTER = ns.Lkey("Only the member who asked can change a craft request."),
     NOT_CRAFTER   = ns.Lkey("Only the crafter can change their own claim."),
     GONE_LOOT     = ns.Lkey("That loot is past the 180 days kept, so it can't be changed any more."),
@@ -794,29 +772,6 @@ local BAD_NAME      = ns.Lkey("That isn't a guild member.")
 local TAKEN         = ns.Lkey("Someone else has just made raid group %d.")
 local CHANGED       = ns.Lkey("Someone else has changed raid group %d since you opened it.")
 
-local NOT_POSTER     = ns.Lkey("You can't post bounties.")
-local NOT_MANAGER    = ns.Lkey("You can't manage bounties.")
-local NOT_CLAIMER    = ns.Lkey("Only the claimer or a bounty manager can change a claim.")
-local NOT_REMOVER    = ns.Lkey("Only the poster or a bounty manager can remove this bounty.")
-local SELF_VERDICT   = ns.Lkey("Another officer has to approve your own claim.")
-local STILL_CHECKING = ns.Lkey("Still checking the guild's bounties — try again in a moment.")
-local NO_BOUNTY      = ns.Lkey("That bounty isn't posted any more.")
-local BAD_TARGET     = ns.Lkey("Type the name of the player the bounty is on.")
-local BAD_REWARD     = ns.Lkey("The reward is a whole number of gold, 1 to 999999.")
-local TOO_MANY_POSTS = ns.Lkey("You have 25 bounties posted already. Remove one first.")
-local OWN_BOUNTY     = ns.Lkey("You can't claim your own bounty.")
-local CLAIMED_ONCE   = ns.Lkey("You've already claimed this bounty.")
-local ALREADY_TAKEN  = ns.Lkey("That bounty has already been claimed.")
-local NO_CLAIM       = ns.Lkey("There's no claim to withdraw.")
-local CLAIM_JUDGED   = ns.Lkey("That claim has already been judged.")
-local NOT_PENDING    = ns.Lkey("That claim isn't waiting for approval.")
-local NOT_EXCOM      = ns.Lkey("You can't manage excommunications.")
-local EXCOM_GM       = ns.Lkey("You can't excommunicate the Guild Master.")
-local EXCOM_SELF     = ns.Lkey("You can't excommunicate yourself.")
-local EXCOM_FULL     = ns.Lkey("The list holds 300 players already. Lift someone first.")
-local BAD_XNAME      = ns.Lkey("Type the player's full name (2 to 40 characters).")
-local BAD_KIND       = ns.Lkey("Blocklisting is personal now: it goes on your own blocklist.")
-local NOT_LISTED     = ns.Lkey("That player isn't excommunicated or blocklisted.")
 
 local ROLES = { T = true, H = true, D = true }
 
@@ -860,7 +815,6 @@ local takenHooks = {}       -- Config.onTaken listeners
 local digests               -- bucket -> number; nil when stale
 local nextPrune             -- ns.now() at which an item next crosses a horizon
 local groupsOf              -- full name -> { [id] = true }; nil when stale
-local guidIndex             -- GUID -> X keys of entries not lifted, in key order; nil when stale
 
 local function noop() end
 
@@ -999,7 +953,7 @@ local function bucketOf(key)
     local kind, which, who = keyKind(key)
     if kind == "R" then
         key = "R:" .. bare(which)
-    elseif (kind == "N" or kind == "H" or kind == "V") and who then
+    elseif kind == "N" and who then
         key = kind .. ":" .. which .. ":" .. bare(who)
     end
 
@@ -1181,19 +1135,6 @@ local function fold(s)
     return ns.Store.fold(s)
 end
 
---- How many UTF-8 characters s holds.
-local function charCount(s)
-    local n = 0
-    for i = 1, #s do
-        local b = s:byte(i)
-        if b < 0x80 or b >= 0xC0 then
-            n = n + 1
-        end
-    end
-
-    return n
-end
-
 --- A bounty id's created stamp and hash digits, or nil if it isn't one.
 local function idParts(id)
     if type(id) ~= "string" then
@@ -1208,30 +1149,15 @@ local function idParts(id)
     return tonumber(created), digits
 end
 
---- The four hex digits that tie a bounty id to its poster.
+--- The four hex digits that tie an event's or a dropped item's id to
+--- the one who made it.
 local function posterHash(poster)
     return ("%04x"):format(hash(bare(poster)) % 65536)
 end
 
-local function bountyKey(id)
-    return "B:" .. id
-end
-
--- A claim, its verdict and a signup are a character's own: their keys
--- hold the name by Realms.key, so two members who share a name on two
--- servers each have their own (Raid.rekey moves them when that starts).
-
-local function claimKey(id, claimer)
-    return "H:" .. id .. ":" .. ns.Realms.key(claimer)
-end
-
-local function verdictKey(id, claimer)
-    return "V:" .. id .. ":" .. ns.Realms.key(claimer)
-end
-
-local function excomKey(name)
-    return "X:" .. fold(bare(name))
-end
+-- A signup is a character's own: its key holds the name by Realms.key,
+-- so two members who share a name on two servers each have their own
+-- (Raid.rekey moves them when that starts).
 
 -- Raid events, what hangs off them, and alt links. The names in the
 -- keys are without realm (a signup's by Realms.key, above), so every
@@ -1338,21 +1264,13 @@ end
 ---   K: which = the tab, "1" to "8", or "g" for the gold
 function Raid.More.keyKind(key)
     local More = Raid.More
-    if key == "Q" or key == "J" or key == "A" then
+    if key == "Q" then
         return key
     end
 
-    local letter, rest = key:match("^([DUZOISTK]):(.+)$")
+    local letter, rest = key:match("^([DUZOIS]):(.+)$")
     if not letter then
         return nil
-    end
-
-    if letter == "K" then
-        if rest ~= "g" and not (rest:match("^[1-9]$") and tonumber(rest) <= More.BANK_TABS) then
-            return nil
-        end
-
-        return "K", rest
     end
 
     if letter == "D" or letter == "O" then
@@ -1383,14 +1301,6 @@ function Raid.More.keyKind(key)
         end
 
         return "Z", id, author, ref, tonumber(at)
-    end
-
-    if letter == "T" then
-        if not Raid.validBare(rest) then
-            return nil
-        end
-
-        return "T", rest
     end
 
     -- S
@@ -1555,23 +1465,11 @@ local function normalize(key, raw, wire)
             resetAt = 0
         end
 
-        -- Never "" on the wire: every client stores the default instead.
-        local discord = clean(raw.discord, MAX_DISCORD)
-        if discord == "" then
-            discord = DEFAULT_DISCORD
-        end
-
-        -- Perms saved before 1.1 have no bounty or excommunication sets,
-        -- and before 2.0 no raid events set: empty ones, then.
         return {
             ranksEdit      = rankSet(raw.ranksEdit),
             ranksBuild     = rankSet(raw.ranksBuild),
-            ranksBounty    = {}, -- retired
-            ranksBountyMgr = {}, -- retired
-            ranksExcom     = {}, -- retired
             ranksRaids     = rankSet(raw.ranksRaids),
             ownRole        = raw.ownRole ~= false,
-            discord        = DEFAULT_DISCORD,
             grants         = grantSet(raw.grants),
             resetAt        = math.min(math.floor(resetAt), t),
             t = t, by = raw.by,
@@ -1589,102 +1487,6 @@ local function normalize(key, raw, wire)
         end
 
         return { name = which, role = role, t = t, by = raw.by }
-    end
-
-    if kind == "B" then
-        -- The id names its poster (the hash digits) and the moment it was
-        -- first posted, which no later version may come before.
-        local created, digits = idParts(which)
-        if not created or created > t or not validName(raw.poster) or digits ~= posterHash(raw.poster) then
-            return nil
-        end
-
-        if raw.removed then
-            return { id = which, created = created, removed = true, poster = raw.poster, t = t, by = raw.by }
-        end
-
-        local reward = tonumber(raw.reward)
-        local target = clean(raw.target, MAX_TARGET)
-        if not reward or not isInt(reward, 1, MAX_REWARD) or target == "" then
-            return nil
-        end
-
-        return {
-            id = which, created = created, reward = reward, poster = raw.poster,
-            target = target, note = clean(raw.note, MAX_BOUNTY_NOTE), t = t, by = raw.by,
-        }
-    end
-
-    if kind == "H" or kind == "V" then
-        -- The key holds the claimer: a claim can only ever be its own.
-        local created = idParts(which)
-        if not created or created > t or not validName(raw.claimer) or not ns.Realms.fits(raw.claimer, who) then
-            return nil
-        end
-
-        local claimT = tonumber(raw.claimT)
-
-        if kind == "H" then
-            if raw.withdrawn then
-                return { id = which, claimer = raw.claimer, withdrawn = true, t = t, by = raw.by }
-            end
-
-            if not claimT or not isInt(claimT, 0, t) then
-                return nil
-            end
-
-            return { id = which, claimer = raw.claimer, claimT = claimT, t = t, by = raw.by }
-        end
-
-        local judgedAt = tonumber(raw.judgedAt)
-        if (raw.verdict ~= "a" and raw.verdict ~= "r") or not claimT or not isInt(claimT, 0, t)
-            or not judgedAt or not isInt(judgedAt, 0, t) or not validName(raw.judge) then
-            return nil
-        end
-
-        return {
-            id = which, claimer = raw.claimer, verdict = raw.verdict, claimT = claimT,
-            judge = raw.judge, judgedAt = judgedAt, t = t, by = raw.by,
-        }
-    end
-
-    if kind == "X" then
-        -- Not a member's name, so not made a full one: kept as typed.
-        local name = clean(raw.name, MAX_XNAME)
-        if charCount(name) < 2 or bare(name) == "" or fold(bare(name)) ~= which then
-            return nil
-        end
-
-        if raw.lifted then
-            return { name = name, lifted = true, t = t, by = raw.by }
-        end
-
-        local xkind = raw.kind
-        if xkind ~= "e" and xkind ~= "b" then
-            return nil
-        end
-
-        local addedAt = tonumber(raw.addedAt)
-        if not addedAt or not isInt(addedAt, 1, t) or not validName(raw.addedBy) then
-            return nil
-        end
-
-        -- An end is bound to when the entry was added, not to t: the Guild
-        -- Master's client may make it over later (a new t), unchanged.
-        local expires = xkind == "b" and (tonumber(raw.expires) or 0) or 0
-        if expires ~= 0 and not isInt(expires, addedAt + 1, addedAt + MAX_DAYS * DAY) then
-            return nil
-        end
-
-        local guid = raw.guid
-        if type(guid) ~= "string" or not guid:match(GUID_PATTERN) then
-            guid = nil
-        end
-
-        return {
-            name = name, kind = xkind, expires = expires, guid = guid, reason = clean(raw.reason, MAX_REASON),
-            addedBy = raw.addedBy, addedAt = addedAt, t = t, by = raw.by,
-        }
     end
 
     if Raid.OF_EVENT[kind] then
@@ -1964,10 +1766,11 @@ local function encodeItem(key, item, nm)
     local by = nm(item.by)
 
     if kind == "P" then
+        -- The three empty fields and "#bounties" are the retired bounty
+        -- and excommunication settings, kept so the wire form is unchanged.
         return table.concat({ "P", t, by, digitsOf(item.ranksEdit), digitsOf(item.ranksBuild),
-            digitsOf(item.ranksBounty), digitsOf(item.ranksBountyMgr), digitsOf(item.ranksExcom),
-            digitsOf(item.ranksRaids),
-            item.ownRole and "1" or "0", ("%d"):format(item.resetAt or 0), item.discord or DEFAULT_DISCORD,
+            "", "", "", digitsOf(item.ranksRaids),
+            item.ownRole and "1" or "0", ("%d"):format(item.resetAt or 0), "#bounties",
             grantsText(item.grants, nm) }, ",")
     end
 
@@ -1977,50 +1780,12 @@ local function encodeItem(key, item, nm)
 
     -- (Here, not in Raid.More.encode: its names compare as the grants'
     -- do, through nm.)
-    if kind == "J" then
-        local names = {}
-        for name in pairs(item.names) do
-            names[#names + 1] = nm(name)
-        end
-        table.sort(names)
-
-        return table.concat({ "J", t, by, digitsOf(item.ranks), table.concat(names, "~") }, ",")
-    end
-
     if Raid.More.KINDS[kind] then
         return Raid.More.encode(kind, item, t, by)
     end
 
     if kind == "R" then
         return table.concat({ "R", t, by, item.role or "-", nm(item.name) }, ",")
-    end
-
-    if kind == "B" then
-        if item.removed then
-            return table.concat({ "B", item.id, t, by, "-", nm(item.poster) }, ",")
-        end
-
-        return table.concat({ "B", item.id, t, by, ("%d"):format(item.reward), nm(item.poster),
-            item.target, item.note or "" }, ",")
-    end
-
-    if kind == "H" then
-        return table.concat({ "H", item.id, t, by, item.withdrawn and "-" or ("%d"):format(item.claimT),
-            nm(item.claimer) }, ",")
-    end
-
-    if kind == "V" then
-        return table.concat({ "V", item.id, t, by, item.verdict, ("%d"):format(item.claimT),
-            ("%d"):format(item.judgedAt), nm(item.judge), nm(item.claimer) }, ",")
-    end
-
-    if kind == "X" then
-        if item.lifted then
-            return table.concat({ "X", t, by, "-", item.name }, ",")
-        end
-
-        return table.concat({ "X", t, by, item.kind, ("%d"):format(item.expires or 0), ("%d"):format(item.addedAt),
-            item.guid or "-", nm(item.addedBy), item.name, item.reason or "" }, ",")
     end
 
     if item.deleted then
@@ -2049,87 +1814,6 @@ local function splitList(text, sep, from)
         out[#out + 1] = text:sub(start, i - 1)
         start = i + 1
     end
-end
-
---- key, item from a bounty's, claim's or verdict's wire form, or nil.
-local function decodeBounty(kind, rest)
-    if kind == "B" then
-        local id, t, by, tail = rest:match("^([^,]+),(%d+),([^,]+),(.+)$")
-        if not id or not idParts(id) then
-            return nil
-        end
-        local key = bountyKey(id)
-
-        local poster = tail:match("^%-,([^,]+)$")
-        if poster then
-            return key, normalize(key, { t = t, by = by, removed = true, poster = poster }, true)
-        end
-
-        -- The note is last and taken whole: cleaning removes any separator.
-        local reward, who, target, note = tail:match("^(%d+),([^,]+),([^,]*),(.*)$")
-        if not reward then
-            return nil
-        end
-
-        return key, normalize(key, { t = t, by = by, reward = reward, poster = who, target = target, note = note }, true)
-    elseif kind == "H" then
-        local id, t, by, claimT, claimer = rest:match("^([^,]+),(%d+),([^,]+),([^,]+),(.+)$")
-        if not id or not idParts(id) or not validName(claimer) then
-            return nil
-        end
-        local key = claimKey(id, claimer)
-
-        if claimT == "-" then
-            return key, normalize(key, { t = t, by = by, withdrawn = true, claimer = claimer }, true)
-        end
-        if not claimT:match("^%d+$") then
-            return nil
-        end
-
-        return key, normalize(key, { t = t, by = by, claimT = claimT, claimer = claimer }, true)
-    end
-
-    local id, t, by, verdict, claimT, judgedAt, judge, claimer =
-        rest:match("^([^,]+),(%d+),([^,]+),([ar]),(%d+),(%d+),([^,]+),(.+)$")
-    if not id or not idParts(id) or not validName(claimer) then
-        return nil
-    end
-    local key = verdictKey(id, claimer)
-
-    return key, normalize(key, {
-        t = t, by = by, verdict = verdict, claimT = claimT, judgedAt = judgedAt, judge = judge, claimer = claimer,
-    }, true)
-end
-
---- key, item from an excommunication's wire form, or nil.
-local function decodeExcom(rest)
-    local t, by, tail = rest:match("^(%d+),([^,]+),(.+)$")
-    if not t then
-        return nil
-    end
-
-    local liftedName = tail:match("^%-,(.+)$")
-    if liftedName then
-        local name = clean(liftedName, MAX_XNAME)
-        local key = excomKey(name)
-
-        return key, normalize(key, { t = t, by = by, lifted = true, name = name }, true)
-    end
-
-    -- The reason is last and taken whole.
-    local xkind, expires, addedAt, guid, addedBy, name, reason =
-        tail:match("^([eb]),(%d+),(%d+),([^,]+),([^,]+),([^,]*),(.*)$")
-    if not xkind then
-        return nil
-    end
-
-    name = clean(name, MAX_XNAME)
-    local key = excomKey(name)
-
-    return key, normalize(key, {
-        t = t, by = by, kind = xkind, expires = expires, addedAt = addedAt,
-        guid = guid ~= "-" and guid or nil, addedBy = addedBy, name = name, reason = reason,
-    }, true)
 end
 
 --- Marks per player from their wire form (Name=p~Name=l), each one of
@@ -2403,19 +2087,6 @@ function Raid.More.bitList(bits)
     return out
 end
 
---- a and b together (both cleaned).
-function Raid.More.bitsOr(a, b, maxBits)
-    local set = {}
-    for _, i in ipairs(Raid.More.bitList(a)) do
-        set[i] = true
-    end
-    for _, i in ipairs(Raid.More.bitList(b)) do
-        set[i] = true
-    end
-
-    return Raid.More.bits(set, maxBits)
-end
-
 --- A drop's state, cleaned: { item, boss, state, to }, or nil. item:
 --- its id; boss: the index of its source in the session's bosses (0
 --- when not known; past bosses, when the session's list is given, 0);
@@ -2513,94 +2184,10 @@ function Raid.More.cooldownSet(value, t)
     return out
 end
 
---- A bank tab's icon, cleaned: a file id (a number, or its digits), or
---- the name of one in Interface\Icons (that prefix cut off; letters,
---- digits and underscores). nil for none given; false when it isn't one.
-function Raid.More.bankIcon(value)
-    local More = Raid.More
-    if value == nil then
-        return nil
-    end
-
-    if type(value) == "number" or (type(value) == "string" and value:match("^%d+$")) then
-        local id = tonumber(value)
-
-        return (id and isInt(id, 1, More.ICON_MAX)) and id or false
-    end
-
-    if type(value) ~= "string" then
-        return false
-    end
-
-    local name = value:match("^[Ii]nterface[\\/][Ii]cons[\\/](.*)$") or value
-    if #name > More.BANK_ICON or not name:match("^[%w_]+$") then
-        return false
-    end
-
-    return name
-end
-
---- A bank tab's slots, cleaned: place (1 to BANK_SLOTS) -> { item, count },
---- the item an id and the count a whole number (1 when not given). nil when
---- anything in it isn't one: a tab is taken whole or not at all.
-function Raid.More.bankSlots(value)
-    local More, out = Raid.More, {}
-    if value == nil then
-        return out
-    end
-    if type(value) ~= "table" then
-        return nil
-    end
-
-    for place, slot in pairs(value) do
-        local item = type(slot) == "table" and tonumber(slot.item) or nil
-        local count = type(slot) == "table" and (slot.count == nil and 1 or tonumber(slot.count)) or nil
-        if not isInt(place, 1, More.BANK_SLOTS) or not item or not isInt(item, 1, More.ITEM_MAX)
-            or not count or not isInt(count, 1, More.BANK_COUNT) then
-            return nil
-        end
-        out[place] = { item = item, count = count }
-    end
-
-    return out
-end
-
 --- The clean item for a 2.0.1 key (normalize's part for them): t and by
 --- already checked. Everything is read off raw, the key and t alone.
 function Raid.More.normalize(key, kind, which, who, raw, t)
     local More = Raid.More
-
-    if kind == "K" then
-        -- Any member's snapshot of a bank tab (or the gold), as last seen:
-        -- the key says which, and nothing but the item says whose. who is
-        -- the one who looked and at when; the Guild Master's client making
-        -- an item over in its own name changes by and t, never these.
-        local seer = raw.who == nil and raw.by or raw.who
-        local at = raw.at == nil and t or tonumber(raw.at)
-        if type(seer) ~= "string" or not Raid.validBare(bare(seer)) or not at or not isInt(at, 0, t) then
-            return nil
-        end
-        seer = sameName(seer, raw.by) and raw.by or bare(seer)
-
-        if which == "g" then
-            local gold = tonumber(raw.gold)
-            if not gold or not isInt(gold, 0, More.BANK_GOLD) then
-                return nil
-            end
-
-            return { gold = gold, who = seer, at = at, t = t, by = raw.by }
-        end
-
-        local icon, slots = More.bankIcon(raw.icon), More.bankSlots(raw.slots)
-        if icon == false or not slots then
-            return nil
-        end
-
-        return {
-            tab = tonumber(which), name = clean(raw.name, More.BANK_NAME), icon = icon, slots = slots,
-            who = seer, at = at, t = t, by = raw.by,
-        }
-    end
 
     if kind == "Q" then
         local quality = tonumber(raw.quality)
@@ -2611,47 +2198,11 @@ function Raid.More.normalize(key, kind, which, who, raw, t)
         return { quality = quality, t = t, by = raw.by }
     end
 
-    if kind == "J" then
-        -- Who may call to arms: the ranks, and members by full name as the
-        -- perms' grants are. More names than a grant list holds refuse it.
-        local names, n = {}, 0
-        for name, on in pairs(type(raw.names) == "table" and raw.names or {}) do
-            if on then
-                if not validName(name) then
-                    return nil
-                end
-                names[name] = true
-                n = n + 1
-            end
-        end
-        if n > MAX_GRANTS then
-            return nil
-        end
-
-        return { ranks = rankSet(raw.ranks), names = names, t = t, by = raw.by }
-    end
-
-    if kind == "A" then
-        -- The addon request message, commas and all; empty: each client's
-        -- own default.
-        return { text = ns.Store.cleanMessage(raw.text, More.ASK_MAX), t = t, by = raw.by }
-    end
-
-    if kind == "T" or kind == "S" then
+    if kind == "S" then
         -- The key holds the character, and only it says what it has.
         local name = raw.name == nil and raw.by or raw.name
         if not validName(name) or bare(name) ~= which or not sameName(name, raw.by) then
             return nil
-        end
-
-        if kind == "T" then
-            local done, known = More.bits(raw.done, More.ATTUNE_BITS), More.bits(raw.known, More.ATTUNE_BITS)
-            if not done or not known then
-                return nil
-            end
-
-            -- What is done is known.
-            return { name = raw.by, done = done, known = More.bitsOr(known, done, More.ATTUNE_BITS), t = t, by = raw.by }
         end
 
         local prof = tonumber(who)
@@ -2854,40 +2405,8 @@ end
 function Raid.More.encode(kind, item, t, by)
     local More = Raid.More
 
-    if kind == "K" then
-        -- (The one who looked goes once, as <by>, or <by>=<name> once the
-        -- Guild Master's client has made it over.)
-        local signed, age = More.signer(by, item.who), ("%d"):format(item.t - item.at)
-        if item.gold then
-            return table.concat({ "K", t, signed, "g", age, ("%.0f"):format(item.gold) }, ",")
-        end
-
-        local list = {}
-        for _, place in ipairs(sortedKeys(item.slots)) do
-            local slot = item.slots[place]
-            list[#list + 1] = ("%d:%d"):format(place, slot.item) .. (slot.count > 1 and (":%d"):format(slot.count) or "")
-        end
-        local icon = item.icon
-        if icon == nil then
-            icon = "-"
-        elseif type(icon) == "number" then
-            icon = ("%d"):format(icon)
-        end
-
-        return table.concat({ "K", t, signed, ("%d"):format(item.tab), age, icon, table.concat(list, "~"),
-            item.name or "" }, ",")
-    end
-
     if kind == "Q" then
         return table.concat({ "Q", t, by, ("%d"):format(item.quality) }, ",")
-    end
-
-    if kind == "A" then
-        return table.concat({ "A", t, by, Raid.More.escape(item.text) }, ",")
-    end
-
-    if kind == "T" then
-        return table.concat({ "T", t, by, item.done, item.known }, ",")
     end
 
     if kind == "S" then
@@ -2972,52 +2491,6 @@ function Raid.More.decode(kind, rest)
         return #text <= math.ceil(maxBits / 6) and More.bits(text, maxBits) and text or nil
     end
 
-    if kind == "K" then
-        local t, field, tab, age, tail = rest:match("^(%d+),([^,]+),([1-8g]),(%d+),(.*)$")
-        local at = t and tonumber(t) - tonumber(age)
-        if not at or at < 0 then
-            return nil
-        end
-        local by, seer = More.unsigner(field)
-        local key = "K:" .. tab
-        -- (A name without its realm: the wire never says another.)
-        if seer:find("-", 1, true) then
-            return nil
-        end
-
-        if tab == "g" then
-            local gold = tail:match("^(%d+)$")
-            if not gold then
-                return nil
-            end
-
-            return key, normalize(key, { t = t, by = by, who = seer, at = at, gold = gold }, true)
-        end
-
-        local icon, list, name = tail:match("^([^,]*),([^,]*),(.*)$")
-        local parts = icon and splitList(list, "~")
-        if not parts or #parts > More.BANK_SLOTS then
-            return nil
-        end
-
-        local slots = {}
-        for _, part in ipairs(parts) do
-            local place, item, count = part:match("^(%d+):(%d+):(%d+)$")
-            if not place then
-                place, item = part:match("^(%d+):(%d+)$")
-            end
-            place = tonumber(place)
-            if not place or slots[place] then
-                return nil
-            end
-            slots[place] = { item = item, count = count }
-        end
-
-        return key, normalize(key, {
-            t = t, by = by, who = seer, at = at, icon = icon ~= "-" and icon or nil, slots = slots, name = name,
-        }, true)
-    end
-
     if kind == "Q" then
         local t, by, quality = rest:match("^(%d+),([^,]+),(%d+)$")
         if not t then
@@ -3025,44 +2498,6 @@ function Raid.More.decode(kind, rest)
         end
 
         return "Q", normalize("Q", { t = t, by = by, quality = quality }, true)
-    end
-
-    if kind == "A" then
-        local t, by, text = rest:match("^(%d+),([^,]+),(.*)$")
-        if not t then
-            return nil
-        end
-
-        return "A", normalize("A", { t = t, by = by, text = More.unescape(text) }, true)
-    end
-
-    if kind == "J" then
-        local t, by, ranks, list = rest:match("^(%d+),([^,]+),(%d*),(.*)$")
-        if not t then
-            return nil
-        end
-
-        local names = listOf(list, MAX_GRANTS, function(name) return validName(name) and name or nil end)
-        if not names then
-            return nil
-        end
-
-        local set = {}
-        for _, name in ipairs(names) do
-            set[name] = true
-        end
-
-        return "J", normalize("J", { t = t, by = by, ranks = ranks, names = set }, true)
-    end
-
-    if kind == "T" then
-        local t, by, done, known = rest:match("^(%d+),([^,]+),([^,]*),([^,]*)$")
-        if not t or not digits(done, More.ATTUNE_BITS) or not digits(known, More.ATTUNE_BITS) then
-            return nil
-        end
-        local key = "T:" .. bare(by)
-
-        return key, normalize(key, { t = t, by = by, done = done, known = known }, true)
     end
 
     if kind == "S" then
@@ -3194,13 +2629,8 @@ function Raid.More.canon(kind, item)
         if sameName(item.author, item.by) then
             item.author = item.by
         end
-    elseif kind == "T" or kind == "S" then
+    elseif kind == "S" then
         item.name = item.by
-    elseif kind == "K" then
-        -- (Made over by the Guild Master's client, it names another's.)
-        if sameName(item.who, item.by) then
-            item.who = item.by
-        end
     elseif kind == "O" then
         item.requester = item.by
     elseif kind == "I" then
@@ -3243,10 +2673,10 @@ end
 
 --- key, item from one item's wire form, or nil.
 local function decodeItem(text)
-    local kind, rest = text:match("^([PGRBHVXENMWFLDUZQTSOIKJA]),(.*)$")
+    local kind, rest = text:match("^([PGRENMWFLDUZQSOI]),(.*)$")
 
     if kind == "P" then
-        local t, by, e, b, p, m, x, rr, o, r, discord, grants =
+        local t, by, e, b, _, _, _, rr, o, r, _, grants =
             rest:match("^(%d+),([^,]+),(%d*),(%d*),(%d*),(%d*),(%d*),(%d*),([01]),(%d+),([^,]*),(.*)$")
         if not t then
             return nil
@@ -3266,8 +2696,8 @@ local function decodeItem(text)
         end
 
         return PERMS, normalize(PERMS, {
-            t = t, by = by, ranksEdit = e, ranksBuild = b, ranksBounty = p, ranksBountyMgr = m, ranksExcom = x,
-            ranksRaids = rr, ownRole = o == "1", resetAt = r, discord = discord, grants = set,
+            t = t, by = by, ranksEdit = e, ranksBuild = b,
+            ranksRaids = rr, ownRole = o == "1", resetAt = r, grants = set,
         }, true)
     elseif kind == "R" then
         local t, by, role, name = rest:match("^(%d+),([^,]+),([THD%-]),(.+)$")
@@ -3357,12 +2787,6 @@ local function wipedBy(key, item, at)
     end
 
     local kind, which = keyKind(key)
-    if kind == "B" or kind == "H" or kind == "V" then
-        local created = idParts(which)
-
-        return created ~= nil and created <= at
-    end
-
     if Raid.OF_EVENT[kind] then
         local made = idParts(which)
 
@@ -3388,20 +2812,6 @@ end
 --- judged against tbl, the copy the item is in or joining.
 local function prunedIn(tbl, key, item, now)
     local kind, which = keyKind(key)
-
-    if kind == "B" or kind == "H" or kind == "V" then
-        local created = idParts(which)
-        if created and created < now - HORIZON then
-            return true
-        end
-
-        if kind ~= "B" then
-            local b = tbl[bountyKey(which)]
-            if b and b.removed then
-                return true
-            end
-        end
-    end
 
     if Raid.OF_EVENT[kind] then
         -- Every version of an event, its tombstone too, and everything of
@@ -3433,19 +2843,6 @@ local function prunedIn(tbl, key, item, now)
     end
 
     return false
-end
-
---- A blocklisting seven days past its end, as the lift it becomes (WHAT
---- IS DROPPED in the header); else nil. Its own stamp and author: every
---- client turns the same version into the same bytes at the same moment,
---- and the lift still wins over every version that one replaced.
-local function endedLift(key, item, now)
-    if item.lifted or item.kind ~= "b" or item.expires == 0 or item.expires >= now - EXPIRED_KEEP
-        or keyKind(key) ~= "X" then
-        return nil
-    end
-
-    return normalize(key, { name = item.name, lifted = true, t = item.t, by = item.by }, false)
 end
 
 --- Gone: wiped, or dropped. Refused on receipt and on a retry.
@@ -3555,18 +2952,6 @@ end
 
 function Config.performanceRevision() return Raid.performanceRevision or 0 end
 
--- v1.8.0: independent revision for the target-reminder index. Unrelated
--- raid, craft and roster updates must not cause a bounty list rebuild.
-function Raid.invalidateBounties(key)
-    if not key or key == PERMS then
-        Raid.bountyRevision = (Raid.bountyRevision or 0) + 1
-        return
-    end
-    local prefix = key:sub(1, 2)
-    if prefix == "B:" or prefix == "H:" or prefix == "V:" then
-        Raid.bountyRevision = (Raid.bountyRevision or 0) + 1
-    end
-end
 -- v1.9.25: caches are session-local, never written to SavedVariables.
 -- Derived key lists are invalidated on every mutation; callbacks may
 -- mutate Config while iterating, so callers always receive a stable list.
@@ -3576,7 +2961,7 @@ Raid.readCache = {
 }
 local function invalidate()
     Raid.performanceRevision = (Raid.performanceRevision or 0) + 1
-    digests, groupsOf, guidIndex = nil, nil, nil
+    digests, groupsOf = nil, nil
     Raid.readCache.kinds = {}
     Raid.readCache.pruneRevision = nil
     -- The on-demand answer index contains keys from a specific Config
@@ -3584,24 +2969,16 @@ local function invalidate()
     Raid.answerBucketIndex = nil
 end
 
---- Take everything gone out of items and out of held, and turn the
---- ended blocklistings we hold past their keep into lifts (one held
---- aside is turned once it is taken). True if any item went or changed.
+--- Take everything gone out of items and out of held. True if any item
+--- went.
 local function prune()
     local now, at, any = ns.now(), resetAt(), false
 
     for key, item in pairs(items) do
         if key ~= PERMS then
             if wipedBy(key, item, at) or prunedIn(items, key, item, now) then
-                Raid.invalidateBounties(key)
                 items[key] = nil
                 any = true
-            else
-                local lift = endedLift(key, item, now)
-                if lift then
-                    items[key] = lift
-                    any = true
-                end
             end
         end
     end
@@ -3637,7 +3014,7 @@ local function pruneCooperative()
         local source, heldSource = items, held
         local revision, heldEpoch = Raid.performanceRevision or 0, Raid.heldEpoch
         local now, at = ns.now(), resetAt()
-        local removes, lifts = {}, {}
+        local removes = {}
         local started = ns.Performance.begin()
         local seen, stale = 0, false
         local function shouldPause()
@@ -3657,9 +3034,6 @@ local function pruneCooperative()
             if key ~= PERMS then
                 if wipedBy(key, item, at) or prunedIn(source, key, item, now) then
                     removes[#removes + 1] = {key, item}
-                else
-                    local lift = endedLift(key, item, now)
-                    if lift then lifts[#lifts + 1] = {key, item, lift} end
                 end
             end
             if shouldPause() then stale = true; break end
@@ -3676,16 +3050,11 @@ local function pruneCooperative()
         else
             -- No yield while publishing the consistent plan. The follow-up
             -- digest and expiry scan then see the final, current state.
-            local count = #removes + #lifts
+            local count = #removes
             if count > flow.maxPlanned then flow.maxPlanned = count end
             local any = false
             for _, entry in ipairs(removes) do
-                Raid.invalidateBounties(entry[1])
                 source[entry[1]] = nil
-                any = true
-            end
-            for _, entry in ipairs(lifts) do
-                source[entry[1]] = entry[3]
                 any = true
             end
             -- IMPORTANT: the original cleanup processes held records only
@@ -3727,12 +3096,7 @@ local function firstCrossing()
     local function consider(key, item)
         local kind, which = keyKind(key)
         local at
-        if kind == "B" or kind == "H" or kind == "V" then
-            local created = idParts(which)
-            at = created and created + HORIZON + 1
-        elseif kind == "X" and not item.lifted and item.kind == "b" and item.expires ~= 0 then
-            at = item.expires + EXPIRED_KEEP + 1
-        elseif Raid.OF_EVENT[kind] then
+        if Raid.OF_EVENT[kind] then
             local made = idParts(which)
             at = made and made + Raid.HORIZON + 1
             local own
@@ -3919,29 +3283,6 @@ local function buildGroupsOf()
     end
 end
 
---- GUID -> every X key on the list carrying it, in key order: a
---- character keeps its GUID through a rename, so an ended entry for the
---- old name and one in force for the new can share it, and the one in
---- force must be found whatever order pairs() walks in.
-local function buildGuidIndex()
-    guidIndex = {}
-
-    for key, item in pairs(items) do
-        if item.guid and not item.lifted and keyKind(key) == "X" then
-            local list = guidIndex[item.guid]
-            if not list then
-                list = {}
-                guidIndex[item.guid] = list
-            end
-            list[#list + 1] = key
-        end
-    end
-
-    for _, list in pairs(guidIndex) do
-        table.sort(list)
-    end
-end
-
 -- ---------------------------------------------------------------------
 -- Loading and saving
 -- ---------------------------------------------------------------------
@@ -3970,8 +3311,6 @@ local function sanitize(saved)
     for key, item in pairs(out) do
         if key ~= PERMS and ((at > 0 and wipedBy(key, item, at)) or prunedIn(out, key, item, now)) then
             out[key] = nil
-        elseif key ~= PERMS then
-            out[key] = endedLift(key, item, now) or item
         end
     end
 
@@ -3991,8 +3330,6 @@ function Raid.ownerOf(key, item)
     local name
     if kind == "N" then
         name = item.char
-    elseif kind == "H" or kind == "V" then
-        name = item.claimer
     end
 
     return type(name) == "string" and name or nil
@@ -4041,10 +3378,6 @@ function Raid.rekey()
         local kind, which = keyKind(key)
         if kind == "N" and type(item.char) == "string" then
             return Raid.signupKey(which, item.char)
-        elseif kind == "H" and type(item.claimer) == "string" then
-            return claimKey(which, item.claimer)
-        elseif kind == "V" and type(item.claimer) == "string" then
-            return verdictKey(which, item.claimer)
         end
 
         return nil
@@ -4064,7 +3397,6 @@ function Raid.rekey()
 
     for _, m in ipairs(moves) do
         local item = items[m.from]
-        Raid.invalidateBounties(m.from)
         items[m.from] = nil
         if wins(m.to, item, items[m.to]) then
             items[m.to] = item
@@ -4086,7 +3418,6 @@ local function ensureLoaded()
         -- in one whose name the client has not given yet: keep what we have.
         if loadedFor and not IsInGuild() then
             items, loadedFor = {}, nil
-            Raid.invalidateBounties()
             clearHeld()
             invalidate()
             ns.Store.retag()
@@ -4134,7 +3465,6 @@ local function ensureLoaded()
 
     entry.shared = saved
     items, loadedFor = saved, key
-    Raid.invalidateBounties()
 
     -- When each item counted as made, where that was not its stamp
     -- (Raid.noteMade): for the version still held.
@@ -4340,49 +3670,6 @@ local function mayAuthor(key, by, item, at)
         return false, NOT_EDITOR
     end
 
-    if kind == "B" or kind == "H" or kind == "V" then
-        if type(item) ~= "table" then
-            return false, BAD_DEF
-        end
-
-        if kind == "B" then
-            if Store.can(by, "manageBounty") then
-                return true
-            end
-            if sameName(by, item.poster) and Store.can(by, "postBounty") then
-                return true
-            end
-
-            return false, NOT_POSTER
-        end
-
-        if kind == "H" then
-            if sameName(by, item.claimer) or Store.can(by, "manageBounty") then
-                return true
-            end
-
-            return false, NOT_CLAIMER
-        end
-
-        if not Store.can(by, "manageBounty") then
-            return false, NOT_MANAGER
-        end
-        -- Judged by another officer: the screenshot check is the point.
-        if sameName(by, item.claimer) and not Store.isGM(by) then
-            return false, SELF_VERDICT
-        end
-
-        return true
-    end
-
-    if kind == "X" then
-        if Store.can(by, "excom") then
-            return true
-        end
-
-        return false, NOT_EXCOM
-    end
-
     -- Raid events, lineup places and finals: the Raid leader right. A
     -- signup and an alt link: the character the key names, and nobody
     -- else. An attendance record: its recorder, while they hold the
@@ -4451,16 +3738,8 @@ end
 function Raid.More.mayAuthor(kind, which, who, by, item, rights)
     local More, Store = Raid.More, rights or ns.Store
     local own = who
-    if kind == "T" or kind == "S" then
+    if kind == "S" then
         own = which
-    end
-
-    if kind == "J" or kind == "A" then
-        if Store.isGM(by) then
-            return true
-        end
-
-        return false, ONLY_GM
     end
 
     -- The guild bank as someone last saw it: any member's, the newest
@@ -4468,14 +3747,6 @@ function Raid.More.mayAuthor(kind, which, who, by, item, rights)
     -- author leaves, and the Guild Master's client may make one over.) Whom it says saw
     -- it is the author's own name unless the Guild Master made it over;
     -- the seer need not be on the roster, for one who left is named.
-    if kind == "K" then
-        if item and item.who and not sameName(item.who, by) and not Store.isGM(by) then
-            return false, More.NOT_SEER
-        end
-
-        return true
-    end
-
     if kind == "D" or kind == "Z" then
         if bare(by) ~= own then
             -- Vouched for (Raid.VOUCHED): the Guild Master alone.
@@ -4485,7 +3756,7 @@ function Raid.More.mayAuthor(kind, which, who, by, item, rights)
 
             return false, kind == "D" and More.NOT_LOOTER or More.NOT_AUDITOR
         end
-    elseif kind == "T" or kind == "S" or kind == "O" or kind == "I" then
+    elseif kind == "S" or kind == "O" or kind == "I" then
         if bare(by) == own then
             return true
         end
@@ -4520,23 +3791,6 @@ local function applyReset()
     end
 end
 
---- A bounty taken down: its claims and verdicts go with it.
-local function dropClaims(id)
-    local hp, vp = "H:" .. id .. ":", "V:" .. id .. ":"
-
-    for key in pairs(items) do
-        if key:sub(1, #hp) == hp or key:sub(1, #vp) == vp then
-            items[key] = nil
-        end
-    end
-
-    for key in pairs(held) do
-        if key:sub(1, #hp) == hp or key:sub(1, #vp) == vp then
-            unhold(key)
-        end
-    end
-end
-
 --- Is key one of raid event id's own: a signup, lineup place, record or
 --- final of it?
 function Raid.ofEvent(key, id)
@@ -4564,18 +3818,11 @@ end
 local function setItem(key, item)
     local before = key == PERMS and resetAt() or nil
     items[key] = item
-    if key == PERMS then
-        if resetAt() ~= before then Raid.invalidateBounties() end
-    else
-        Raid.invalidateBounties(key)
-    end
     Raid.noteMade(key, item)
     invalidate()
 
     if key == PERMS then
         applyReset()
-    elseif item.removed and keyKind(key) == "B" then
-        dropClaims(item.id)
     end
 
     if item.removed and keyKind(key) == "E" then
@@ -4651,24 +3898,6 @@ local function canon(key, item)
             set[c(name) or name] = g
         end
         item.grants = set
-    elseif kind == "J" and item.names then
-        -- Who may call to arms, by name, as the grants are (1.3.5).
-        local set = {}
-        for name in pairs(item.names) do
-            set[c(name) or name] = true
-        end
-        item.names = set
-    elseif kind == "B" then
-        item.poster = c(item.poster) or item.poster
-    elseif kind == "H" then
-        item.claimer = c(item.claimer) or item.claimer
-        key = claimKey(which, item.claimer)
-    elseif kind == "V" then
-        item.claimer = c(item.claimer) or item.claimer
-        item.judge = c(item.judge) or item.judge
-        key = verdictKey(which, item.claimer)
-    elseif kind == "X" and item.addedBy then
-        item.addedBy = c(item.addedBy) or item.addedBy
     elseif kind == "E" and item.creator then
         item.creator = c(item.creator) or item.creator
     elseif kind == "N" and item.via then
@@ -4713,10 +3942,6 @@ local function receive(key, item, from, live)
         return false
     end
 
-    -- An ended blocklisting past its keep is the lift every client that
-    -- holds it has turned it into: taken as that, never refused as gone,
-    -- or a first install would hold nothing where everyone holds a lift.
-    item = endedLift(key, item, ns.now()) or item
     if (current and not newer(key, item, current)) or gone(key, item) then
         stats.stale = stats.stale + 1
 
@@ -4834,7 +4059,6 @@ local function revalidate()
     for _, key in ipairs(keys) do
         local item = items[key]
         if item and not mayAuthor(key, item.by, item) then
-            Raid.invalidateBounties(key)
             items[key] = nil
             invalidate()
             hold(key, item, "saved")
@@ -4859,7 +4083,7 @@ local function changeTouchesTags(events)
     if type(events) ~= "table" then return true end
     for _, event in ipairs(events) do
         local key = event.key
-        if type(key) ~= "string" or key == PERMS or key == "J"
+        if type(key) ~= "string" or key == PERMS
             or key:sub(1, 2) == "R:" or key:match("^G%d+$") then
             return true
         end
@@ -5021,12 +4245,6 @@ local function remade(key, item, by)
         copy[k] = v
     end
 
-    -- Who may call to arms holds rank indexes, as the perms do: under a
-    -- new stamp they must be the ranks as laid out now.
-    if key == "J" then
-        copy.ranks = Raid.ranksNow(item, "ranks")
-    end
-
     copy.by, copy.t = by, stampAfter(item, key)
 
     return normalize(key, copy, false) or copy
@@ -5071,7 +4289,7 @@ local function orphans(changes, pause, deferAside)
     local p = items[PERMS]
     if p and not taken[PERMS] and Store.movedSince and Store.movedSince(tonumber(p.t) or 0) and mayAuthor(PERMS, p.by, p) then
         local copy = remade(PERMS, p, me)
-        for _, field in ipairs({ "ranksEdit", "ranksBuild", "ranksBounty", "ranksBountyMgr", "ranksExcom", "ranksRaids" }) do
+        for _, field in ipairs({ "ranksEdit", "ranksBuild", "ranksRaids" }) do
             copy[field] = Raid.ranksNow(p, field)
         end
         changes[#changes + 1] = { key = PERMS, item = normalize(PERMS, copy, false) or copy,
@@ -5079,13 +4297,6 @@ local function orphans(changes, pause, deferAside)
         taken[PERMS] = true
     end
 
-    -- Who may call to arms, the same (remade lays its ranks out as now).
-    local j = items.J
-    if j and not taken.J and Store.movedSince and Store.movedSince(tonumber(j.t) or 0) and mayAuthor("J", j.by, j) then
-        changes[#changes + 1] = { key = "J", item = remade("J", j, me),
-            source = deferAside and j or nil }
-        taken.J = true
-    end
 
     local old = ns.Comms and ns.Comms.oldPeers and ns.Comms.oldPeers()
     local now = ns.now()
@@ -5119,7 +4330,6 @@ local function orphans(changes, pause, deferAside)
                     -- Plan only: do not change the shared DB while suspended.
                     asides[#asides + 1] = { key = key, item = item }
                 else
-                    Raid.invalidateBounties(key)
                     items[key] = nil
                     invalidate()
                     hold(key, item, "saved")
@@ -5298,7 +4508,6 @@ local function adoptOrphans()
         local externalChanges = (Raid.performanceRevision or 0) ~= watchedRevision
         for _, c in ipairs(asides or {}) do
             if items[c.key] == c.item then
-                Raid.invalidateBounties(c.key)
                 items[c.key] = nil
                 invalidate()
                 hold(c.key, c.item, "saved")
@@ -6275,30 +5484,20 @@ end
 
 --- The settings as the tabs use them. A copy: drafts edit what they get.
 ---   ranksEdit, ranksBuild   { [rankIndex] = true }
----   ranksBounty             ranks that post bounties
----   ranksBountyMgr          ranks that manage them
----   ranksExcom              ranks that excommunicate
 ---   ranksRaids              ranks that set up raid events
----   ranksCta                ranks that call to arms (1.3.5: the J item)
 ---   ownRole                 members may set their own role
----   discord                 the bounty channel ("#bounties" when unset)
----   grants                  full name -> { b, e, m, p, r, x, c }: c from J
+---   grants                  full name -> { b, e, r }
 ---   groups                  id -> { id, name, size, visible, members = { [name] = true } }
 ---   present                 anything is held at all
 function Config.get()
     ensureLoaded()
 
-    local p, j = items[PERMS], items.J
+    local p = items[PERMS]
     local cfg = {
         ranksEdit      = rankSet(Raid.ranksNow(p, "ranksEdit")),
         ranksBuild     = rankSet(Raid.ranksNow(p, "ranksBuild")),
-        ranksBounty    = rankSet(Raid.ranksNow(p, "ranksBounty")),
-        ranksBountyMgr = rankSet(Raid.ranksNow(p, "ranksBountyMgr")),
-        ranksExcom     = rankSet(Raid.ranksNow(p, "ranksExcom")),
         ranksRaids     = rankSet(Raid.ranksNow(p, "ranksRaids")),
-        ranksCta       = rankSet(Raid.ranksNow(j, "ranks")),
         ownRole        = true,
-        discord        = p and p.discord or DEFAULT_DISCORD,
         grants         = copySet(p and p.grants),
         groups         = {},
         present        = next(items) ~= nil,
@@ -6306,11 +5505,6 @@ function Config.get()
 
     if p then
         cfg.ownRole = p.ownRole ~= false
-    end
-
-    for name in pairs(j and j.names or {}) do
-        cfg.grants[name] = cfg.grants[name] or {}
-        cfg.grants[name].c = true
     end
 
     for id = 1, MAX_GROUPS do
@@ -6329,14 +5523,6 @@ function Config.permsView()
     ensureLoaded()
 
     return items[PERMS]
-end
-
---- Who may call to arms (1.3.5), the live J item, for Store.can: no
---- copy. nil while the Guild Master has saved none (the GM alone may).
-function Config.ctaView()
-    ensureLoaded()
-
-    return items.J
 end
 
 --- A live raid group item, for Store: no copy. nil if none or deleted.
@@ -6363,8 +5549,7 @@ function Config.tagFor(name)
     if (not r or not r.role) and (ns.LITE or not groupsOf[name]) then
         local perms = items[PERMS]
         local grants = perms and perms.grants and perms.grants[name]
-        local cta = items.J
-        if not grants and not (cta and cta.names and cta.names[name]) then
+        if not grants then
             return LITE_EMPTY_TAG
         end
     end
@@ -6389,20 +5574,12 @@ function Config.tagFor(name)
         end
     end
 
-    local j = items.J
-    if j and j.names[name] then
-        tag.flags.c = true
-    end
-
     return tag
 end
 
 --- The Guild Master's permissions. grants (optional): the whole set of
---- personal grants, full name -> { b, e, m, p, r, x, c }; nil keeps the
---- current ones. more (optional): { ranksBounty, ranksBountyMgr,
---- ranksExcom, ranksRaids, ranksCta, discord }, each nil to keep what is
---- stored. Who may call to arms (ranksCta, the c grants) is an item of
---- its own (J, 1.3.5), sent in the same message as the perms.
+--- personal grants, full name -> { b, e, r }; nil keeps the current ones.
+--- more (optional): { ranksRaids }, nil to keep what is stored.
 function Config.setPerms(ranksEdit, ranksBuild, ownRole, grants, cb, more)
     if type(grants) == "function" and cb == nil then
         grants, cb = nil, grants
@@ -6432,12 +5609,8 @@ function Config.setPerms(ranksEdit, ranksBuild, ownRole, grants, cb, more)
     local item = normalize(PERMS, {
         ranksEdit      = ranksEdit,
         ranksBuild     = ranksBuild,
-        ranksBounty    = kept(more.ranksBounty, "ranksBounty"),
-        ranksBountyMgr = kept(more.ranksBountyMgr, "ranksBountyMgr"),
-        ranksExcom     = kept(more.ranksExcom, "ranksExcom"),
         ranksRaids     = kept(more.ranksRaids, "ranksRaids"),
         ownRole        = ownRole ~= false,
-        discord        = kept(more.discord, "discord"),
         grants         = grants ~= nil and grants or (current and current.grants),
         resetAt        = resetAt(),
         by             = me,
@@ -6445,44 +5618,6 @@ function Config.setPerms(ranksEdit, ranksBuild, ownRole, grants, cb, more)
     }, false)
     if not item then
         return fail(cb, BAD_DEF)
-    end
-
-    -- Who may call to arms: nil when unchanged (or not asked about).
-    local cta
-    if more.ranksCta ~= nil or grants ~= nil then
-        local j = items.J
-        local names = j and j.names or {}
-        if grants ~= nil then
-            names = {}
-            for name, g in pairs(grants) do
-                if type(g) == "table" and g.c then
-                    names[name] = true
-                end
-            end
-        end
-
-        -- None held yet, and the guild not compared with this session: the
-        -- guild may have one we haven't been sent, which ours would replace.
-        if not j and not Config.compared() then
-            local wants = more.ranksCta ~= nil and next(rankSet(more.ranksCta)) ~= nil or next(names) ~= nil
-            if wants then
-                return fail(cb, Raid.NOT_COMPARED)
-            end
-        end
-
-        local why
-        cta, why = Raid.More.prepare("J", "J", nil, {
-            ranks = more.ranksCta ~= nil and more.ranksCta or Raid.ranksNow(j, "ranks"), names = names,
-        }, me)
-        if not cta and why then
-            return fail(cb, why)
-        end
-        -- None yet, and nobody given it: none still. A client before 1.3.5
-        -- can't hold one, so one made for nothing would keep its bucket
-        -- different from theirs.
-        if cta and not j and next(cta.ranks) == nil and next(cta.names) == nil then
-            cta = nil
-        end
     end
 
     -- Saved as it is, by an author every client still takes: a new stamp
@@ -6494,9 +5629,6 @@ function Config.setPerms(ranksEdit, ranksBuild, ownRole, grants, cb, more)
         item.t, item.by = t, me
 
         if same then
-            if cta then
-                commit({ { key = "J", item = cta } })
-            end
             cb(true)
 
             return true
@@ -6506,11 +5638,7 @@ function Config.setPerms(ranksEdit, ranksBuild, ownRole, grants, cb, more)
     -- Judged by the perms being saved: an item by someone who loses the
     -- right is made over to us in the same message.
     setItem(PERMS, item)
-    local list = { { key = PERMS, item = item } }
-    if cta then
-        list[2] = { key = "J", item = cta }
-    end
-    local changes = orphans(list)
+    local changes = orphans({ { key = PERMS, item = item } })
     items[PERMS] = current
     invalidate()
 
@@ -6520,9 +5648,8 @@ function Config.setPerms(ranksEdit, ranksBuild, ownRole, grants, cb, more)
     return true
 end
 
---- One member's personal grants, in the GM's perms (and c, who may call
---- to arms, in J). flags: any of { b, e, m, p, r, x, c }; none set clears
---- the member's grants.
+--- One member's personal grants, in the GM's perms. flags: any of
+--- { b, e, r }; none set clears the member's grants.
 function Config.setGrant(name, flags, cb)
     cb = cb or noop
     ensureLoaded()
@@ -6531,19 +5658,9 @@ function Config.setGrant(name, flags, cb)
         return fail(cb, BAD_NAME)
     end
 
-    local p, j = items[PERMS], items.J
+    local p = items[PERMS]
     local grants = copySet(p and p.grants)
-    for n in pairs(j and j.names or {}) do
-        grants[n] = grants[n] or {}
-        grants[n].c = true
-    end
-
-    local g = grantOf(flags)
-    if type(flags) == "table" and flags.c then
-        g = g or {}
-        g.c = true
-    end
-    grants[name] = g
+    grants[name] = grantOf(flags)
 
     return Config.setPerms(Raid.ranksNow(p, "ranksEdit"), Raid.ranksNow(p, "ranksBuild"), not p or p.ownRole ~= false,
         grants, cb)
@@ -6879,25 +5996,22 @@ end
 
 --- When and by whom things were last changed, for the Guild Manager's
 --- storage view: { perms = { t, by }, groups = { [id] = { t, by,
---- deleted } }, roles = n, bounties = n (posted, live), claims = n
---- (live), verdicts = n, excoms = n (on the list, ended or not), events
+--- deleted } }, roles = n, events
 --- = n (raid events not deleted, cancelled ones included), cancelled =
 --- n, signups = n, lineup = n (confirmed or benched), records = n
 --- (attendance records), finals = n (finalized), links = n (alt links),
 --- lootSessions = n, drops = n (in those sessions), lootEdits = n, audits
---- = n, threshold = the quality set (nil: none, Rare), attunements = n
---- (characters), professions = n (not dropped), requests = n (craft
---- requests), requestsOpen = n, craftClaims = n (not withdrawn), bankTabs
---- = n (bank tabs held), bankGold = { t, by, gold } (nil: none), newest
---- = { t, by } }.
+--- = n, threshold = the quality set (nil: none, Rare), professions = n
+--- (not dropped), requests = n (craft requests), requestsOpen = n,
+--- craftClaims = n (not withdrawn), newest = { t, by } }.
 function Config.stamps()
     ensureLoaded()
 
     local out = {
-        perms = nil, groups = {}, roles = 0, bounties = 0, claims = 0, verdicts = 0, excoms = 0, newest = nil,
+        perms = nil, groups = {}, roles = 0, newest = nil,
         events = 0, cancelled = 0, signups = 0, lineup = 0, records = 0, finals = 0, links = 0,
-        lootSessions = 0, drops = 0, lootEdits = 0, audits = 0, threshold = nil, attunements = 0, professions = 0,
-        requests = 0, requestsOpen = 0, craftClaims = 0, bankTabs = 0, bankGold = nil,
+        lootSessions = 0, drops = 0, lootEdits = 0, audits = 0, threshold = nil, professions = 0,
+        requests = 0, requestsOpen = 0, craftClaims = 0,
     }
 
     for key, item in pairs(items) do
@@ -6909,14 +6023,6 @@ function Config.stamps()
             out.groups[which] = { t = item.t, by = item.by, deleted = item.deleted == true }
         elseif kind == "R" and item.role then
             out.roles = out.roles + 1
-        elseif kind == "B" and not item.removed then
-            out.bounties = out.bounties + 1
-        elseif kind == "H" and not item.withdrawn then
-            out.claims = out.claims + 1
-        elseif kind == "V" then
-            out.verdicts = out.verdicts + 1
-        elseif kind == "X" and not item.lifted then
-            out.excoms = out.excoms + 1
         elseif kind == "E" and not item.removed then
             out.events = out.events + 1
             if item.cancelled then
@@ -6941,8 +6047,6 @@ function Config.stamps()
             out.audits = out.audits + 1
         elseif kind == "Q" then
             out.threshold = item.quality
-        elseif kind == "T" then
-            out.attunements = out.attunements + 1
         elseif kind == "S" and not item.removed then
             out.professions = out.professions + 1
         elseif kind == "O" then
@@ -6952,10 +6056,6 @@ function Config.stamps()
             end
         elseif kind == "I" and not item.withdrawn then
             out.craftClaims = out.craftClaims + 1
-        elseif kind == "K" and which == "g" then
-            out.bankGold = { t = item.t, by = item.by, gold = item.gold }
-        elseif kind == "K" then
-            out.bankTabs = out.bankTabs + 1
         end
 
         -- A tie goes to the greater name, as in newer(): every client
@@ -7273,7 +6373,7 @@ function Raid.kindKeys(kind, id)
     local picked = entry.byId[id]
     if picked then return picked end
     local prefix = kind .. ":" .. tostring(id)
-    if kind ~= "E" and kind ~= "F" and kind ~= "B" and not Raid.More.EXACT[kind] then
+    if kind ~= "E" and kind ~= "F" and not Raid.More.EXACT[kind] then
         prefix = prefix .. ":"
     end
     picked = {}
@@ -7454,10 +6554,6 @@ function Raid.More.prepare(key, kind, which, raw, me)
     end
     item.t, item.by = t, me
     -- A bank tab is always as we saw it just now.
-    if kind == "K" then
-        item.who, item.at = me, t
-    end
-
     local norm = normalize(key, item, false)
     if not norm then
         return nil, Raid.BAD_ITEM
@@ -7482,9 +6578,7 @@ function Raid.More.prepare(key, kind, which, raw, me)
         More.batchOpen = (More.batchOpen or 0) + 1
     end
 
-    -- (Not a bank tab: it says when it was seen, so it is never the same.
-    -- GuildBank.lua decides what is worth sending.)
-    if kind ~= "K" and current and mayAuthor(key, current.by, current) then
+    if current and mayAuthor(key, current.by, current) then
         local mineT, mineBy = norm.t, norm.by
         norm.t, norm.by = current.t, current.by
         local same = encodeItem(key, norm) == encodeItem(key, current)
@@ -7645,11 +6739,10 @@ end
 Config.limits = {
     lootKeep = Raid.More.LOOT_KEEP, craftKeep = Raid.More.CRAFT_KEEP, drops = Raid.More.DROPS,
     bosses = Raid.More.BOSSES, bossName = Raid.More.BOSS_NAME, reason = Raid.More.REASON,
-    threshold = Raid.More.THRESHOLD, attunementBits = Raid.More.ATTUNE_BITS, recipeBits = Raid.More.RECIPE_BITS,
+    threshold = Raid.More.THRESHOLD, recipeBits = Raid.More.RECIPE_BITS,
     extra = Raid.More.EXTRA, cooldowns = Raid.More.COOLDOWNS, cooldownMax = Raid.More.COOLDOWN_MAX,
     skill = Raid.More.SKILL_MAX, qty = Raid.More.QTY, tip = Raid.More.TIP, note = Raid.More.CRAFT_NOTE,
-    openRequests = Raid.More.OPEN, bankTabs = Raid.More.BANK_TABS, bankSlots = Raid.More.BANK_SLOTS,
-    bankCount = Raid.More.BANK_COUNT, bankName = Raid.More.BANK_NAME, bankGold = Raid.More.BANK_GOLD,
+    openRequests = Raid.More.OPEN,
 }
 
 --- A key made from parts, if it is a key of that kind; else nil.
@@ -7694,10 +6787,6 @@ function Config.thresholdKey()
     return "Q"
 end
 
-function Config.attunementKey(char)
-    return type(char) == "string" and Raid.More.keyIf("T", "T:" .. bare(char)) or nil
-end
-
 function Config.professionKey(char, prof)
     return (type(char) == "string" and isInt(tonumber(prof), 1, Raid.More.PROF_MAX))
         and Raid.More.keyIf("S", ("S:%s:%d"):format(bare(char), tonumber(prof))) or nil
@@ -7705,23 +6794,6 @@ end
 
 function Config.requestKey(rid)
     return Raid.More.keyIf("O", "O:" .. tostring(rid))
-end
-
---- A bank tab's key (1 to 8) and the gold's.
-function Config.bankKey(tab)
-    tab = tonumber(tab)
-
-    return (tab and isInt(tab, 1, Raid.More.BANK_TABS)) and ("K:%d"):format(tab) or nil
-end
-
-function Config.bankGoldKey()
-    return "K:g"
-end
-
---- A bank tab's icon as the item keeps it (a file id, or the name of one
---- in Interface\Icons), nil for none, false when it isn't one.
-function Config.bankIcon(value)
-    return Raid.More.bankIcon(value)
 end
 
 function Config.craftClaimKey(rid, crafter)
@@ -7799,49 +6871,6 @@ function Config.lootThreshold()
     return q and q.quality or Raid.More.THRESHOLD, q
 end
 
---- The message the Addon Audit whispers to a member asked to get the
---- addon (1.3.6): the Guild Master's, or this client's default (in its
---- language) when none is set; then whether it is the default, and the
---- item or nil.
-Config.ASK_MAX = Raid.More.ASK_MAX
-
-function Config.addonAsk()
-    local a = Config.item("A")
-    if a and a.text ~= "" then
-        return a.text, false, a
-    end
-
-    return L[Raid.ASK_DEFAULT], true, a
-end
-
---- The Guild Master sets the message; empty, or the default's words,
---- goes back to the default. Saved at once, and sent to everyone online.
-function Config.setAddonAsk(text, cb)
-    cb = cb or noop
-    ensureLoaded()
-
-    local ok, reason = mayAuthor("A", ns.me())
-    if not ok then
-        return fail(cb, reason)
-    end
-
-    text = ns.Store.cleanMessage(text, Raid.More.ASK_MAX)
-    if text == L[Raid.ASK_DEFAULT] or text == Raid.ASK_DEFAULT then
-        text = ""
-    end
-
-    -- Unchanged, or the default with none set: nothing to send (a client
-    -- before 1.3.6 can't hold one, so one made for nothing would keep its
-    -- bucket different from theirs).
-    local a = items.A
-    if (a and a.text or "") == text then
-        cb(true)
-
-        return true
-    end
-
-    return Config.put("A", { text = text }, cb)
-end
 
 --- Bitsets (an attunement set's done and known, a profession's known
 --- recipes): bits(value, maxBits) the clean digits from a list or set of
@@ -7884,28 +6913,10 @@ function Config.fold(s)
     return fold(s)
 end
 
---- Counts for /fg comms and the minimap: { open, pending, claimed,
---- waiting (claims waiting for approval), excomActive, excomEnded,
---- raidsUpcoming (raid events not cancelled and not over: started ones
---- included), raidsPast (over), raidsCancelled }.
+--- Counts for /fg comms: { raidsUpcoming (raid events not cancelled and
+--- not over: started ones included), raidsPast (over), raidsCancelled }.
 function Config.summary()
-    local out = {
-        open = 0, pending = 0, claimed = 0, waiting = 0, excomActive = 0, excomEnded = 0,
-        raidsUpcoming = 0, raidsPast = 0, raidsCancelled = 0,
-    }
-
-    for _, b in ipairs(Config.bounties()) do
-        out[b.status] = out[b.status] + 1
-        out.waiting = out.waiting + #b.pending
-    end
-
-    for _, e in ipairs(Config.excoms()) do
-        if e.active then
-            out.excomActive = out.excomActive + 1
-        else
-            out.excomEnded = out.excomEnded + 1
-        end
-    end
+    local out = { raidsUpcoming = 0, raidsPast = 0, raidsCancelled = 0 }
 
     local now = ns.now()
     Config.each("E", function(_, e)
@@ -8120,7 +7131,6 @@ ns.on("ADDON_LOADED", function(name)
     end
 
     items, loadedFor = {}, nil
-    Raid.invalidateBounties()
     clearHeld()
     invalidate()
     Raid.issued, Raid.resetToTell = {}, nil

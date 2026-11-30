@@ -107,14 +107,12 @@ local GAP     = 12      -- above each section
 local BAR_W   = 8
 local WHEEL   = 40      -- pixels per mouse-wheel notch
 
--- The seven rights, in the rank table's order. field: the rank set in the
+-- The rights, in the rank table's order. field: the rank set in the
 -- perms; key: the rank row's checkbox; letter: the personal grant; head:
 -- the rank table's two-line header; label: the Grant… menu's line;
 -- short: the grants table's header and the revoke menu's word; verb,
--- word and what: how messages say it. The newest go last (Raid leader,
--- 2.0; Call to Arms, 1.3.5, kept in Config's J item rather than the
--- perms), so the columns guild masters know stay where they were. The words
--- are keys (ns.Lkey), looked up where they are shown: L[r.head].
+-- word and what: how messages say it. The words are keys (ns.Lkey),
+-- looked up where they are shown: L[r.head].
 local RIGHTS = {
     { field = "ranksEdit",      key = "edit",   letter = "e", head = ns.Lkey("Set others'\nroles"),
       label = ns.Lkey("Edit others' roles"), short = ns.Lkey("Roles"),   verb = ns.Lkey("set other members' roles"),
@@ -125,16 +123,13 @@ local RIGHTS = {
     { field = "ranksRaids",     key = "raids",  letter = "r", head = ns.Lkey("Raid\nleader"),
       label = ns.Lkey("Raid leader"),        short = ns.Lkey("Leader"),  verb = ns.Lkey("set up raids"),
       word = ns.Lkey("a raid leader"), what = ns.Lkey("raid leader") },
-    { field = "ranksCta",       key = "cta",    letter = "c", head = ns.Lkey("Call to\nArms"),
-      label = ns.Lkey("Call to Arms"),       short = ns.Lkey("CTA"),     verb = ns.Lkey("call to arms"),
-      word = ns.Lkey("allowed to call to arms"), what = ns.Lkey("Call to Arms caller") },
 }
 
 -- The grants table's columns, and the order of the Grant… and revoke
 -- menus: builder first, as the grants were always listed, then the rest
 -- in the rank table's order. Also the order a linked alt's line names
 -- the rights it lacks (LINKED ALTS).
-local GRANT_ORDER = { "b", "e", "r", "c" }
+local GRANT_ORDER = { "b", "e", "r" }
 
 local RIGHT = {}           -- letter -> its RIGHTS entry
 for _, r in ipairs(RIGHTS) do
@@ -143,7 +138,7 @@ end
 
 -- Store.can's name for each right, by grant letter: what "Give the same
 -- rights" asks of a main and its alt, whatever road the right came by.
-local CAN = { b = "build", e = "editOthers", r = "raids", c = "cta" }
+local CAN = { b = "build", e = "editOthers", r = "raids" }
 
 -- Linked alts listed under the grants before the list waits behind its
 -- header (LINKED ALTS).
@@ -386,9 +381,8 @@ end
 --- Master's among them, design/2.0.md §2), so counting them would leave
 --- the button on for good. 2.0.1: the loot history (sessions, edits,
 --- audit entries), the loot threshold, craft requests and claims; not
---- attunements or professions, which each character publishes again as
---- it does its alt link; and the guild bank (a tab or the gold: it is
---- only shared again when someone opens the bank).
+--- professions, which each character publishes again as it does its alt
+--- link.
 local function hasData(cfg)
     local stamps = ns.Config.stamps() or {}
 
@@ -399,7 +393,6 @@ local function hasData(cfg)
         or (stamps.lootSessions or 0) > 0 or (stamps.lootEdits or 0) > 0 or (stamps.audits or 0) > 0
         or stamps.threshold ~= nil
         or (stamps.requests or 0) > 0 or (stamps.craftClaims or 0) > 0
-        or (stamps.bankTabs or 0) > 0 or stamps.bankGold ~= nil
 end
 
 local function trim(s)
@@ -596,7 +589,6 @@ local function save()
         refresh()
     end, {
         ranksRaids     = perms.ranksRaids,
-        ranksCta       = perms.ranksCta,
     })
 
     refresh()

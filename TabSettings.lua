@@ -512,36 +512,6 @@ local function language(sec)
     W.languageRow, W.languages, W.languageLabel, W.languageHint = row.row, row.buttons, row.label, row.hint
 end
 
-local function callToArms(sec)
-    W.ctaButton = sec.checkbox(L["Show the Call to Arms button"],
-        function() return ns.settings.ctaButton end,
-        function(v) ns.settings.ctaButton = v end,
-        function()
-            if ns.CallToArms and ns.CallToArms.refreshButton then
-                ns.CallToArms.refreshButton()
-            end
-        end,
-        { title = L["Show the Call to Arms button"], lines = {
-          L["A small button on screen (drag it anywhere) that calls the guild to your location. /fg cta does the same, and so does the key you bind under Key Bindings, AddOns."],
-          L["Only members the Guild Master allows can call to arms (the Guild Manager tab); nobody else sees the button."] } })
-
-    W.ctaAlerts = sec.checkbox(L["Call to Arms alerts: raid warning, sound and popup"],
-        function() return ns.settings.ctaAlerts end,
-        function(v) ns.settings.ctaAlerts = v end,
-        nil,
-        { title = L["Call to Arms alerts"], lines = {
-          L["When a guildmate calls to arms: a raid warning on screen, a sound, and a popup that can put a waypoint on your map. Off, you still get the line in chat."] } })
-
-    -- Read by CallToArms on every call it takes (on unless false; off by
-    -- default since 1.3.5, as the alerts are).
-    W.ctaPin = sec.checkbox(L["Call to Arms map pin"],
-        function() return ns.settings.ctaPin ~= false end,
-        function(v) ns.settings.ctaPin = v end,
-        nil,
-        { title = L["Call to Arms map pin"], lines = {
-          L["A guildmate's call puts a pin on your map where they are (not in an instance or a raid group), for 15 minutes, and then brings your own pin back. Setting a pin yourself keeps yours. Off, the popup still has Set waypoint."] } })
-end
-
 -- Crafting alerts only; automatic LFG/BG notices were removed in v1.9.19.
 local function raidAlerts(sec)
     local modes, leads = {}, {}

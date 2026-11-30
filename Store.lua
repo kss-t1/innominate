@@ -398,9 +398,7 @@ local function defaultConfig()
         ranksEdit      = {},
         ranksBuild     = {},
         ranksRaids     = {},
-        ranksCta       = {},
         ownRole        = true,
-        discord        = "#bounties",
         grants         = {},
         groups         = {},
     }
@@ -2308,11 +2306,6 @@ local function canAs(fullName, rank, action, p)
         return p == nil or p.ownRole ~= false or canAs(fullName, rank, "editOthers", p)
     elseif action == "raids" then
         return gm or ranked(p, "ranksRaids", rank) or (grant ~= nil and grant.r == true)
-    elseif action == "cta" then
-        -- Not in the perms: an item of its own, which a 1.3.0 client skips.
-        local j = ns.Config and ns.Config.ctaView and ns.Config.ctaView()
-        return gm or ranked(j, "ranks", rank)
-            or (j ~= nil and type(j.names) == "table" and j.names[Store.canonical(fullName)] == true)
     end
 
     return false
