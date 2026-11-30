@@ -146,6 +146,25 @@ function ns.shortName(name)
     return Ambiguate and Ambiguate(name, "short") or (name:match("^([^-]+)") or name)
 end
 
+--- "a, b and c", in the player's language.
+function ns.joinAnd(list)
+    if #list <= 1 then
+        return list[1] or ""
+    end
+
+    return L["%s and %s"]:format(table.concat(list, ", ", 1, #list - 1), list[#list])
+end
+
+--- How many keys t holds.
+function ns.count(t)
+    local n = 0
+    for _ in pairs(t or {}) do
+        n = n + 1
+    end
+
+    return n
+end
+
 --- The name to address a player by in a whisper or an invite: by name
 --- alone on your own realm (the server rejects "Name Surname-OwnRealm"),
 --- with the realm for anyone else's.

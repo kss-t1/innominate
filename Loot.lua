@@ -240,13 +240,9 @@ local function fail(cb, why)
     return false, why
 end
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
-local function clean(text, max)
-    return ns.Store.clean(text, max)
-end
+local clean = ns.Store.clean
 
 --- Run fn(...) the way the client would run an event handler of ours:
 --- an error is reported and never stops the handlers after it.

@@ -59,14 +59,7 @@ local function levelText(level)
     return (type(level) == "number" and level > 0) and ("%d"):format(level) or ""
 end
 
---- "A", "A and B", "A, B and C".
-local function joinAnd(list)
-    if #list <= 1 then
-        return list[1] or ""
-    end
-
-    return L["%s and %s"]:format(table.concat(list, ", ", 1, #list - 1), list[#list])
-end
+local joinAnd = ns.joinAnd
 
 --- A team's name as the A-to-Z rule compares it: case-folded (Store.fold,
 --- as Store.groups sorts).

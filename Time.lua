@@ -316,6 +316,13 @@ function Time.day(t)
     return dayText(Time.realm(t))
 end
 
+--- "Oct 23": the same without the weekday, for narrow lists.
+function Time.shortDay(t)
+    local day = Time.day(t)
+
+    return day:match("^%a+ (.+)$") or day
+end
+
 --- "Fri Oct 23, 8:00 PM" (or "Fri Oct 23, 20:00"): t on the realm's clock.
 function Time.format(t)
     local w = Time.realm(t)

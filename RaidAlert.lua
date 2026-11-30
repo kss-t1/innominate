@@ -83,13 +83,9 @@ local lastPrune = nil
 local lastLook = 0        -- GetTime() of the last look (at most one a second)
 local waitingPopup        -- a popup held back until combat ends: { which, text, data }
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
-local function short(name)
-    return ns.shortName(name)
-end
+local short = ns.shortName
 
 local function copy(t)
     local out = {}

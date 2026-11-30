@@ -94,9 +94,7 @@ local manualAt = {}       -- suppress accidental repeated manual resync
 
 local function noop() end
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
 --- The links are read again next time: an L item, the roster or the
 --- guild may have changed.

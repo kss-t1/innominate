@@ -209,14 +209,7 @@ local function storedConfig()
     return ns.Config.get()
 end
 
-local function count(t)
-    local n = 0
-    for _ in pairs(t or {}) do
-        n = n + 1
-    end
-
-    return n
-end
+local count = ns.count
 
 local function copySet(set)
     local out = {}

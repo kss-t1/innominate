@@ -181,17 +181,13 @@ local refresh
 -- Small helpers
 -- ---------------------------------------------------------------------
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
 local function dim(textIn)
     return S.hex.dim .. textIn .. "|r"
 end
 
-local function short(full)
-    return ns.shortName(full) or full
-end
+local short = ns.shortName
 
 --- A player as the roster shows them: in their class colour, by name.
 local function playerName(full)

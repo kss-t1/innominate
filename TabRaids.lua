@@ -293,9 +293,7 @@ local cache = {}
 -- Helpers
 -- ---------------------------------------------------------------------
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
 local function short(name)
     return type(name) == "string" and ns.shortName(name) or ""

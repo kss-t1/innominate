@@ -238,18 +238,9 @@ local refresh
 -- Helpers
 -- ---------------------------------------------------------------------
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
---- "A", "A and B", "A, B and C".
-local function joinAnd(list)
-    if #list <= 1 then
-        return list[1] or ""
-    end
-
-    return L["%s and %s"]:format(table.concat(list, ", ", 1, #list - 1), list[#list])
-end
+local joinAnd = ns.joinAnd
 
 --- text dimmed, in the player's language when it is a key.
 local function dim(text)
@@ -263,16 +254,9 @@ local function playerName(full)
     return ns.UI.classColoured(m and m.name or full, m and m.class)
 end
 
-local function short(full)
-    return ns.shortName(full) or full
-end
+local short = ns.shortName
 
---- "Oct 23": a raid's day on the realm's clock, for the narrow list.
-local function dayText(at)
-    local day = ns.Time.day(at)
-
-    return day:match("^%a+ (.+)$") or day
-end
+local dayText = ns.Time.shortDay
 
 --- "12" in the list's text colour, or a dim "0".
 local function number(n)

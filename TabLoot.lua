@@ -176,24 +176,15 @@ local refresh
 -- Helpers
 -- ---------------------------------------------------------------------
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
 local function dim(text)
     return S.hex.dim .. text .. "|r"
 end
 
-local function short(full)
-    return ns.shortName(full) or full
-end
+local short = ns.shortName
 
---- Oct 23: a day on the realm's clock for the narrow list.
-local function dayText(at)
-    local day = ns.Time.day(at)
-
-    return day:match("^%a+ (.+)$") or day
-end
+local dayText = ns.Time.shortDay
 
 --- "Oct 23 8:00 PM".
 local function stampText(at)

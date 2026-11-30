@@ -91,9 +91,7 @@ local status          -- Make main's result: { ok, text, expires }
 local roster          -- guid -> { at, seconds }: the roster's last-online times, kept a minute
 local LAST_KEEP = 60
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
 local function fold(s)
     local fn = ns.Store.fold

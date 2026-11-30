@@ -128,9 +128,7 @@ Professions.NAME_KEYS = {
 -- Small helpers
 -- ---------------------------------------------------------------------
 
-local function bare(name)
-    return Store.bare(name)
-end
+local bare = Store.bare
 
 local function noop() end
 
@@ -2163,9 +2161,7 @@ function Professions.noticesOn()
     return not (ns.settings and ns.settings.craftNotices == false)
 end
 
-local function short(name)
-    return ns.shortName(name) or name
-end
+local short = ns.shortName
 
 local function goldText(tip)
     return tip and tip > 0 and (", " .. L["tip %sg"]:format(tostring(tip))) or ""

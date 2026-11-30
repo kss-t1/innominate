@@ -49,10 +49,6 @@ local queue     = {}        -- names still to invite once we are a raid
 local queuedFor             -- what they are invited for, for the messages
 local queuedAt
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
-
 local function sendChat(text, channel)
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
     if send then

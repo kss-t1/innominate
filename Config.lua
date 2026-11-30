@@ -1127,13 +1127,8 @@ end
 -- Text, bounty ids, excommunication keys
 -- ---------------------------------------------------------------------
 
-local function clean(s, max)
-    return ns.Store.clean(s, max)
-end
-
-local function fold(s)
-    return ns.Store.fold(s)
-end
+local clean = ns.Store.clean
+local fold = ns.Store.fold
 
 --- A bounty id's created stamp and hash digits, or nil if it isn't one.
 local function idParts(id)

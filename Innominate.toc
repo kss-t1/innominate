@@ -35,10 +35,8 @@ Loot.lua
 SoftRes.lua
 SoftResAlerts.lua
 Promotion.lua
-BossProgress.lua
 Professions.lua
 GroupFinder.lua
-LevelFinder.lua
 UI.lua
 GearScore.lua
 RankAdmin.lua
@@ -50,7 +48,6 @@ TabRoster.lua
 UIWork.lua
 TabStatistics.lua
 TabRules.lua
-TabGuildCode.lua
 TabBossProgress.lua
 TabRankings.lua
 TabCharacters.lua

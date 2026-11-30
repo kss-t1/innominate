@@ -241,13 +241,7 @@ local function sameDef(a, b, id)
         and clean(a.name, id) == clean(b.name, id)
 end
 
-local function joinAnd(list)
-    if #list <= 1 then
-        return list[1] or ""
-    end
-
-    return L["%s and %s"]:format(table.concat(list, ", ", 1, #list - 1), list[#list])
-end
+local joinAnd = ns.joinAnd
 
 local function redraw()
     if ns.UI and ns.UI.refresh then

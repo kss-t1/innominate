@@ -187,18 +187,9 @@ local function fail(cb, why)
     return false, why
 end
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
-local function count(t)
-    local n = 0
-    for _ in pairs(t or {}) do
-        n = n + 1
-    end
-
-    return n
-end
+local count = ns.count
 
 -- ---------------------------------------------------------------------
 -- The local record
