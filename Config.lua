@@ -4591,9 +4591,9 @@ local function decodeAll(texts, sender, ownOnly)
             break
         end
 
-        -- Drop discontinued records from older clients before decoding or sorting.
-        -- An updated client neither stores, sends nor validates them.
-        if not text:match("^[BHVX],") then
+        -- Retired kinds older clients still send: skipped before decoding,
+        -- so they are not counted as malformed.
+        if not text:match("^[BHVXTKJA],") then
             local watched = ns.Performance.isWatching and ns.Performance.isWatching()
             local decodingAt = watched and ns.Performance.begin() or nil
             local key, item = decodeItem(text)

@@ -36,11 +36,10 @@ function A.refresh()
     end
     lastAccess = allowed
 
-    -- Block any previously opened window, music, minimap button and tooltip.
+    -- Block any previously opened window, minimap button and tooltip.
+    -- Automatic access changes are silent; keep the membership restriction.
     if not allowed then
         if ns.UI and ns.UI.hide then ns.UI.hide() end
-
-        -- Automatic access changes are silent; keep the membership restriction.
     end
     if ns.Minimap and ns.Minimap.refresh then ns.Minimap.refresh() end
     if allowed and ns.db then
