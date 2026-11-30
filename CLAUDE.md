@@ -91,3 +91,7 @@ Follow the `bugfix` skill (`.claude/skills/bugfix/SKILL.md`) for every bug fix.
 - There is no Lua interpreter installed; check syntax with a Lua parser
   (e.g. the `luaparse` npm package) before committing. Nothing can be tested
   in game from here: say so when reporting.
+- When deleting code, search for remaining uses with comments stripped (a
+  name in a comment is not a use), and compare the globals each file reads
+  before and after (luaparse with `scope: true`): a new global is a call to
+  something deleted.
