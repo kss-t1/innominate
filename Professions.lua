@@ -1,78 +1,34 @@
 --[=[---------------------------------------------------------------------
-  Professions — every character's professions (design/2.0.1.md §4):
-  scanning the tradeskill window, cooldowns, the guild recipe directory,
-  and craft requests with their claims.
-  ForeverGuild 2.0.1.
+  Professions — every character's professions: the manual scan of the
+  tradeskill window, cooldowns, the guild recipe directory, and craft
+  requests with their claims.
 
-  THE DATA
+  DATA (Config): professions S (each character's own: skill, recipes as
+  bits over DataRecipes.lua's catalogue plus ids outside it, cooldowns'
+  ready times), craft requests O (the requester's) and claims I (the
+  crafter's).
 
-  Config's shared copy (FOR THE 2.0.1 MODULES in Config.lua's header):
-  professions (S, each character's own: skill, the recipes known as bits
-  over DataRecipes.lua's catalogue plus ids outside it, cooldowns' ready
-  times), craft requests (O, the requester's) and claims (I, the
-  crafter's). Keys from Config.professionKey, requestId, requestKey and
-  craftClaimKey; fresh request ids from Config.newRequest; bitsets
-  through Config.bits, bitSet and bitList.
-
-  THE IDS
-
-  A profession is its skill line id (171 Alchemy, 164 Blacksmithing, 333
-  Enchanting, 202 Engineering, 165 Leatherworking, 186 Mining, 197
+  IDS: a profession is its skill line id (171 Alchemy, 164 Blacksmithing,
+  333 Enchanting, 202 Engineering, 165 Leatherworking, 186 Mining, 197
   Tailoring, 185 Cooking, 129 First Aid; 182 Herbalism, 393 Skinning,
-  and 356 Fishing, which have no craft recipes). Forever has a skill line of its own for each
-  tier (2937 for Alchemy); RecipeData.children maps it to its parent, so
-  both are the same profession. A recipe is its recipe spell id, the
-  number C_TradeSkillUI.GetAllRecipeIDs gives (design/2.0.1-research/
-  recipes.md); its bit in the shared set is its place in the profession's
-  catalogue (RecipeData.professions[prof].recipes), counted from 1.
+  356 Fishing). Forever has a skill line per tier (2937 for Alchemy);
+  RecipeData.children maps it to its parent. A recipe is its spell id;
+  its bit is its place in RecipeData.professions[prof].recipes.
 
-  MANUAL SNAPSHOTS (INNOMINATE Lite 1.9.34)
+  MANUAL SNAPSHOTS: a character publishes its own sheet only after
+  "Refresh my professions" (or /inno profrefresh), which opens a 4-minute
+  window; each profession window opened in it is read once, in small
+  batches. Linked or other players' windows are never read as our own.
+  Nothing rescans at login or on skill changes. Nothing is sent that the
+  guild's copy already holds (a cooldown only when it moved by more than
+  90 seconds).
 
-  A character publishes its own sheet, nobody else's, only after explicit
-  action (Professions.refreshMine / button or /inno profrefresh). Pressing
-  refresh activates a temporary 4-minute capture window. Each profession
-  opened in that period is read once in small batches; its saved sheet
-  remains searchable when the crafter is offline. Linked/guild/NPC windows
-  are never scanned as the player's own. Login, skill changes and opening
-  profession windows WITHOUT opting in do NOT rescan or republish data.
+  COOLDOWNS: from C_TradeSkillUI.GetRecipeCooldown, else the spell
+  cooldown; an item cooldown (Salt Shaker) from the item in the bags.
+  Transmutes share one cooldown per group (RecipeData.groups). All under
+  pcall and ns.usable.
 
-  Recipes live in Config's per-guild SavedVariables cache, and a successful
-  scan modifies only the changed profession entries. A new client can still
-  receive already published snapshots from online guild peers, with the
-  existing low-priority Config sync; online status comes from Store roster.
-
-  Nothing is sent that the guild's copy holds already (a cooldown is only
-  sent when it has moved by more than 90 seconds; one that is ready is
-  not sent at all: no entry is "Ready").
-
-  COOLDOWNS
-
-  C_TradeSkillUI.GetRecipeCooldown(recipe) while there is no window to
-  ask is untested on Forever; the spell cooldown (C_Spell.GetSpellCooldown,
-  or the old global) is the fallback. A cooldown on the crafted item
-  (Salt Shaker, Snowmaster 9000) is read from the item when it is in the
-  bags. Every transmute shares one cooldown: one ready time per group
-  (RecipeData.groups), keyed by the group's first spell. All of it under
-  pcall, and through ns.usable (a restricted state hands out secret
-  values).
-
-  FOR THE TABS
-
-    Professions.sheet(name)        a character's professions
-    Professions.mine()             ...ours
-    Professions.unscanned(name)    the names of its professions not
-                                   scanned yet
-    Professions.directory(opts)    recipes someone can craft
-    Professions.crafters(spell)    the players who can, online first, alts
-                                   folded into their player
-    Professions.search(text, prof) the whole catalogue, for a request
-    Professions.requests()         craft requests with their claims
-    Professions.post, setState, claim, withdraw
-                                   our own changes of them
-    Professions.cooldownText(t)    "Ready" or "in 2 days"
-
-  Wording and numbers the tab and the tests share are in
-  Professions.TEXT.
+  Texts the tab shares are in Professions.TEXT.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...

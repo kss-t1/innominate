@@ -1,94 +1,35 @@
 --[[---------------------------------------------------------------------
-  TabBuilder — the Raid Builder tab: a board of raid teams. Create them,
-  name and size them, show or hide them, drag players onto them, and
-  export them for the website.
+  TabBuilder — the Raid Builder tab: a board of raid teams. Create, name,
+  size, show or hide them, drag players onto them, export them for the
+  website. The model is ns.Builder, apart from the widgets.
 
-  ONE STORE, ONE SAVE
+  A DRAFT: every drop and click edits a draft; Save writes every team
+  that changed in one commit (Config.setGroups). A team with unsaved
+  changes has a gold dot. A team Config refuses stays in the draft, and
+  so does the team a player moved to it from, so a move is never half
+  saved.
 
-  A raid team is one item in the guild's shared copy (Config.lua): its
-  name, size, visibility and members together. Saving is instant, here,
-  and the addon passes it on to everyone running it. Nobody else has to
-  be online. Save writes every team that changed in one commit (one
-  message every client takes whole, Config.setGroups). A team Config
-  refuses (more members than places, a new one with no number free)
-  stays in the draft; and so does the team a player moves to it from,
-  so a move is never half saved (the player off every team). The teams
-  such a Save did write start the draft afresh, as storage has them.
+  THREE COPIES: the draft, the base (storage when the draft was taken)
+  and storage now. Save writes only what this builder changed: a team's
+  members are storage's list now plus this builder's adds, less its
+  removes, so another builder's concurrent change is never reverted.
+  While nothing is unsaved the draft follows storage. "Unsaved" is
+  computed (would Save change anything?), not flagged.
 
-  WHY A DRAFT
+  NUMBERS: + New team takes the lowest free number; one taken by someone
+  else before Save moves to a free one. A deleted team leaves a
+  tombstone, so its number is free at once. The board shows teams by
+  name, A to Z.
 
-  Nothing is saved while the builder works. Every drop and every click
-  edits a draft, a copy of the stored data, and Save turns the
-  difference into one item per raid team that changed. A team with
-  changes Save would send has a gold dot on its card.
+  The board does not open before the guild has answered this session's
+  first compare (Config.synced): a draft taken earlier would show every
+  team empty.
 
-  THREE COPIES
-
-  The draft, the base (storage as it was when the draft was taken) and
-  storage as it is now. An edit is the draft differing from the base; a
-  save is due where an edited thing still differs from storage. What the
-  builder never touched is never written, even if storage has moved on
-  since: Save keeps another builder's change to a team, or to who is on
-  it, that this builder left alone, rather than putting the old value
-  back. For members that is per member and team: a team's saved list
-  is storage's list now plus this builder's own adds, less its own
-  removes, never the draft's whole list, which would quietly take off
-  someone another builder put on meanwhile. A move from one team to
-  another is a remove and an add, nothing more.
-
-  The draft follows storage (is rebuilt from it) whenever nothing is
-  unsaved, so an idle builder always sees the latest saved teams. Once
-  edited it holds still; if storage moves underneath it anyway (another
-  builder saved), it says so.
-
-  NUMBERS
-
-  + New team takes the lowest number with no team in the draft or in
-  storage. A deleted team's number is free at once: its delete is an
-  item every client keeps, so no stale copy can bring the old team
-  back. A new team whose number is taken by the time it is saved
-  (another builder made one there meanwhile) moves to one still free,
-  its members with it, instead of overwriting what is there. Numbers are
-  for the wire; the board shows teams by name, A to Z (the owner's rule
-  for every list of raid teams), the number breaking a tie.
-
-  LOADED FIRST
-
-  A first install holds nothing until the guild has answered its first
-  compare (Config.synced). A draft taken before then would show every
-  team empty, so until then the board does not open.
-
-  "Unsaved" is computed, not flagged: there are unsaved edits exactly
-  when Save would change something. Undoing an edit by hand, or another
-  builder saving the same change, makes it clean again.
-
-  THE BOARD (2.0)
-
-  Left, the roster: a role filter, a search box and "Hide players
-  already on a team" (on any team, in the draft), then the list. Right,
-  the board: a scrollable grid of team cards, two columns at the
-  window's smallest and three once a third fits. A card is compact (the
-  name, filled/size, T/H/D pills, a "Hidden" badge, the gold dot); one
-  card at a time is open, the board's whole width, with its players by
-  role and its editor (name, size, visible, delete). A click on a card's
-  header opens it, or closes it again. "+ New team" is the last card.
-
-  Drag a player from the roster onto a card to add them, from one card
-  onto another to move them, from a card back onto the roster to take
-  them off. Every drop edits the draft (B.add, B.remove). A card that
-  already holds the player takes no drop, nor does one scrolled out of
-  the board's view (DragDrop's clip). The board scrolls by itself while
-  the cursor is near its top or bottom. 1.x's clicks still work: a click
-  on a roster row puts them on the open team, a click on one of its
-  players takes them off.
-
-  Both lists start each member's row with their role icon, in a column
-  of its own (S.ROLE_COLUMN, as in every list of members): a member with
-  no role leaves it empty, and their name still starts where everyone
-  else's does.
-
-  The model is ns.Builder, apart from the widgets, so it can be tested
-  without a window and so the Raid Groups tab can open a team here.
+  THE BOARD: left, the roster (role filter, search, "Hide players already
+  on a team"); right, the team cards, one open at a time with its players
+  and editor. Drag from the roster onto a card to add, between cards to
+  move, back to the roster to remove (B.add, B.remove); clicks do the
+  same. A card scrolled out of view takes no drop (DragDrop's clip).
 -----------------------------------------------------------------------]]
 
 local _, ns = ...

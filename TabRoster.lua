@@ -1,59 +1,19 @@
 --[[---------------------------------------------------------------------
-  Guild Roster tab — every guild member with their role, and the place
-  to set your own.
-
-  Roles live in Config's shared copy, which every client running the
-  addon keeps and syncs. This tab only shows them and asks Config to
-  change one; Config answers at once, saved or refused, and the change
-  goes to everyone online with the addon. The click still reports on a
-  status line, so a refusal is never mistaken for a save.
-
-  Who may do what is Store.can's call: your own role ("setOwn") is the
-  row of buttons at the top; someone else's ("editOthers") is a click on
-  their row. Config checks both again, as does every client the change
-  reaches, so the checks here only decide what to offer.
-
-  Only the latest change owns the status line (an officer working down
-  the roster). An earlier one's failure is still never dropped: it stays
-  on the line under the latest and goes to chat, as does any failure
-  that arrives while the line is not on screen.
+  Guild Roster tab — every guild member with their role, and the place to
+  set your own (Store.can "setOwn") or, for role editors, anyone's
+  ("editOthers"). Config checks again, as does every client the change
+  reaches; the checks here only decide what to offer. The latest click
+  owns the status line; an earlier failure still goes to chat.
 
   The counts line counts what the offline and search filters leave, not
-  the role filter: filtered by role it would read "Tanks 4 · Healers 0 ·
-  DPS 0", which says nothing the list does not.
+  the role filter.
 
-  ALTS (2.0)
+  ALTS: linked alts show "alt of X" and mains "+2 alts" (only links both
+  ends agree on). "Mains only" folds alts into their main: one row per
+  player, online when any character is.
 
-  The guild's alt links (Alts.lua) show on the rows, dimly after the
-  name: a linked alt says whose it is ("alt of Mirelle Hart"), its main
-  how many it has ("+2 alts"), and the tooltip of either lists the
-  player's characters. Only a link both ends agree on counts (Alts'
-  rule), so a character naming a main that doesn't list it (a forged
-  claim, or a link still settling) shows nothing.
-
-  "Mains only" folds each linked alt into its main: one row per player,
-  online when any of their characters is (the zone cell then says which:
-  "Durotar · on Ostrik Fell"), and found by a search for any of their
-  characters' names. It is saved, as Show offline is.
-
-  YOUR CHARACTERS (the button on the counts line, or /fg alts) opens
-  a card over the list: this WoW account's characters in this guild, from
-  the account's own list (Alts.mine), so it is right before any link has
-  settled. It says which is the main, whether each link has settled and,
-  if not, whose login it waits for ("waiting for Mirelle Hart to log
-  in"), and offers Make main (Alts.setMain) on the others, after a yes: a
-  new main settles every link again as each character logs in. Each
-  line's tooltip says all of it, and whose alt it is, in case the line is
-  cut.
-
-  LAYOUT
-
-  Everything fits the window's narrowest pane (606 x 410) and uses the
-  room when the window is bigger. The name column is NAME_W there, room
-  for a name and its cue, and takes half of the width past it in steps
-  of NAME_STEP (up to NAME_MAX); the zone column takes the rest. The
-  search box grows from SEARCH_W to SEARCH_MAX. The card shows as many
-  characters as leave the list LIST_MIN_H, and scrolls the rest.
+  Everything fits the narrowest pane (606 x 410); the name and search
+  columns grow with the window up to NAME_MAX and SEARCH_MAX.
 -----------------------------------------------------------------------]]
 
 local _, ns = ...

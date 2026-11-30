@@ -2,74 +2,28 @@
   Alts — whose characters are whose: this account's own list, and the
   guild's shared, two-sided alt links.
 
-  THIS ACCOUNT'S CHARACTERS
+  THIS ACCOUNT: SavedVariables are per WoW account, so ns.db.characters
+  lists the account's characters and ns.db.mains its main per guild
+  (changed only by Make main, Alts.setMain). Alts.mine() and
+  Alts.myPlayer() read it, so this account's characters are known before
+  any link settles.
 
-  SavedVariables are per WoW account, so every character of the account
-  reads and writes one file: ns.db.characters (ForeverGuild.lua) is
-  the account's own list of its characters, and ns.db.mains which of them
-  is the main in each guild, decided once and changed only by "Make main"
-  (Alts.setMain). Local, and it needs no link: Alts.mine() and
-  Alts.myPlayer() read it, so a raid alert or a signup knows this
-  account's characters before anyone else's client could. In the guild
-  we are in that list takes in, too, every character of the account the
-  roster has by GUID though it hasn't logged in on 2.0 yet (known by
-  name alone from 1.x): the main may be one of them.
+  THE GUILD'S LINKS: each character writes only its own L item
+  ({ name, guid, main, alts (on a main) }). C is an alt of M
+  (Alts.linked) only when L:C.main == M, L:M.main == M, C is in L:M.alts,
+  and both are on the roster: nobody can claim another's character. A
+  link whose GUID isn't the roster's for that name counts for nothing
+  (the name may have been freed and taken).
 
-  THE GUILD'S LINKS
+  PUBLISHING: after this session's first compare and our own roster row
+  are read, again when this account's main or characters change, and
+  after a remove all. A main lists at most 20 alts and never drops ones
+  its own link already lists that still name it (a second computer has
+  another copy of the list). An unchanged link is not sent again.
 
-  What the guild sees is each character's own alt link, Config's L item
-  L:<name without realm>, which only that character may write:
-
-    { name = its full name, guid, main = its main's name without realm
-      (its own, on a main), alts = { names without realm } (on a main
-      only), t, by }
-
-  Nobody can claim another player's character, because a link takes both
-  ends. C is an alt of M (Alts.linked) only when
-
-    C ~= M, L:C.main == M, L:M.main == M, C is in L:M.alts,
-    and both are on the roster.
-
-  A link whose GUID isn't the one the roster has under its name counts
-  for nothing: the character that wrote it is gone (deleted, or renamed)
-  and its name may be someone else's now. Nor does a new character that
-  takes a freed name inherit the old one's list of alts.
-
-  A change of main therefore settles as each character logs in again;
-  Alts.mine() says which character it waits for. Two WoW licences are two
-  files, and so two players: nothing links them.
-
-  PUBLISHING
-
-  A character publishes its link once this session's first compare has
-  had its answers (Config.compared) and its own roster row has been read
-  (Store.selfRead: its full name and its place in the account's list are
-  known), which covers joining the guild mid-session; again whenever this
-  account's main or its list of characters in the guild changes; and
-  after a remove all (Config.onReset), which wipes links with the rest.
-  An alt's says its main. A main's lists the alts: this account's
-  characters in the guild that are on the roster, together with those its
-  own link already lists that still name it as main and are on the
-  roster, so the main logging in on a second computer (with another copy
-  of the list) never shrinks it. At most 20, by name. An unchanged link
-  is not sent again.
-
-  READING
-
-  Alts.playerOf(name) is the player a character is: its main when linked,
-  else itself. Views that keep player names (lineup places, the marks of
-  a final, the attendance summary) fold them through it when they are
-  read, never only when written, so a link that settles later, or a Make
-  main, folds the old ones too.
-
-  Alts.linked(alt, main), Alts.mainOf(name) (the main when linked, else
-  nil), Alts.isAlt(name), Alts.charactersOf(player) (the main, then its
-  linked alts by name), Alts.mine() (this account's characters in this
-  guild: { guid, name, class, level, isMain, linked, here, onRoster,
-  waiting }; waiting is the character that has to log in for its link to
-  settle), Alts.myPlayer() (this account's main here, by name, from the
-  local list; ns.me() when there is none), Alts.setMain(guid, cb).
-  Names come back as this client's roster spells them.
+  READING: Alts.playerOf(name) is a character's main when linked, else
+  itself. Views keeping player names fold them through it when read, so
+  a link settling later folds old data too.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...

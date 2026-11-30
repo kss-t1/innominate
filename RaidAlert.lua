@@ -1,60 +1,25 @@
 --[=[---------------------------------------------------------------------
-  RaidAlert — "your raid is about to start", on whichever character of
-  the account is logged in; and the notices about raid events in chat.
+  RaidAlert — "your raid is about to start" on whichever of the account's
+  characters is logged in, and chat notices about raid events.
 
-  WHO
+  WHO: this account is going when one of its characters (Alts.mine) or
+  its player is placed (not then signed up can't come) or signed up
+  coming, tentative or late (Raids.standing). Local data, so no link has
+  to have settled. On a character outside the guild, the guild's copy as
+  last saved is read (never changed), and the alert says so.
 
-  This account is going to an event (not cancelled) when one of its
-  signups or lineup places says so (Raids.standing): a signup (by the
-  character, or the one it brings) or a place of a character in the
-  account's own list (Alts.mine), or of its player (Alts.myPlayer). Local
-  data, so no link has to have settled. Going: placed on Confirmed or the
-  Bench without a newest signup of can't come, or signed up coming,
-  tentative or late.
+  WHEN: settings.raidAlertLead minutes before the start and at the start.
+  Never at PLAYER_LOGIN (the guild may not be known) and in a guild only
+  after this session's first compare (a saved copy may hold a moved
+  raid). Once per event and moment for the whole account
+  (ns.db.raidAlerted, kept 7 days); a moved raid alerts again.
 
-  On a character outside that guild (in no guild, or another), the guild's
-  copy as this account last saved it (ns.db.cache[guildKey].shared, read
-  as it is, never changed) for every guild one of the account's
-  characters is in: the alert says "(from your last session on <char>)",
-  the last of the account's characters seen in that guild. No notices
-  there: guild messages don't reach it.
+  HOW: settings.raidAlerts "full" (chat line, raid warning, sound, flash,
+  and a popup that waits for combat to end), "chat" or "off".
 
-  WHEN
-
-  settings.raidAlertLead minutes before the start (30, 15, 10 or 5; 15
-  when unset) and at the start. A login or /reload inside the window (the
-  lead to 30 minutes after the start) alerts once ("started 10 minutes
-  ago" past the start): from ns.onChange and a ticker, never at
-  PLAYER_LOGIN (the guild may not be known yet), and in a guild only once
-  this session's first compare has had its answers (Config.compared): the
-  copy saved last session may hold a raid moved or cancelled since, and
-  would alert at its old time. Once per event per moment for the whole
-  account, whichever character is on: ns.db.raidAlerted[id .. ":" ..
-  lead] and [id .. ":0"] (the start), each the start it was given for,
-  dropped 7 days after it (as its signups are). A raid moved after one
-  was given gets it again for its new start.
-
-  HOW
-
-  settings.raidAlerts: "full" (default) a chat line, a raid warning, the
-  raid warning sound, the client's icon flashing, and a popup (its text
-  says where the player stands: "You're confirmed as Healer, bringing
-  Mirelle Hart." / "You're on the bench." / "You're on Ostrik Fell." when
-  on another character than the one they bring; "Open Raid Signups",
-  which shows that raid there, or, from another guild's saved copy, Okay
-  alone: that character's tab isn't the guild's).
-  The popup waits for the end of combat (PLAYER_REGEN_ENABLED) while
-  InCombatLockdown(); the warning and the sound don't. "chat": the line
-  alone. "off": nothing.
-
-  NOTICES
-
-  From Config.onTakenBatch, for changes received as they happened (C),
-  never for what a compare's answers pass on: one line per kind of change
-  per message, so a Repeat weekly of eight says it once ("new raids:
-  Onyxia's Lair, Fri Oct 23, 8:00 PM, and 7 more weekly"). New events,
-  to everyone; cancelled and moved ones, only to those going. None for an
-  event already started.
+  NOTICES: from Config.onTakenBatch, only for live changes (C), one line
+  per kind of change per message. New events to everyone; cancelled and
+  moved ones only to those going.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...

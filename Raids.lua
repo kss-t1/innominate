@@ -1,88 +1,36 @@
 --[=[---------------------------------------------------------------------
   Raids — raid events, signups and the lineup, over Config's shared copy
-  (E, N and M items: Config.lua's header has their fields and wire
-  forms). TabRaids shows them; RaidAlert and Attendance read them too.
+  (E, N and M items). TabRaids shows them; RaidAlert and Attendance read
+  them too.
 
-  WHO
-
-  Every member sees every event, signup and lineup place, and signs up
-  their own characters. Those with the Raid leader right (Store.can
-  "raids": the Guild Master, a rank, an r grant; a character's own, never
-  widened by an alt link) create, edit, cancel and delete events and
+  Everyone sees everything and signs up their own characters. Raid
+  leaders (Store.can "raids") create, edit, cancel and delete events and
   place players in the lineup.
 
-  THE RULES HERE
+  THE RULES HERE are for our own edits only; Config checks what every
+  receiver can check alike, and never these:
 
-  Config checks only what every receiver can check alike (the item, its
-  key, the roster, the perms). Everything below is this file's, for our
-  own edits, and never decides what a client takes:
-
-    - Writes wait for this session's first compare (Config.compared): a
-      copy saved last session may lack what the guild changed since.
+    - Writes wait for this session's first compare (Config.compared).
     - At most 40 events not over and not cancelled.
-    - Repeat weekly: 1 to 8 events in one change, a week apart on the
-      realm's clock (Time.weekly: 8:00 PM stays 8:00 PM across a
-      daylight saving change), each with series = the first one's id.
-    - Edit any field. Once anyone has signed up or been placed in the
-      lineup, the start moves at most 72 hours either way (a bigger move
-      is refused with Raids.TOO_FAR, and the form offers "Cancel and
-      create a new event"): signups and places carry the start they were
-      made for, and far from it they would be dropped as old. Never once
-      the raid has started.
-    - Cancel: kept, shown as cancelled. Delete: before the start (the
-      Guild Master any time); its signups, lineup, records and final go
-      with it. Edit and cancel take a scope: "this" event, or "later",
-      this one and the later ones in its series, in one change.
-    - Sign up while the event is neither cancelled nor over. A signup
-      after the start is late: its signed (the first moment it said
-      coming, tentative or late, kept through every edit) is past the
-      start. Bring one of the player's own characters in the guild (this
-      account's, or one linked to the player); itself by default. The
-      role, when none is given: the one already signed with, else the
-      character's role on the roster, else the last it signed up with.
-    - The lineup is one M per player: a drop is one change. Confirm all
-      Coming (or Coming + Late) places everyone signed up so who is not
-      placed yet: Confirmed up to the event's size (those confirmed who
-      then said they can't come leave their place open), the rest on the
-      Bench, in the order they signed up; one change.
+    - Repeat weekly: 1 to 8 events a week apart on the realm's clock
+      (Time.weekly keeps 8:00 PM across daylight saving).
+    - Once anyone has signed up or been placed, the start moves at most
+      72 hours (Raids.TOO_FAR), never once the raid has started:
+      signups carry the start they were made for.
+    - Cancel keeps the event; Delete (before the start, the GM any time)
+      takes its signups, lineup, records and final with it. Edit and
+      cancel take a scope: "this" or "later" in its series.
+    - A signup after the start is late. A character may bring one of the
+      player's own characters (itself by default).
+    - The lineup is one M per player. Confirm all places everyone signed
+      up and not yet placed: Confirmed up to the size, the rest on Bench.
 
-  WHAT IS SHOWN
-
-  Per player (a character's player is its main when linked, Alts.
-  playerOf), the newest signup wins (on the same stamp, the greater
-  name); but one the player made in game always before one a Raid leader
-  imported for them from forevercommunity.org (via "site", 1.1.0). A player in the lineup (Confirmed or Bench) shows only there,
-  flagged cant when a signup newer than the place says they can't come:
-  that place counts as open. Lineup places keep player names; they are
-  folded through Alts.playerOf when read, so a link that settles later
-  folds them too.
-
-  Raids.event(id) ->
-    { id, created, creator, series, title, at, dur, size, team, note,
-      cancelled, t, by, ends (at + dur minutes),
-      state = "upcoming" | "live" | "ended" | "cancelled",
-      signups = { y = {..}, m = {..}, l = {..}, n = {..} }: per status,
-        each { player, char, bring, role, note, status, signed, late, t,
-        via ("site" or nil), by },
-        in signup order,
-      lineup = { c = {..}, b = {..} }: each { player, lane, role, cant,
-        signup (as above, or nil), t, by }, by role then name,
-      noAnswer = { { player, role }, ... }: an event with a team, the
-        team's members (by player) with no signup and no place,
-      counts = { coming, tentative, late, cant, confirmed, bench,
-        noAnswer, open (size less those confirmed who can come) },
-      mine = { player, signup, status, lane, cant, pill ("Confirmed",
-        "Bench", "Coming", "Tentative", "Late", "Can't" or nil; Can't too
-        for a place whose newer signup says can't come) } }
-  Raids.events({ past }) the events not over (soonest first), or with
-  past those over (newest first), as above. Raids.nextFor(player) the
-  next event the player is going to (as RaidAlert's rule, Raids.standing,
-  has it), or nil; this account's player when nil.
-
-  For the forevercommunity.org import (1.1.0, CommunityImport.lua):
-  Raids.planEvent(def, e, now) checks an imported raid by this file's
-  rules for create, edit and cancel and writes nothing; Raids.openCount
-  and Raids.held are what it counts and finds by.
+  WHAT IS SHOWN: per player (Alts.playerOf), the newest signup wins, but
+  a signup made in game always beats one a Raid leader imported from
+  forevercommunity.org (via "site"). A player in the lineup shows only
+  there, flagged cant when a newer signup says they can't come (that
+  place counts as open). Raids.event(id) and Raids.events({ past })
+  return the views TabRaids draws.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...

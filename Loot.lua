@@ -1,150 +1,53 @@
 --[=[---------------------------------------------------------------------
-  Loot — the raid's loot history (design/2.0.1.md §1): recording by the
-  master looter inside the instance, Raid leaders' edits, the audit log,
-  the views by raid, player and item, and the export. TabLoot shows it.
-  ForeverGuild 2.0.1.
+  Loot — the raid's loot history: recording by the master looter inside
+  the instance, Raid leaders' edits, the audit log, and the export.
+  TabLoot shows it.
 
-  THE DATA
+  DATA (Config): loot sessions D (the master looter's own), loot edits U
+  (any Raid leader's), audit entries Z (each its author's, written once)
+  and the loot threshold Q. A session's bosses are its sources in the
+  order they first dropped something; the FIRST is always the instance's
+  own name (trash, and kills the client gave no encounter for). A drop
+  names its source by place in that list (0: unknown).
 
-  Config's shared copy (FOR THE 2.0.1 MODULES in Config.lua's header):
-  loot sessions (D, the master looter's own), loot edits (U, any Raid
-  leader's), audit entries (Z, each its author's, written once) and the
-  guild's loot threshold (Q). Keys from Config.lootId, lootKey,
-  lootEditKey, auditKey and thresholdKey; fresh ones from
-  Config.newLootSession, newDropRef and newAuditKey; read through
-  Config.item and Config.each; written through Config.put and putMany.
+  RECORDING happens only when this client is in a raid instance, the
+  loot method is Master looter, the master looter is this character, and
+  it holds Raid leader (every receiver checks that too). Loot.status()
+  says which condition fails.
 
-  A session's bosses are its sources, in the order they first gave a
-  drop. The FIRST is always the instance's own name ("Onyxia's Lair"):
-  the source of trash and of a kill the client gave no encounter for, and
-  the one place every client can read which raid the session was in.
-  A drop names its source by place in that list (0: unknown).
+  The session opens when those hold and closes when the character leaves
+  the instance. A wipe and run back within 30 minutes, a /reload or a
+  relog take it up again, unless it is over twelve hours old. The local
+  record (SavedVariables) is what is worked on; it is sent as the D item
+  whenever it changed, but not in combat or an encounter (messaging
+  lockdown), not before the session's first compare, at most every 20
+  seconds, and at once on close. Past 150 drops a new session starts.
 
-  RECORDING (only the raid's master looter, inside the raid instance)
+  Drops: every corpse loot window (LOOT_OPENED) records each slot at or
+  above the threshold once, Undistributed, with the boss of the last
+  ENCOUNTER_END within 20 minutes (else the instance). A corpse opened
+  again gives no second drop (corpse GUID, item and place name a slot).
 
-  This client records when ALL of these hold, and Loot.status() says
-  which doesn't, for the Loot History screen:
+    Assigned ("a")  GiveMasterLoot is observed (hooksecurefunc; never
+                    called), and once LOOT_SLOT_CLEARED follows within a
+                    few seconds the drop is the candidate's.
+    Traded ("t")    an item the master looter loots to themselves is held
+                    Undistributed; a trade completed inside the instance
+                    with it on our side gives it to the partner (unit
+                    "npc" at TRADE_SHOW; counted at ERR_TRADE_COMPLETE,
+                    which comes after TRADE_CLOSED).
 
-    - it is in a raid instance (IsInInstance, "raid");
-    - the loot method is Master looter (C_PartyInfo.GetLootMethod; the
-      old global GetLootMethod where the client still has it) and the
-      master looter is this character (the raid index it names, by GUID);
-    - this character holds Raid leader (Store.can "raids"), as every
-      client checks on receipt. The master looter always should.
+  Leaving with undistributed drops warns the master looter. A held drop
+  traded after leaving is NOT counted (guild rule): it gets a "Traded after
+  leaving the instance" audit entry (flag l) and stays Undistributed.
+  Closed sessions are watched for this for four hours.
 
-  With any other method, or a master looter without the right, nothing
-  is recorded. A different master looter records for the raid.
-
-  The session. Opened when those hold, closed when the character is no
-  longer in that instance. A wipe and the run back inside 30 minutes
-  take the session up again; so does a /reload or a relog (the local
-  record is kept in SavedVariables, and failing that our own open
-  session in the shared copy), unless the session is over twelve hours
-  old: that is another raid's (a relog the next week, inside the same
-  instance), closed, and a new one opened. The local record is what is worked on
-  (drops, who they went to, what is waiting to be sent); it goes to the
-  shared copy as the session's D item, in full, whenever it changed: not
-  inside an encounter or in combat (messaging lockdown holds addon
-  messages), not before this session's first compare, at most every 20
-  seconds, and at once when the session closes. A session with no drop
-  is never sent. Past 150 drops (Config's cap) the session is closed and
-  a new one carries on.
-
-  The drops. Every corpse loot window opened (LOOT_OPENED, not one from
-  a container): each item slot at or above the guild's threshold
-  (Config.lootThreshold, Rare unset) is recorded once as a drop,
-  Undistributed ("-"), with its source: the boss of the last successful
-  ENCOUNTER_END within 20 minutes in this instance, else the instance.
-  A corpse opened again gives no second drop (its GUID, the item and
-  its place among that corpse's like items name a slot). Every game
-  value goes through ns.usable first.
-
-  Who got it:
-
-    Assigned ("a")   the master-loot assignment is hooked: GiveMasterLoot
-                     (slot, candidate index) is observed (hooksecurefunc;
-                     the addon never calls it), and once LOOT_SLOT_CLEARED
-                     for that slot comes within a few seconds the drop is
-                     the candidate's. Until then it is pending, and a
-                     refused assignment (full bags, too far) simply never
-                     clears.
-    Traded ("t")     the master looter loots an item to themselves
-                     (assigned to themselves, or a slot cleared without
-                     an assignment), which does NOT make it theirs: it is
-                     held and stays Undistributed. A trade that then
-                     completes inside the instance with that item on our
-                     side makes the trade partner its recipient. The
-                     trade is read as the client gives it: the partner is
-                     the unit "npc" at TRADE_SHOW (by GUID against the
-                     roster, else its name), our side is snapshotted
-                     whenever it changes, and the trade counts at
-                     UI_INFO_MESSAGE with ERR_TRADE_COMPLETE (TRADE_CLOSED
-                     comes first). The oldest held drop of that item goes
-                     first.
-    anything else    stays Undistributed. Every drop is always listed.
-
-  Leaving. The group breaking up while undistributed drops remain (the
-  group gone, or down to 60% of its largest of five or more) warns the
-  master looter, and so does leaving the instance with some left. After
-  leaving, nothing more is recorded. A held, undistributed drop that is
-  then traded is NOT counted as distributed (guild rule: no trades after
-  leaving the instance): the audit log gets a "Traded after leaving the
-  instance" entry (Z with the flag l, the partner in its reason), the
-  drop stays Undistributed until a Raid leader decides. Closed sessions
-  are watched for this for four hours.
-
-  EDITING (Raid leaders)
-
-  A Raid leader's edit is a U item (any Raid leader's, newest wins) that
-  restates the whole drop, and an audit entry Z written with it in one
-  change: who (the entry's author), when (its key's moment), what (the
-  drop before and after), and an optional reason. The shown state of a
-  drop is the newest edit, else the raw record. A drop a Raid leader
-  adds (a missed one) has a ref of its own ("<stamp>.<hhhh>") and no raw
-  record. Delete is an edit to "x": the entry stays, hidden, with its
-  audit trail. States: - Undistributed, a Assigned, t Traded, g Given
-  (a Raid leader's choice), d Disenchanted, b Banked, r Rotted,
+  EDITING: a Raid leader's edit is a U item restating the whole drop, plus
+  an audit entry Z in the same change. The shown state is the newest edit,
+  else the raw record. A drop added by hand has a ref "<stamp>.<hhhh>".
+  Delete is an edit to "x" (kept, hidden). States: - Undistributed,
+  a Assigned, t Traded, g Given, d Disenchanted, b Banked, r Rotted,
   x Deleted.
-
-  API (all on ns.Loot)
-
-  Recording
-    Loot.status() -> { state, text, name, instance, session, waiting }
-        state: "noguild" | "idle" (not in a raid instance) | "unknown"
-        (our own name isn't known yet) | "nomaster" (another loot method)
-        | "other" (name: the master looter, when known) | "noright" |
-        "recording". text: why, for the screen. waiting: recording, but
-        the guild hasn't answered yet, so nothing is sent.
-    Loot.current() -> { sid, instance, instanceName, drops, undistributed,
-        sent } for the open session, or nil.
-    Loot.tick(), Loot.flush(force): the clock's look; send what changed.
-    Loot.undistributed() -> how many drops of the open session.
-  Reading (the shared copy; cached until it changes, Loot.forget())
-    Loot.sessions() -> newest first { sid, created, looter, instance,
-        event, eventTitle, title, instanceName, closed, bosses, drops =
-        { drop }, byRef, counts = { total, distributed, undistributed,
-        other, flagged } }
-        drop = { sid, ref, index, item, boss, bossName, state, to (bare),
-        base = { item, boss, state, to } or nil, added, edited, editor,
-        editedAt, audits = { audit }, flagged, deleted }
-        audit = { key, sid, ref, at, author, before, after, flag,
-        reason, t, item }
-    Loot.session(sid), Loot.log({ since }) -> every audit entry, newest
-        first. Loot.forCharacter(name) and Loot.forPlayer(name) -> the
-        drops a character (its alts folded) was given: { drop, session }.
-  Writing (each takes cb(ok, why), returns ok, why)
-    Loot.setRecipient(sid, ref, to, reason, cb)   Given to someone
-    Loot.mark(sid, ref, "d" | "b" | "r", reason, cb)
-    Loot.delete(sid, ref, reason, cb)
-    Loot.addDrop(sid, { item, boss, to }, reason, cb) -> ok, why, ref
-    Loot.setThreshold(quality, cb)
-  For the forevercommunity.org import (1.1.0, CommunityImport.lua)
-    Loot.planEdit(sid, ref, state, to) -> after, before, or nil and why:
-        an edit checked as the ones above, written nowhere
-    Loot.editEntries(sid, ref, after, before, reason) -> the U and Z to put
-  Export
-    Loot.export({ sid, since }) -> text, { rows, left, nameless }  the
-        site's loot import format (design/2.0.1-research/loot.md §9)
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...

@@ -1,62 +1,28 @@
 --[[---------------------------------------------------------------------
   DragDrop — dragging players between lists, cards and lanes.
 
-  A list opts in with list.drag = function(rowData) returning what a row
-  carries (UI.newList calls DragDrop.start from the row's OnDragStart). A
-  frame becomes somewhere to drop with DragDrop.target(frame, opts):
+  A list opts in with list.drag = function(rowData) returning the payload
+  (UI.newList calls DragDrop.start). A frame becomes a drop target with
+  DragDrop.target(frame, opts):
 
-    scope     the id of the tab it belongs to: only the tab on screen's
-              targets are ever hit (nil: a target in no tab, tested
-              whatever tab is on screen)
-    accepts   fn(payload, frame) -> true if it takes this payload (nil:
-              everything)
-    drop      fn(payload, frame): the drop, once, after the drag is over
-    clip      the scroll frame it is drawn in, if any: a target scrolled
-              out of view still has its rectangle (over the header, the
-              next list ...), so the clip frame must have the mouse too.
-              It auto-scrolls during a drag (below): through S.scrollTo
-              when it is the skin's (it has .child, as UI.newList's and
-              S.scrollBar's have), else through the client's own scroll
-    light     fn(frame, state), state "lit" (takes the payload), "hit"
-              (the one a release would drop on) or nil; nil: a gold tint.
-              Protected as accepts is: an error is reported, and the drag
-              ends as it would have
+    scope     the tab id it belongs to (only the tab on screen's targets hit)
+    accepts   fn(payload, frame) -> true if it takes the payload
+    drop      fn(payload, frame), once, after the drag is over
+    clip      the scroll frame it is drawn in: a target scrolled out of
+              view still has its rectangle, so the clip must have the
+              mouse too. It also auto-scrolls during a drag.
+    light     fn(frame, state), state "lit", "hit" or nil (default: gold)
 
-  The payload is whatever the list hands over, read from the row's data
-  when the drag starts (rows are pooled: the row under the drag may show
-  someone else a moment later). The ghost that follows the cursor says
-  payload.label if it has one, else the role icon and the class-coloured
-  name of payload.name (payload.role, payload.class).
+  The payload is read from the row's data when the drag starts (rows are
+  pooled). The drag ends in the ghost's own OnUpdate, never the source
+  row's scripts: a refresh can hide the row and it would never hear the
+  button go up. Right button cancels, left button up drops; Escape and a
+  tab switch cancel. While a drag is on, and until the frame after it
+  ends, list rows ignore clicks, and the source list keeps its rows.
 
-  THE LIFECYCLE
-
-  A drag ends in the ghost's own OnUpdate, never in the source row's
-  scripts: a refresh can hide the row it started on (another signup
-  arrives, a filter changes), and a hidden row may never be told the
-  button went up. Each frame: the right button down cancels; the left
-  button up drops (the hit test below, at the cursor); otherwise the
-  ghost follows the cursor, the targets that take the payload are lit
-  and the one under it lit brighter, and a scroll area auto-scrolls while
-  the cursor is within 24 px of its top or bottom. The source's
-  OnDragStop calls the same end, so whichever comes first ends it and the
-  other does nothing. The window hiding (Escape) and a tab switch
-  cancel. Nothing captures the keyboard.
-
-  While a drag is on, every list row ignores its clicks, and goes on
-  ignoring them until the frame after the drag has ended and both mouse
-  buttons are up: the release (or the right-click that cancelled) is
-  never also a click on the row under the cursor. The list the drag came
-  from keeps its rows while it is on: SetRows waits for the end.
-
-  THE HIT TEST
-
-  Only targets of the tab on screen (scope), visible (IsVisible: a
-  hidden tab's pane hides its targets), under the cursor (IsMouseOver,
-  which is the rectangle alone), inside their clip frame (its own
-  IsMouseOver), and taking the payload. Of several, the innermost wins:
-  the smallest, a card before the board it sits on, a lane before its
-  column. Never GetMouseFocus or GetMouseFoci, which this client may not
-  have, and never the game cursor (there is nothing to pick up).
+  THE HIT TEST: targets of the tab on screen, visible, under the cursor,
+  inside their clip, accepting the payload; the smallest wins. Never
+  GetMouseFocus(es), which this client may not have.
 -----------------------------------------------------------------------]]
 
 local _, ns = ...

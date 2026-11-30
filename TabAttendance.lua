@@ -1,86 +1,24 @@
 --[[---------------------------------------------------------------------
   TabAttendance — the Attendance tab: who came to each raid, and every
-  player's attendance over the last 30, 60 or 90 days.
+  player's attendance over the last 30, 60 or 90 days. It only reads
+  Attendance.lua and asks it for changes; every client checks them again.
 
-  Everyone sees it; those with the Raid leader right correct it. What it
-  shows is Attendance.lua's (recorded from the raid group by those with
-  the right, derived from their records, finalized, corrected: see that
-  file). This tab only reads it, and asks Attendance for a change; every
-  client the change reaches checks it again.
+    Players  per player (alts folded in): raids, present, late, left
+             early, absent, no answer, excused and the share attended,
+             for all raids or one team.
+    Raids    the raid going on now, then the last 90 days, newest first;
+             beside it each player's mark (a correction shows with *)
+             and how they signed up.
 
-  TWO VIEWS
+  Raid leaders correct a player's mark from the row menu, add a player
+  the records missed, Finalize once the raid is over (Finalize again for
+  a record that came later), and mark all Confirmed present for a raid
+  nobody recorded. The header pill says whether this client is recording
+  and, in a raid group, why not.
 
-    Players  every player's attendance over the last 30, 60 or 90 days,
-             of every raid or of one raid team's (A to Z): raids,
-             present, late, left early, absent, no answer, excused, and
-             the share they were there (present, late or left early, of
-             the raids that count: excused ones don't, no answer counts
-             like absent), the highest first. A player's alts are folded
-             into them: the row is the player's, its tooltip lists their
-             characters.
-    Raids    the raids down the left: the one going on now at the top
-             (from 15 minutes before its start, when recording begins),
-             then those held in the last 90 days (a final's horizon),
-             newest first; cancelled ones never. Beside them the raid
-             picked: when, who recorded it, how many samples, how much of
-             it they covered, and each player's mark: the final one, the
-             one its records give so far (not final yet), or "Not
-             recorded" for everyone expected (Confirmed, signed up) when
-             nobody recorded it. A correction shows with a *. Beside it
-             how they signed up: their place on the lineup, else their
-             answer ("Can't come", in red, for a place whose player then
-             said so). The pane cuts what doesn't fit: the raid's lines
-             come whole in their tooltip.
-
-  THOSE WITH THE RIGHT
-
-  A click (or right-click) on a player: Present, Late, Left early,
-  Absent, Excused, or Clear correction. "Add player…" adds a guild member
-  the records missed, by name (present; correct the mark after).
-  "Finalize", once the raid is over, makes the marks as they stand the
-  final ones, every correction kept (until then its records still come,
-  and no final is made by itself once there is one); "Finalize again"
-  while the raid's records are still held, for a record that came after
-  the final (a player it saw who isn't in the final says so). "Confirmed
-  present", for a raid nobody recorded, marks everyone on Confirmed
-  present once the raid is over (until then a record may still come, and
-  a correction would outweigh it). The line beside the buttons says what
-  happened (whole on hover), and a failure goes to chat as well. The raid
-  shown stays once one of these is started on it, as if it was picked.
-  Members see the same, without the menus; on an alt whose main has the
-  right the line says so (Raids.rightNote).
-
-  THE HEADER PILL
-
-  "Recording attendance" while this client records (Attendance.
-  recording), or the reason it doesn't while in a raid's group (no right
-  on this character, no raid matches the group, the roster not read yet,
-  the game hiding the raid's members). Nothing otherwise.
-
-  BEFORE THE GUILD HAS ANSWERED
-
-  As Raid Signups: not in a guild, it says so; before this session's
-  first compare, "Asking the guild for raids…" with what is here so far
-  dimmed, the changes waiting. Once it has answered, with no raid to
-  show: "No raids held yet." (or "No raids in the last 90 days.", when
-  only older ones are held), and the next raid to come; with none to come
-  and none ever held, that officers with Raid leader create them in Raid
-  Signups.
-
-  THE PANE
-
-  606 x 410 at the window's smallest. Players: the numbers in fixed
-  columns, the name taking what is left (140 px there). Raids: the list
-  of raids 210 wide (a third of the pane once it is wider, at most 300),
-  the raid in the rest.
-
-  What each view shows is worked out again when something changed
-  (ns.onChange: this tab redraws itself then, as UI.refresh, which runs
-  first, still had the old), when a filter or the raid picked changes,
-  or after 30 seconds (the clock alone moves a raid from live to over);
-  the window's 5-second ticker otherwise redraws what it has. Reading
-  every raid of 90 days walks the whole copy several times. The pill is
-  read every time: it is this client's own state.
+  Views are worked out again on ns.onChange, on a filter or pick change,
+  or every 30 seconds (the clock moves a raid from live to over); the
+  window's ticker otherwise redraws what it has.
 -----------------------------------------------------------------------]]
 
 local _, ns = ...
