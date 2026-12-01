@@ -4347,7 +4347,7 @@ Raid.syncScheduler = { jobs = {}, lanes = {}, head = 1, tail = 0, active = false
     byLane = {}, slowLane = nil, slowMs = 0, slowAt = 0 }
 Raid.syncMaxJobs = 3
 Raid.syncBudgetMs = 1.10
--- Shared FIFO also accepts deferred roster, history and UI preparation.
+-- Shared FIFO also accepts deferred roster and history work.
 Raid.syncLaneEstimate = {}
 Raid.syncTickDelay = 0.012
 -- Local counters only. Nothing is transmitted or written to SavedVariables.
@@ -4384,7 +4384,7 @@ function Raid.runSyncTick()
         -- progress is guaranteed, even during combat or under load.
         local remaining = budget - (Raid.syncClockMs() - begin)
         local predicted = Raid.syncLaneEstimate[lane] or 0.20
-        if executed > 0 and (lane == "roster" or lane == "alts" or lane == "ui" or predicted > remaining) then
+        if executed > 0 and (lane == "roster" or lane == "alts" or predicted > remaining) then
             q.budgetStops = q.budgetStops + 1
             break
         end
@@ -4419,7 +4419,7 @@ function Raid.runSyncTick()
         executed = executed + 1
         -- Atomic roster/alt work gets its own turn even when unusually cheap.
         -- Other FIFO lanes retain the previous resume count and time budget.
-        if lane == "roster" or lane == "alts" or lane == "ui" or Raid.syncClockMs() - begin >= budget then
+        if lane == "roster" or lane == "alts" or Raid.syncClockMs() - begin >= budget then
             if q.head <= q.tail then q.budgetStops = q.budgetStops + 1 end
             break
         end

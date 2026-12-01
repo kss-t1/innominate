@@ -14,7 +14,7 @@ local function run()
     queued = false
     local j = job
     if not j or not ns.UI.isWindowVisible() or ns.UI.currentTab() ~= j.tab or not j.valid() then job = nil; return end
-    deadline = clock() + 0.65
+    deadline = clock() + 8
     local started = ns.Performance.isWatching() and ns.Performance.begin()
     local ok, result = coroutine.resume(j.co)
     ns.Performance.finish("UI "..j.tab.." prepare slice", started)
@@ -32,11 +32,9 @@ end
 schedule = function()
     if queued then return end
     queued = true
-    if ns.Config and ns.Config.scheduleFrameWork then
-        ns.Config.scheduleFrameWork(run, "ui")
-    else
-        C_Timer.After(0.012, run)
-    end
+    -- Its own timer, one slice a frame: through the sync queue a view
+    -- waited for sync work and got 0.65 ms a frame (seconds per view).
+    C_Timer.After(0, run)
 end
 function W.start(tab, key, valid, work, done)
     job = {tab=tab,key=key,valid=valid,co=coroutine.create(work),done=done}
