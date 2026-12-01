@@ -89,9 +89,8 @@ command is unfamiliar, ask instead of guessing.
   `## Version:` in `Innominate.toc`); the annotated tag message is the
   changelog, and `.github/workflows/release.yml` builds the ZIP bundle and the
   GitHub release from it. See README.md, "Wydanie". Release only when asked.
-- The version in progress is 1.11.15 (not released yet). It will be the first
-  release made this way: don't bump the version for it. Its release notes are
-  written from the git history since the 1.11.3 import (commit 5af6e61).
+- The latest release is v1.11.15. The next release bumps `## Version:` in
+  `Innominate.toc`; its notes cover the changes since the previous tag.
 - Code lives in feature folders (`Core/`, `UI/`, `Data/`, `Raids/`, `Loot/`,
   `Professions/`, `Guild/`, `Finder/`), a feature's logic and its tab
   together. `Innominate.toc` lists every file in load order: a new file goes

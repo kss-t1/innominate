@@ -16,8 +16,8 @@ GearScore, rekrutację, kodeks i drzewo rang oraz zarząd gildii.
 2. Zamknij grę. Usuń stary folder `Interface/AddOns/Innominate`.
 3. Rozpakuj ZIP do folderu `Interface/AddOns` klienta WoW: Forever. Powinien
    powstać plik `Interface/AddOns/Innominate/Innominate.toc`.
-4. Nie usuwaj `WTF/.../SavedVariables/ForeverGuildDB.lua`: tam są zapisane
-   Twoje postacie, alty i ustawienia.
+4. Nie usuwaj `WTF/Account/<KONTO>/SavedVariables/Innominate.lua`: tam są
+   zapisane Twoje postacie, alty i ustawienia.
 
 Lista zmian każdej wersji jest w opisie jej wydania.
 
