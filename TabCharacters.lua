@@ -1,8 +1,6 @@
--- INNOMINATE: detailed 1.9.25 My Characters (from 1.10.1), without raid/attunement subviews.
 --[=[---------------------------------------------------------------------
-  TabCharacters — detailed 1.9.25 account character list, profession
-  summaries, two-sided alt links and main selector. The raid and
-  attunement subviews of FULL 1.0.1 are not part of this tab yet.
+  TabCharacters — this account's characters, their professions, their
+  alt links, and the main selector.
 
   MY CHARACTERS
 
@@ -32,17 +30,8 @@ local T = {}
 ns.CharactersTab = T
 
 -- Geometry (the pane is 606 x 410 at the window's smallest).
-local BAR_H        = 22     -- the view buttons' row
-local SUMMARY_Y    = 28     -- the summary line, under it
-local LIST_TOP     = 50
 local STRIP_H      = 30     -- under the list in My Characters: the note and Make main
-local VIEW_W       = 112
-local GUILD_VIEW_W = 150
-local TEAM_W       = 190
 local MAKE_W       = 164
-local USABLE_LESS  = 30     -- a list row's cells are the pane's width less this (576 at 606)
-local NAME_MIN     = 110    -- the guild matrix: the name column at least
-local COL_MIN, COL_MAX = 30, 56
 
 -- My Characters' columns: a label, the fill, and what sits on the right.
 local LABEL_W, RIGHT_W = 90, 300
@@ -59,7 +48,7 @@ local MAKE_TIP = ns.Lkey("Your characters' alt links settle again as each one lo
 local MAIN_FAILED = ns.Lkey("That character couldn't be made your main.")
 local NONE_YET = ns.Lkey("None of this account's characters is known in this guild yet.")
 local NOTE_HINT = ns.Lkey("Click a character to select it. Make main is for the alts.")
-local NOTE_ASKING = ns.Lkey("Asking the guild for its copy: attunements and professions may still change.")
+local NOTE_ASKING = ns.Lkey("Asking the guild for its copy: professions may still change.")
 
 local PROFESSION_NAMES = {
     [171] = "Alchemy", [164] = "Blacksmithing", [333] = "Enchanting", [202] = "Engineering",
@@ -100,9 +89,7 @@ local status          -- Make main's result: { ok, text, expires }
 local roster          -- guid -> { at, seconds }: the roster's last-online times, kept a minute
 local LAST_KEEP = 60
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
 local function fold(s)
     local fn = ns.Store.fold
@@ -510,9 +497,6 @@ local function characterRows(e, ctx)
 
     return rows
 end
-
--- ---------------------------------------------------------------------
--- The guild attunement matrix (FULL 1.0.1) is not part of this tab yet.
 
 local columnsKey
 

@@ -1,57 +1,27 @@
 --[=[---------------------------------------------------------------------
-  Time — raid times on the realm's clock: offsets, what a time looks like,
-  a day or a week later on the same clock.
+  Time — raid times on the realm's clock.
 
-  A raid event starts at a server time (E.at, a count of seconds from
-  GetServerTime), the same number on every client. What a raid leader
-  means, and what every raider reads, is the realm's clock: "Fri Oct 23,
-  8:00 PM". The client knows no realm time zone. It has this computer's
-  own clock (date and time, which follow the computer's zone and its
-  daylight saving), and the calendar's current time on the realm
-  (C_DateAndTime.GetCurrentCalendarTime, to the minute). From those:
+  An event starts at a server time (E.at), the same number everywhere;
+  what people read is the realm's clock ("Fri Oct 23, 8:00 PM"). The
+  client knows no realm time zone, only this computer's clock and the
+  calendar's current realm time (to the minute):
 
-    Time.offsetNow()    the realm's clock less this computer's, now: the
-                        calendar's time read as a local time by time{},
-                        less the server time, to the nearest quarter of an
-                        hour (the calendar has whole minutes only, and its
-                        clock may be a little off). The calendar is asked
-                        each time, under pcall; when it can't be read the
-                        offset is 0 and everything is this computer's own
-                        time: Time.isRealm() is false, and the tabs say
-                        "your local time" (Time.LOCAL_NOTE).
-    Time.localOffset(t) this computer's offset from UTC at server time t:
-                        date("*t", t) against date("!*t", t)
-    Time.realmOffset(t) the realm's offset from UTC at t: localOffset(t)
-                        + offsetNow(). This is design/2.0.md §7's per-date
-                        formula, realmOffset(at) = localOffset(at) +
-                        (offsetNow - localOffsetNow), with its offsetNow
-                        read as the realm's own offset from UTC today: time{}
-                        reads a table as local time, so what it measures is
-                        the realm's clock less ours, and the realm's offset
-                        from UTC is that plus localOffsetNow.
+    Time.offsetNow()    realm clock less this computer's, now, to the
+                        nearest quarter hour; 0 when the calendar can't be
+                        read (then Time.isRealm() is false and the tabs say
+                        "your local time")
+    Time.localOffset(t) this computer's offset from UTC at server time t
+    Time.realmOffset(t) the realm's offset from UTC at t
 
-  THE ASSUMPTION
-  The realm and this computer follow the same daylight saving rules (US
-  ones: the guild's realms and raiders are in the US). So the difference
-  measured today holds on every date, and each date takes its daylight
-  saving from this computer's clock. Time.NOTE says so where times are
-  shown. A computer on other rules (Europe's) is an hour out between the
-  two changes, from 25 Oct to 1 Nov 2026, and right again after.
+  THE ASSUMPTION: the realm and this computer follow the same daylight
+  saving rules (US). A computer on other rules (Europe's) is an hour out
+  between the two changes. Time.NOTE says so where times are shown.
 
-  REPEAT WEEKLY, A DAY LATER
-  Seven days on the realm's clock, never 7 x 86400 seconds: the same hour
-  and minute on the same weekday, whatever daylight saving does in
-  between, so 8:00 PM stays 8:00 PM across 1 Nov 2026. A day stepper and
-  "this and later events" move by days on the same clock.
-
-  SHOWN AS
-  "Fri Oct 23, 8:00 PM", or "Fri Oct 23, 20:00" when the game's clock is
-  set to 24 hours (the timeMgrUseMilitaryTime CVar). Time.localText(t) is
-  the same on this computer's clock, for the tooltip where it differs.
-
-  Calendar dates are plain arithmetic (H. Hinnant's days from civil): the
-  clock is read only for offsets, never for a date's fields, so nothing
-  here depends on time{} beyond the one reading offsetNow takes.
+  Repeat weekly is seven days on the realm's clock (same weekday, hour
+  and minute), never 7 x 86400 seconds, so 8:00 PM stays 8:00 PM across a
+  daylight saving change. Shown in 12 or 24 hours as the game's clock is
+  set (timeMgrUseMilitaryTime). Dates are plain arithmetic (days from
+  civil); the clock is read only for offsets.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -316,6 +286,13 @@ function Time.day(t)
     return dayText(Time.realm(t))
 end
 
+--- "Oct 23": the same without the weekday, for narrow lists.
+function Time.shortDay(t)
+    local day = Time.day(t)
+
+    return day:match("^%a+ (.+)$") or day
+end
+
 --- "Fri Oct 23, 8:00 PM" (or "Fri Oct 23, 20:00"): t on the realm's clock.
 function Time.format(t)
     local w = Time.realm(t)
@@ -329,16 +306,6 @@ function Time.localText(t)
     local w = readingOf(t + Time.localOffset(t))
 
     return dayText(w) .. ", " .. clockText(w, Time.military())
-end
-
---- The same with the year, for a date that may be a year or more away:
---- "Fri Oct 23 2026, 8:00 PM" ("vie 23 oct 2026, 8:00 p. m."). The game's
---- date() names months in English whatever the language; this does not.
-function Time.localLong(t)
-    t = math.floor(tonumber(t) or ns.now())
-    local w = readingOf(t + Time.localOffset(t))
-
-    return dayText(w) .. " " .. w.year .. ", " .. clockText(w, Time.military())
 end
 
 --- Does this computer's clock show t otherwise than the realm's?

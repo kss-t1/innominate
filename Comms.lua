@@ -1,28 +1,20 @@
 --[=[---------------------------------------------------------------------
   Comms — the guild addon channel: who has the addon, and the messages
-  between them.
+  between clients.
 
-  Every message uses the common transport prefix and protocol. The S tag
-  announces only presence, Guild Master capability, the sender's GUID,
-  rank-history support and activity synchronization capability. It does
-  NOT include the installed addon version. The Q tag requests presence,
-  not a version check. V packets from older clients are ignored.
+  S announces presence (Guild Master capability, GUID, rank-history and
+  activity support), never the addon version; Q asks for presence.
 
-  THE THROTTLE
+  THE THROTTLE: the client allows a short burst per prefix, then about
+  one message a second, and silently drops the rest (which looks like
+  the addon forgetting things). Everything goes through one queue that
+  spends tokens at that rate, changes first. A message holds 255 bytes,
+  so long ones travel in numbered chunks.
 
-  The client allows a short burst of addon messages per prefix and then
-  about one a second; anything beyond is dropped silently, which looks
-  like the addon forgetting things. Everything goes through one queue
-  that spends tokens at that rate, with changes at the front. A message
-  holds 255 bytes, so a long one travels in numbered chunks and is put
-  back together on the other side.
-
-  A message may name a slot: at most one message of a slot waits in the
-  queue, a newer one taking out what is left of the older, all of it or
-  the chunks still waiting (receivers drop a message whose chunks stop
-  coming, after CHUNK_TTL). For a change a newer one makes moot: an
-  attendance record committed again while messaging lockdown holds the
-  queue would otherwise go out once per commit, stale copies first.
+  SLOTS: at most one message of a slot waits in the queue; a newer one
+  replaces what is left of the older (receivers drop a message whose
+  chunks stop coming, after CHUNK_TTL). Without it, a record committed
+  again during messaging lockdown would go out once per commit.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -848,15 +840,15 @@ function C.report()
             local st, sum = ns.Config.stamps(), ns.Config.summary()
             ns.print(string.format("Dane: %d grup raidowych, %d rol.",
                 n(liveGroups(st.groups)), n(st.roles)))
-            -- 2.0: the raid events and what hangs off them, the alt
+            -- The raid events and what hangs off them, the alt
             -- links, and what the whole copy weighs: a first install is
             -- sent all of it, at about a message a second.
             ns.print(string.format(L["raids: %d events (%d upcoming, %d cancelled), %d signups, %d lineup places, %d attendance records, %d finalized; %d alt links."],
                 n(st.events), n(sum.raidsUpcoming), n(st.cancelled), n(st.signups), n(st.lineup),
                 n(st.records), n(st.finals), n(st.links)))
-            -- 2.0.1: loot history, attunements, professions, craft requests.
-            ns.print(string.format(L["loot: %d sessions, %d drops, %d edits, %d audit entries; %d attunement sets, %d professions; craft requests: %d (%d open), %d claims."],
-                n(st.lootSessions), n(st.drops), n(st.lootEdits), n(st.audits), n(st.attunements),
+            -- Loot history, professions, craft requests.
+            ns.print(string.format(L["loot: %d sessions, %d drops, %d edits, %d audit entries; %d professions; craft requests: %d (%d open), %d claims."],
+                n(st.lootSessions), n(st.drops), n(st.lootEdits), n(st.audits),
                 n(st.professions), n(st.requests), n(st.requestsOpen), n(st.craftClaims)))
             if ns.Config.sizes then
                 ns.print(string.format(L["shared copy: %.1f KB on the wire; %d queued messages replaced by newer ones."],

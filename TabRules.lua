@@ -1,21 +1,30 @@
--- INNOMINATE: tree of ranks, graphics without duplicate application chrome.
+-- INNOMINATE: the two poster tabs under Rules, each one image scaled to fit.
 local _, ns = ...
-local R = {}
-local art = "Interface\\AddOns\\Innominate\\Assets\\RankTree.tga"
-function R.build(pane)
-    pane.image = pane:CreateTexture(nil, "ARTWORK")
-    pane.image:SetTexture(art)
-    pane.image:SetPoint("CENTER",pane,"CENTER",0,0)
-    pane.image:SetTexCoord(0,1,0,1)
-    pane.image:SetSize(850,638)
-    local function size()
-        local w,h=pane:GetWidth()-8,pane:GetHeight()-8
-        local scale=math.min(1,w/850,h/638)
-        pane.image:SetSize(850*scale,638*scale)
+
+local ASSETS = "Interface\\AddOns\\Innominate\\Assets\\"
+
+-- margin: room left around the image; upscale: may grow past its own size.
+local function imageTab(def, art, w, h, margin, upscale)
+    def.build = function(pane)
+        local image = pane:CreateTexture(nil, "ARTWORK")
+        image:SetTexture(ASSETS .. art)
+        image:SetPoint("CENTER", pane, "CENTER", 0, 0)
+        local function resize()
+            local scale = math.min(math.max(8, pane:GetWidth() - margin) / w,
+                math.max(8, pane:GetHeight() - margin) / h)
+            if not upscale then scale = math.min(1, scale) end
+            image:SetSize(w * scale, h * scale)
+        end
+        pane:HookScript("OnSizeChanged", resize)
+        pane:HookScript("OnShow", resize)
+        resize()
     end
-    pane:HookScript("OnSizeChanged",size)
-    size()
+    def.refresh = function() end
+    def.group = "rules"
+    ns.UI.registerTab(def)
 end
-ns.UI.registerTab({id="rulesTree",label="Drzewo Rang",short="Drzewo Rang",group="rules",order=0,
-    icon="Interface\\AddOns\\Innominate\\Assets\\RankTreeIcon.tga",build=R.build,
-    refresh=function() end})
+
+imageTab({ id = "rulesTree", label = "Drzewo Rang", short = "Drzewo Rang", order = 0,
+    icon = ASSETS .. "RankTreeIcon.tga" }, "RankTree.tga", 850, 638, 8, false)
+imageTab({ id = "guildCode", label = "Kodeks Zakonu", short = "Kodeks", order = 1,
+    icon = ASSETS .. "GuildCodeIcon.tga" }, "GuildCode.tga", 1024, 768, 28, true)

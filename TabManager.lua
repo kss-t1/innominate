@@ -1,96 +1,31 @@
 --[=[---------------------------------------------------------------------
-  TabManager — the Guild Manager tab: the Guild Master's settings for
-  the whole addon and a look at the storage they live in. (This
-  client's own options are the Settings tab's, since 2.0.1.)
+  TabManager — the Guild Manager tab: the Guild Master's settings for the
+  whole addon, and a look at the shared storage.
 
-  WHAT IT CHANGES
-
-    Ranks            which guild ranks may set other members' roles,
-                     build raid groups, post bounties, manage bounties
-                     (judge claims, remove anyone's), excommunicate, set
-                     up raid events (the events, the lineup, recording
-                     and correcting attendance), and (1.3.5) call to arms.
+    Ranks            which ranks may set others' roles, build raid groups
+                     and be Raid leader (events, lineup, attendance).
     Own role         whether members may set their own role.
-    Bounty channel   the Discord channel claimers post their screenshot
-                     in, named in every bounty message.
-    Personal grants  one member given any of those seven rights, whatever
-                     their rank. Rights are a character's own: an alt
-                     linked to a right holder has only its own, and the
-                     list offers its main's in one click (LINKED ALTS).
-    Addon request    (1.3.6) the message the Addon Audit whispers to a
-                     member asked to get the addon: the Guild Master's
-                     words, or the default. Saved at once with Save
-                     message, apart from the draft; Use the default
-                     goes back to it.
-    Remove all       the permissions, the raid groups, every role, every
-                     raid event with its signups and attendance, every
-                     alt link, every bounty and the excommunication list,
-                     and 2.0.1's loot history, threshold, attunements,
-                     professions and craft requests, for a guild that is
-                     done with the addon.
-                     Each member's own blocklist stays: it is theirs,
-                     not the guild's, and never in the shared copy.
+    Personal grants  one member given any of those rights, whatever their
+                     rank. Rights are a character's own (LINKED ALTS).
+    Remove all       every shared item, for a guild done with the addon.
 
-  Everyone can open the tab and read the settings, since "why can't I
-  set my role?" is answered here, but only the Guild Master can change
-  them. The disabled controls are for the reader, not the defence: every
-  client checks for itself that a settings change came from the Guild
-  Master (Config).
+  Everyone can read the settings; only the Guild Master can change them.
+  The disabled controls are for the reader, not the defence: every client
+  checks that a settings change came from the Guild Master (Config).
 
-  A DRAFT, NOT LIVE EDITS
+  A DRAFT: ticking boxes edits a draft; nothing is saved until Save
+  settings, so half a set of permissions is never live. While the draft
+  has no edits of its own it follows what is stored. A grant saves the
+  perms at once, apart from the draft.
 
-  Ticking a box or typing the channel changes a draft; nothing is saved
-  until Save settings. A save reaches everyone online at once, and half
-  a set of permissions should never be live. The draft holds only what
-  this tab edits (the seven rank sets, own role, the channel), and Save
-  stores only that (Config's perms item, and its J for Call to Arms, in
-  the same message): each raid group is an item of
-  its own, so one a builder saved while the Guild Master was still
-  ticking boxes is kept rather than reverted. While the draft has no
-  edits of its own it follows what is stored, so settings that reach
-  this client after the tab is open (from a guildmate, at login) show at
-  once. The channel box keeps what is being typed: a refresh writes the
-  draft back into it only while it is not being typed in, and leaving it
-  puts back the cleaned name Config would store.
+  The tab is one scrolling column (the grants are plain rows, not a
+  shared list: a nested list would catch the mouse wheel).
 
-  STORAGE
-
-  Everything is in the shared copy every client running the addon keeps
-  and syncs over addon messages (Config.lua): saving is instant and
-  needs nobody else online. The permissions and the personal grants are
-  one item, the Guild Master's; a grant saves that item at once, apart
-  from the draft, with the ranks as they are stored. The Storage lines
-  say who changed something last and when, and who else online runs the
-  addon.
-
-  The tab is one scrolling column: ten ranks, the grants and the storage
-  lines do not fit the window's smallest size side by side. Its content
-  is 592 wide there (2.0's 606 pane less the scroll bar; 1.x's was 522),
-  and the rank and grant tables are laid out to fit that (W.layout, for
-  the tests). The scroll bar is the skin's own flat one, and the grants
-  are plain rows rather than the shared list widget: a list nested in
-  this scroll would catch the mouse wheel and stop the page scrolling
-  under it.
-
-  LINKED ALTS
-
-  Rights stay with the character that holds them (design/2.0.md §1): a
-  raid leader who brings an alt can't set up the raid, place the lineup
-  or record attendance on it. So under the grants come each right
-  holder's linked alts (the guild's two-sided links, Alts: both
-  characters' links agree and both are on the roster; a one-sided claim
-  is no link) that lack a right their main holds, by rank, by grant or
-  as the Guild Master: under a line naming their main ("Your linked
-  alts" when it is one of this WoW account's characters, whichever of
-  them is on), each with the rights it lacks and, for the Guild Master,
-  one click: "Give the same rights", the alt's own grant
-  (Config.setGrant, as Grant… saves one) with every right its main
-  holds and it doesn't added to the ones it has. Nothing is taken from
-  it, and the link and the rights are checked again at the click. An
-  alt that holds them all needs nothing and is not listed. Past
-  ALTS_SHOWN alts the list waits behind its header (a guild whose ranks
-  give a right to most members but not to alts would otherwise bury the
-  page under a line per alt); a click on the header shows or hides it.
+  LINKED ALTS: under the grants come each right holder's linked alts
+  (both links agree, both on the roster) that lack a right their main
+  holds, with "Give the same rights" for the Guild Master: the alt's own
+  grant with every right its main holds added. Past ALTS_SHOWN alts the
+  list waits behind its header.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -107,14 +42,12 @@ local GAP     = 12      -- above each section
 local BAR_W   = 8
 local WHEEL   = 40      -- pixels per mouse-wheel notch
 
--- The seven rights, in the rank table's order. field: the rank set in the
+-- The rights, in the rank table's order. field: the rank set in the
 -- perms; key: the rank row's checkbox; letter: the personal grant; head:
 -- the rank table's two-line header; label: the Grant… menu's line;
 -- short: the grants table's header and the revoke menu's word; verb,
--- word and what: how messages say it. The newest go last (Raid leader,
--- 2.0; Call to Arms, 1.3.5, kept in Config's J item rather than the
--- perms), so the columns guild masters know stay where they were. The words
--- are keys (ns.Lkey), looked up where they are shown: L[r.head].
+-- word and what: how messages say it. The words are keys (ns.Lkey),
+-- looked up where they are shown: L[r.head].
 local RIGHTS = {
     { field = "ranksEdit",      key = "edit",   letter = "e", head = ns.Lkey("Set others'\nroles"),
       label = ns.Lkey("Edit others' roles"), short = ns.Lkey("Roles"),   verb = ns.Lkey("set other members' roles"),
@@ -125,16 +58,13 @@ local RIGHTS = {
     { field = "ranksRaids",     key = "raids",  letter = "r", head = ns.Lkey("Raid\nleader"),
       label = ns.Lkey("Raid leader"),        short = ns.Lkey("Leader"),  verb = ns.Lkey("set up raids"),
       word = ns.Lkey("a raid leader"), what = ns.Lkey("raid leader") },
-    { field = "ranksCta",       key = "cta",    letter = "c", head = ns.Lkey("Call to\nArms"),
-      label = ns.Lkey("Call to Arms"),       short = ns.Lkey("CTA"),     verb = ns.Lkey("call to arms"),
-      word = ns.Lkey("allowed to call to arms"), what = ns.Lkey("Call to Arms caller") },
 }
 
 -- The grants table's columns, and the order of the Grant… and revoke
 -- menus: builder first, as the grants were always listed, then the rest
 -- in the rank table's order. Also the order a linked alt's line names
 -- the rights it lacks (LINKED ALTS).
-local GRANT_ORDER = { "b", "e", "r", "c" }
+local GRANT_ORDER = { "b", "e", "r" }
 
 local RIGHT = {}           -- letter -> its RIGHTS entry
 for _, r in ipairs(RIGHTS) do
@@ -143,17 +73,14 @@ end
 
 -- Store.can's name for each right, by grant letter: what "Give the same
 -- rights" asks of a main and its alt, whatever road the right came by.
-local CAN = { b = "build", e = "editOthers", r = "raids", c = "cta" }
+local CAN = { b = "build", e = "editOthers", r = "raids" }
 
 -- Linked alts listed under the grants before the list waits behind its
 -- header (LINKED ALTS).
 local ALTS_SHOWN = 6
 
--- Ranks table: the rank name, then the seven checkbox columns (each
--- RANK_W wide, its box centred under the header). Seven end at 582 px
--- and the grants' at 548: inside the 2.0 window's narrowest pane (about
--- 606 px, less the scroll bar), not the 1.x window's 522. (1.3.5's
--- seventh took them from 72 and 62.)
+-- Ranks table: the rank name, then a checkbox column per right (each
+-- RANK_W wide, its box centred under the header).
 local RANK_NAME_X, RANK_NAME_W = 4, 112
 local RANK_X0, RANK_W          = 120, 66
 local RANK_HEAD_H              = 2 * LINE_H + 2
@@ -163,7 +90,7 @@ for i = 1, #RIGHTS do
 end
 
 -- Grants table: x of the role icon, the name (to G_NAME_END), and the
--- seven rights' columns. The icon has a column of its own, the skin's
+-- rights' columns. The icon has a column of its own, the skin's
 -- role column as the lists on the other tabs use it, so the names line
 -- up whether or not the member has a role, and with the names there.
 local G_ICON     = 6
@@ -186,7 +113,7 @@ local INTRO = ns.Lkey("Settings are shared between everyone running the addon, a
 local REMOVED = ns.Lkey("All INNOMINATE shared settings, roles, raid groups, raid events and character links are removed.")
 
 local W = {}             -- the widgets, made once by build()
-local draft              -- the unsaved edits: the seven rank sets, ownRole, discord
+local draft              -- the unsaved edits: the rank sets and ownRole
 local base               -- the stored permissions the draft was built from
 local saving   = false   -- a Save settings is out
 local removing = false   -- a Remove all is out
@@ -214,14 +141,7 @@ local function storedConfig()
     return ns.Config.get()
 end
 
-local function count(t)
-    local n = 0
-    for _ in pairs(t or {}) do
-        n = n + 1
-    end
-
-    return n
-end
+local count = ns.count
 
 local function copySet(set)
     local out = {}
@@ -234,7 +154,7 @@ local function copySet(set)
     return out
 end
 
---- A member's seven grant letters, copied: { b, e, m, p, r, x, c = true? }.
+--- A member's grant letters, copied: { b, e, r = true? }.
 local function flagsOf(name)
     local flags = ns.Store.tagOf(name).flags or {}
     local out = {}
@@ -285,8 +205,6 @@ end
 
 -- Ranks the guild no longer has are left out of the comparison: they
 -- are dropped on save, and must not make an untouched page "unsaved".
--- The channel compares as Config would store it, so typing a space
--- after it, or emptying a box that held the default, is no edit.
 local function permKey(t, known)
     local parts = {}
     for i, r in ipairs(RIGHTS) do
@@ -383,12 +301,11 @@ end
 --- raid event
 --- or anything of one. Not the alt links: Remove all takes them too, but
 --- every character logged in publishes its own again at once (the Guild
---- Master's among them, design/2.0.md §2), so counting them would leave
---- the button on for good. 2.0.1: the loot history (sessions, edits,
+--- Master's among them), so counting them would leave the button on for
+--- good. The loot history (sessions, edits,
 --- audit entries), the loot threshold, craft requests and claims; not
---- attunements or professions, which each character publishes again as
---- it does its alt link; and the guild bank (a tab or the gold: it is
---- only shared again when someone opens the bank).
+--- professions, which each character publishes again as it does its alt
+--- link.
 local function hasData(cfg)
     local stamps = ns.Config.stamps() or {}
 
@@ -399,7 +316,6 @@ local function hasData(cfg)
         or (stamps.lootSessions or 0) > 0 or (stamps.lootEdits or 0) > 0 or (stamps.audits or 0) > 0
         or stamps.threshold ~= nil
         or (stamps.requests or 0) > 0 or (stamps.craftClaims or 0) > 0
-        or (stamps.bankTabs or 0) > 0 or stamps.bankGold ~= nil
 end
 
 local function trim(s)
@@ -596,22 +512,19 @@ local function save()
         refresh()
     end, {
         ranksRaids     = perms.ranksRaids,
-        ranksCta       = perms.ranksCta,
     })
 
     refresh()
 end
 
 local function revert()
-    -- Out of the channel box first: leaving it writes what was typed to
-    -- the draft, which the rebuild then replaces.
     rebuildDraft(storedConfig())
     saveMsg = nil
     refresh()
 end
 
---- Save one member's grants: flags is the whole set, { b, e, m, p, r, x },
---- or nil for none.
+--- Save one member's grants: flags is the whole set, { b, e, r }, or nil
+--- for none.
 local function submitGrant(name, flags, okText)
     grantMsg = { text = L["Saving…"] }
     ns.Config.setGrant(name, flags, function(ok, reason)
@@ -643,7 +556,7 @@ local function grant(name, letter)
         return refresh()
     end
 
-    -- All seven copied before one is set: the item holds the member's
+    -- All copied before one is set: the item holds the member's
     -- whole set, and a flag left out would be revoked.
     local flags = flagsOf(name)
     if flags[letter] then
@@ -659,7 +572,7 @@ local function grant(name, letter)
     submitGrant(name, flags, L["%s is now %s."]:format(short, L[right.word]))
 end
 
---- Grant…: the member the box names, then a menu of the seven rights,
+--- Grant…: the member the box names, then a menu of the rights,
 --- the ones they hold already greyed out.
 local function grantMenu()
     if not canManage() or ns.Store.source() == "none" then
@@ -1517,22 +1430,6 @@ local function buildScroll(pane)
     scroll:SetScript("OnScrollRangeChanged", syncBar)
 end
 
---- A tooltip on hover: a title, then wrapped lines (a function of
---- nothing returning them is read at each hover).
-local function tooltip(frame, title, lines)
-    frame:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(title, 1, 1, 1)
-        for _, line in ipairs(type(lines) == "function" and lines() or lines) do
-            GameTooltip:AddLine(line, S.colour.text[1], S.colour.text[2], S.colour.text[3], true)
-        end
-        GameTooltip:Show()
-    end)
-    frame:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-    end)
-end
-
 local function build(pane)
     buildScroll(pane)
 
@@ -1550,7 +1447,7 @@ local function build(pane)
         grantCols  = { unpack(G_X) },
         grantColW  = G_W,
         grantOrder = { unpack(GRANT_ORDER) },
-        -- 2.0: where a linked alt's line starts its note, and how many
+        -- Where a linked alt's line starts its note, and how many
         -- alt lines show before the list waits.
         altNote    = G_X0,
         altsShown  = ALTS_SHOWN,

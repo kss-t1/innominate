@@ -1,32 +1,14 @@
 --[[---------------------------------------------------------------------
-  Minimap — a button on the minimap's rim, and the add-on compartment.
+  Minimap — a button on the minimap's rim, and the addon compartment.
+  Hand-built rather than LibDBIcon (an addon here cannot pull in a
+  library): left-click opens the window, right-click the Guild Manager,
+  drag moves it round the rim (angle saved in settings).
 
-  The same hand-built button as SystematicLayers rather than LibDBIcon,
-  because an addon here cannot pull in a library and the button is
-  small: the classic tracking-border ring, the guild tabard icon, a drag
-  that moves it round the rim, and the angle kept in saved settings.
+  The tooltip answers what a raider most often opens the window for: your
+  role, your raid groups, and the next raid you're going to.
 
-    left-click   open or close the window
-    right-click  the Guild Manager tab
-    drag         move it round the minimap
-
-  Golden minimap rim shows the INNOMINATE symbol without layer markers.
-
-  The tooltip answers what a raider most often opens the window for
-  without opening it: what role am I down as, which raid groups am I
-  in, the next raid I'm going to (2.0: when it starts on the realm's
-  clock, and where I stand in it), and how many bounties are open (and,
-  for those who approve claims, how many wait for it).
-
-  On clients with the add-on compartment (the dropdown by the minimap
-  on modern clients), the TOC's AddonCompartmentFunc lines put the addon
-  there too, whether or not the rim button is shown. A client without
-  one ignores those lines.
-
-  2.0's look: the ring stays (it is what says "minimap button"), the
-  glow under the mouse is the theme's gold rather than the stock blue,
-  the icon is round where the client can mask a texture (cut square to
-  the ring's opening where it can't), and it sinks a pixel while pressed.
+  The TOC's AddonCompartmentFunc lines put the addon in the compartment
+  too; a client without one ignores them.
 -----------------------------------------------------------------------]]
 
 local _, ns = ...
@@ -204,7 +186,6 @@ function M.refresh()
 
     button:SetShown(ns.Access.allowed() and ns.settings.minimap and true or false)
 
-    -- One clear, neutral gold minimap rim, independent of legacy layers.
     button.ring:SetVertexColor(0.95, 0.82, 0.43)
 end
 

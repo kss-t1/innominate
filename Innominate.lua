@@ -1,51 +1,19 @@
 --[=[---------------------------------------------------------------------
-  ForeverGuild+ — the guild's roster with roles, its raid groups, a
-  builder for them, raid events with signups, a lineup and attendance,
-  bounties on enemy players, and an excommunication list whose players'
-  chat and invites are hidden. For WoW: Forever.
+  INNOMINATE — the guild addon of Zakon Bezimiennych, for WoW: Forever.
+  This file loads first after the locales: the namespace helpers every
+  other file uses (names, events, change notices), the profiler
+  (ns.Performance), and the saved variables.
 
-  /fg              open the window
-  /fg help         everything else
+  Shared data lives in every client's SavedVariables and is kept in step
+  over addon messages (Config.lua); the tabs read it through Store.lua.
 
-  WHERE THE DATA LIVES
-
-  Nowhere in the guild itself: on Forever an addon can't write the
-  guild information text or officer notes (C_GuildInfo.SetNote is kept
-  for the Blizzard UI). So every client running the addon keeps a copy
-  of everything it shares, in SavedVariables: the Guild Master's
-  permissions and personal grants, the raid groups and who is on them,
-  every member's role, the raid events with their signups, lineups,
-  attendance records and finals, every character's alt link, the
-  bounties with their claims and verdicts, and the excommunication
-  list. The copies are kept in step over addon messages (protocol 4),
-  newest change winning (Config.lua), and the tabs read them through
-  Store.lua, which joins them to the guild roster. Bounty.lua prints the
-  bounty notices. Each player's own blocklist is never shared: it stays
-  in this client's SavedVariables (Blacklist.lua), and so does this
-  account's own list of its characters (below).
-
-  WHO CAN CHANGE WHAT
-
-  Nobody else needs to be online for a change: every client checks who
-  made it, against its own read of the roster, before taking it into its
-  copy. Permissions only from the Guild Master; a raid group only from a
-  builder; a role from the member themselves (while the Guild Master
-  allows that) or from a role editor; a raid event, a lineup place or an
-  attendance record from those with the Raid leader right, a signup and
-  an alt link from the character itself; a bounty from a poster or a
-  bounty manager, a claim from the claimer, a verdict from another
-  bounty manager; the excommunication list from those the Guild Master
-  lets keep it.
-
-  FOREVER
-
-  WoW: Forever (game version 1.60.1, interface 16001) keeps Retail
-  Midnight's add-on restrictions: no combat log, secret values in
-  restricted states, addon messaging lockdown, protected guild-note
-  writes. Character names are two words ("Malietho Solin") and
-  UnitName("player") returns only the first, so this client learns its
-  own full name by GUID. All of that is handled here, once, for every
-  other file.
+  FOREVER (game 1.60.1, interface 16001) keeps Retail Midnight's addon
+  restrictions: no combat log, secret values in restricted states
+  (ns.usable), addon messaging lockdown, protected guild-note writes.
+  Character names are two words ("Malietho Solin") and UnitName("player")
+  returns only the first, so this client learns its own full name by
+  GUID. Never split a name at a space, only at the hyphen before the
+  realm.
 -----------------------------------------------------------------------]=]
 
 local ADDON_NAME, ns = ...
@@ -144,6 +112,25 @@ function ns.shortName(name)
     end
 
     return Ambiguate and Ambiguate(name, "short") or (name:match("^([^-]+)") or name)
+end
+
+--- "a, b and c", in the player's language.
+function ns.joinAnd(list)
+    if #list <= 1 then
+        return list[1] or ""
+    end
+
+    return L["%s and %s"]:format(table.concat(list, ", ", 1, #list - 1), list[#list])
+end
+
+--- How many keys t holds.
+function ns.count(t)
+    local n = 0
+    for _ in pairs(t or {}) do
+        n = n + 1
+    end
+
+    return n
 end
 
 --- The name to address a player by in a whisper or an invite: by name
@@ -522,14 +509,14 @@ frame:SetScript("OnEvent", function(_, event, ...)
     end
 end)
 
--- 1.6.7: defer non-urgent background work while fighting, drain gradually.
+-- Defer non-urgent background work while fighting, drain gradually.
 ns.Performance = {}
 function ns.Performance.inCombat()
     return (InCombatLockdown and InCombatLockdown())
         or (UnitAffectingCombat and UnitAffectingCombat("player")) or false
 end
 
--- 1.9.16: passive operation timings plus optional, bounded hitch diagnostics.
+-- Passive operation timings plus optional, bounded hitch diagnostics.
 -- No additional guild queries, no automatic GC, no full-time OnUpdate.
 -- The frame interval is NOT a CPU usage percentage or proof of causation.
 local perfRows, perfSlow = {}, {}
@@ -1173,7 +1160,7 @@ function ns.onChange(fn)
     listenerLabels[#listeners] = callbackLabel("Notify", fn, #listeners)
 end
 
--- (1.4.1) Whether everything behind the coming round was Config's items
+-- Whether everything behind the coming round was Config's items
 -- changing (ns.notify("items")), and nothing else: the roster, the rank
 -- history, our rights and the rest notify plainly. Config skips its
 -- check of every item's author on such a round unless the perms moved.
@@ -1283,13 +1270,7 @@ local DEFAULTS = {
     -- PvP target alerts are opt-in; keep explicit existing preferences.
     pauseTransfersWhenHidden = false, -- Opt-in: silence sync while UI is closed.
     disableAllTransfers = false,      -- Opt-in: no automatic addon exchange even with UI open.
-    -- Call to Arms (CallToArms.lua): the on-screen button, and the raid
-    -- warning, sound and popup when a guildmate calls, and the map pin.
-    -- ctaPos is where the button was dragged (nil: under the minimap).
-    -- 1.3.5: the alerts and the pin start off; each member turns them on.
-    ctaButton      = true,
-    ctaAlerts      = false,
-    ctaPin         = false,
+
     -- Raid alerts (RaidAlert.lua), for raids you are signed up for or in
     -- the lineup of: "full" (a chat line, a raid warning, a sound and a
     -- popup), "chat" (the line alone) or "off"; and how many minutes
@@ -1313,14 +1294,6 @@ ns.on("ADDON_LOADED", function(name)
         if db.settings[k] == nil then
             db.settings[k] = v
         end
-    end
-
-    -- 1.3.5: Call to Arms alerts and the map pin go off once, however
-    -- they were set before; ticked again after this, they stay on.
-    if not db.ctaAlertsOff then
-        db.settings.ctaAlerts = false
-        db.settings.ctaPin    = false
-        db.ctaAlertsOff       = true
     end
 
     -- guildKey -> what this client last saw of that guild's data

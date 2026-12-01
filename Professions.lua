@@ -1,78 +1,34 @@
 --[=[---------------------------------------------------------------------
-  Professions — every character's professions (design/2.0.1.md §4):
-  scanning the tradeskill window, cooldowns, the guild recipe directory,
-  and craft requests with their claims.
-  ForeverGuild 2.0.1.
+  Professions — every character's professions: the manual scan of the
+  tradeskill window, cooldowns, the guild recipe directory, and craft
+  requests with their claims.
 
-  THE DATA
+  DATA (Config): professions S (each character's own: skill, recipes as
+  bits over DataRecipes.lua's catalogue plus ids outside it, cooldowns'
+  ready times), craft requests O (the requester's) and claims I (the
+  crafter's).
 
-  Config's shared copy (FOR THE 2.0.1 MODULES in Config.lua's header):
-  professions (S, each character's own: skill, the recipes known as bits
-  over DataRecipes.lua's catalogue plus ids outside it, cooldowns' ready
-  times), craft requests (O, the requester's) and claims (I, the
-  crafter's). Keys from Config.professionKey, requestId, requestKey and
-  craftClaimKey; fresh request ids from Config.newRequest; bitsets
-  through Config.bits, bitSet and bitList.
-
-  THE IDS
-
-  A profession is its skill line id (171 Alchemy, 164 Blacksmithing, 333
-  Enchanting, 202 Engineering, 165 Leatherworking, 186 Mining, 197
+  IDS: a profession is its skill line id (171 Alchemy, 164 Blacksmithing,
+  333 Enchanting, 202 Engineering, 165 Leatherworking, 186 Mining, 197
   Tailoring, 185 Cooking, 129 First Aid; 182 Herbalism, 393 Skinning,
-  and 356 Fishing, which have no craft recipes). Forever has a skill line of its own for each
-  tier (2937 for Alchemy); RecipeData.children maps it to its parent, so
-  both are the same profession. A recipe is its recipe spell id, the
-  number C_TradeSkillUI.GetAllRecipeIDs gives (design/2.0.1-research/
-  recipes.md); its bit in the shared set is its place in the profession's
-  catalogue (RecipeData.professions[prof].recipes), counted from 1.
+  356 Fishing). Forever has a skill line per tier (2937 for Alchemy);
+  RecipeData.children maps it to its parent. A recipe is its spell id;
+  its bit is its place in RecipeData.professions[prof].recipes.
 
-  MANUAL SNAPSHOTS (INNOMINATE Lite 1.9.34)
+  MANUAL SNAPSHOTS: a character publishes its own sheet only after
+  "Refresh my professions" (or /inno profrefresh), which opens a 4-minute
+  window; each profession window opened in it is read once, in small
+  batches. Linked or other players' windows are never read as our own.
+  Nothing rescans at login or on skill changes. Nothing is sent that the
+  guild's copy already holds (a cooldown only when it moved by more than
+  90 seconds).
 
-  A character publishes its own sheet, nobody else's, only after explicit
-  action (Professions.refreshMine / button or /inno profrefresh). Pressing
-  refresh activates a temporary 4-minute capture window. Each profession
-  opened in that period is read once in small batches; its saved sheet
-  remains searchable when the crafter is offline. Linked/guild/NPC windows
-  are never scanned as the player's own. Login, skill changes and opening
-  profession windows WITHOUT opting in do NOT rescan or republish data.
+  COOLDOWNS: from C_TradeSkillUI.GetRecipeCooldown, else the spell
+  cooldown; an item cooldown (Salt Shaker) from the item in the bags.
+  Transmutes share one cooldown per group (RecipeData.groups). All under
+  pcall and ns.usable.
 
-  Recipes live in Config's per-guild SavedVariables cache, and a successful
-  scan modifies only the changed profession entries. A new client can still
-  receive already published snapshots from online guild peers, with the
-  existing low-priority Config sync; online status comes from Store roster.
-
-  Nothing is sent that the guild's copy holds already (a cooldown is only
-  sent when it has moved by more than 90 seconds; one that is ready is
-  not sent at all: no entry is "Ready").
-
-  COOLDOWNS
-
-  C_TradeSkillUI.GetRecipeCooldown(recipe) while there is no window to
-  ask is untested on Forever; the spell cooldown (C_Spell.GetSpellCooldown,
-  or the old global) is the fallback. A cooldown on the crafted item
-  (Salt Shaker, Snowmaster 9000) is read from the item when it is in the
-  bags. Every transmute shares one cooldown: one ready time per group
-  (RecipeData.groups), keyed by the group's first spell. All of it under
-  pcall, and through ns.usable (a restricted state hands out secret
-  values).
-
-  FOR THE TABS
-
-    Professions.sheet(name)        a character's professions
-    Professions.mine()             ...ours
-    Professions.unscanned(name)    the names of its professions not
-                                   scanned yet
-    Professions.directory(opts)    recipes someone can craft
-    Professions.crafters(spell)    the players who can, online first, alts
-                                   folded into their player
-    Professions.search(text, prof) the whole catalogue, for a request
-    Professions.requests()         craft requests with their claims
-    Professions.post, setState, claim, withdraw
-                                   our own changes of them
-    Professions.cooldownText(t)    "Ready" or "in 2 days"
-
-  Wording and numbers the tab and the tests share are in
-  Professions.TEXT.
+  Texts the tab shares are in Professions.TEXT.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -83,8 +39,6 @@ local RecipeData = ns.RecipeData
 
 local Professions = {}
 ns.Professions = Professions
-
-local DAY = 24 * 60 * 60
 
 local SCAN_DELAY    = 0.65      -- settle the manually opened skill window
 local RETRY_DELAY   = 10
@@ -129,9 +83,7 @@ Professions.NAME_KEYS = {
 -- Small helpers
 -- ---------------------------------------------------------------------
 
-local function bare(name)
-    return Store.bare(name)
-end
+local bare = Store.bare
 
 local function noop() end
 
@@ -590,87 +542,6 @@ function Professions.readProfessions()
     return out
 end
 
---- The recipes the open tradeskill window shows as learned: { prof, skill,
---- max, learned = { [spell] = true } }, or nil and why ("none": no
---- window, "linked": someone else's list, "unknown": a profession we
---- don't share, "waiting": the window has not loaded its recipes yet).
-function Professions.readWindow()
-    local T = C_TradeSkillUI
-    if not T or type(T.GetAllRecipeIDs) ~= "function" or type(T.GetRecipeInfo) ~= "function" then
-        return nil, "none"
-    end
-
-    if call(T.IsTradeSkillLinked) == true or call(T.IsTradeSkillGuild) == true or call(T.IsNPCCrafting) == true then
-        return nil, "linked"
-    end
-
-    local base = windowBase()
-    if type(base) ~= "table" or not ns.usable(base) then
-        return nil, "none"
-    end
-
-    local prof = profOf(base.professionID) or profOf(base.parentProfessionID) or profByName(base.professionName)
-    if not prof then
-        -- No profession shown at all (the client answers with zeros) is no window.
-        if (number(base.professionID) or 0) == 0 and (text(base.professionName) or "") == "" then
-            return nil, "none"
-        end
-
-        return nil, "unknown"
-    end
-
-    local all = call(T.GetAllRecipeIDs)
-    if type(all) ~= "table" or #all == 0 then
-        return nil, "waiting"
-    end
-
-    local learned, seen, count = {}, 0, 0
-    for _, id in ipairs(all) do
-        local spell = number(id)
-        local info = spell and call(T.GetRecipeInfo, spell)
-        if type(info) == "table" and ns.usable(info) then
-            seen = seen + 1
-            if info.learned == true or info.isLearned == true then
-                learned[number(info.recipeID) or spell] = true
-                count = count + 1
-            end
-        end
-    end
-    if seen == 0 then
-        return nil, "waiting"
-    end
-
-    local skill, max = number(base.skillLevel), number(base.maxSkillLevel)
-
-    return { prof = prof, skill = skill, max = max, learned = learned, count = count, all = all }
-end
-
---- The old craft window (Enchanting, on a client that still has one).
-function Professions.readCraft()
-    if type(GetNumCrafts) ~= "function" or type(GetCraftItemLink) ~= "function" then
-        return nil, "none"
-    end
-
-    local name, rank, max = call(GetCraftDisplaySkillLine)
-    local prof = profByName(name) or 333
-    local n = number(call(GetNumCrafts)) or 0
-    if n == 0 then
-        return nil, "waiting"
-    end
-
-    local learned, count = {}, 0
-    for i = 1, n do
-        local link = text(call(GetCraftItemLink, i))
-        local id = link and tonumber(link:match("enchant:(%d+)"))
-        if id then
-            learned[id] = true
-            count = count + 1
-        end
-    end
-
-    return { prof = prof, skill = number(rank), max = number(max), learned = learned, count = count }
-end
-
 --- Seconds left on a recipe's cooldown (0: ready), or nil when nothing
 --- can say. The tradeskill API first, then the spell's own cooldown.
 local function recipeLeft(spell)
@@ -1095,16 +966,6 @@ local function saveScan(scan)
     return ok
 end
 
---- Legacy public call remains available for compatibility/tests, but NO
---- login/window/skill event invokes it automatically in Lite 1.9.34.
-function Professions.scanWindow()
-    local scan, why = Professions.readWindow()
-    if not scan and why == "none" then scan, why = Professions.readCraft() end
-    if not scan then return nil, why end
-    saveScan(scan)
-    return scan
-end
-
 local manualUntil, manualSerial, manualBusy = 0, 0, false
 local manualSeen = {}
 local manualFailures = 0
@@ -1129,14 +990,6 @@ end
 
 local function manualActive()
     return GetTime() < manualUntil
-end
-
---- Returns the last successful manual update of this character; one
---- small timestamp per character, not a duplicated recipe database.
-function Professions.lastManualRefresh()
-    local guid = ns.myGUID and ns.myGUID()
-    local records = ns.db and ns.db.professionRefreshAt
-    return guid and type(records) == "table" and records[guid] or nil
 end
 
 local function finishManual(scan, serial)
@@ -2263,9 +2116,7 @@ function Professions.noticesOn()
     return not (ns.settings and ns.settings.craftNotices == false)
 end
 
-local function short(name)
-    return ns.shortName(name) or name
-end
+local short = ns.shortName
 
 local function goldText(tip)
     return tip and tip > 0 and (", " .. L["tip %sg"]:format(tostring(tip))) or ""
@@ -2333,35 +2184,6 @@ ns.onIfExists("CRAFT_SHOW", windowEvent)
 ns.onIfExists("TRADE_SKILL_CLOSE", closeWindow)
 ns.onIfExists("CRAFT_CLOSE", closeWindow)
 
--- A sparse metadata pass: one character only, no recipe/cooldown scanning.
--- Existing scanned recipe data is copied unchanged; no tombstones from partial APIs.
-local function metadataPass()
-    if (InCombatLockdown and InCombatLockdown()) or not ns.myGuild() then return false end
-    local list = Professions.readProfessions()
-    localMetadata = list or localMetadata
-    localMetadataAt = GetTime()
-    if (ns.NetworkControl and not ns.NetworkControl.canTransfer())
-        or not ns.Access.allowed() or not Config.compared() then return false end
-    local me = myName()
-    if not me then return false end
-    local changes = {}
-    for _, p in ipairs(list or {}) do
-        local held = ownItem(p.prof)
-        local old = held and not held.removed and held or nil
-        local cap = p.max or (old and old.max)
-        -- Do not fabricate a skill cap. Rank-only data is shown from Rankings.
-        if cap and cap >= p.skill and (not old or old.skill ~= p.skill or old.max ~= cap) then
-            changes[#changes+1] = {Config.professionKey(me,p.prof), {
-                skill=p.skill, max=cap, scanned=RecipeData.gathering[p.prof] ~= nil or (old and old.scanned or false),
-                known=old and old.known or "", extra=old and old.extra or {},
-                cooldowns=old and old.cooldowns or {},
-            }}
-        end
-    end
-    if #changes > 0 then return Config.putMany(changes, nil, {urgent=false}) end
-    return list ~= nil
-end
-
 -- No scheduled profession metadata reads in manual-only mode.
 
 -- No SKILL_LINES_CHANGED or periodic recipe/cooldown polling.
@@ -2377,12 +2199,6 @@ ns.onChange(function()
         end)
     end
 end)
-
---- For the tests: forget the item names kept this session (in game a
---- name, once seen, never goes).
-function Professions.forgetNames()
-    names = {}
-end
 
 --- For the tests: forget what this session scanned and cached.
 function Professions.forget()

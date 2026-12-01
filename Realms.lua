@@ -1,63 +1,27 @@
 --[=[---------------------------------------------------------------------
   Realms — every question about servers, in one place.
 
-  On WoW: Forever the realm a player picks (PvP, PvE, RP, RP-PvP) is
-  several internal servers joined together, named like "CAMWOW US1 Realm
-  2 PvP", "CAMWOW US1 Realm 4 PvP", "CAMWOW US2 Realm 6 PvP"
-  (GetNormalizedRealmName gives them without spaces:
-  "CAMWOWUS1Realm2PvP"). One guild has members on several of them, and
-  the GUILD addon channel carries messages between them all. Seen in
-  game on 2026-10-03: two guildmates whose clients said ClassicBetaPvP2
-  and ClassicBetaPvP were on two servers of the beta's one realm, not two
-  spellings of one server.
+  A Forever realm is several internal servers ("CAMWOW US1 Realm 2 PvP",
+  GetNormalizedRealmName: "CAMWOWUS1Realm2PvP"); one guild has members on
+  several, and the GUILD addon channel reaches them all. The game gives a
+  name WITHOUT the server when the character is on our own server, as
+  "Name-Server" otherwise. Both stay as they are: they tell two
+  same-named characters apart and are what a whisper or invite needs.
 
-  The game hands a client a name WITHOUT the server when the character is
-  on that client's own server (roster rows, message senders), and as
-  "Name-Server" otherwise; ns.fullName completes a bare name with this
-  client's own server (ns.realm()). Both stay exactly as they are: they
-  are what tells two characters of the same name on two servers apart,
-  and what a whisper or an invite needs (ns.addressName).
+  Realms.ruleset / Realms.region read a server's name (the
+  forevercommunity.org rule: ruleset words, else the realm number, odd
+  PvE and even PvP). A name without "Realm <n>" says nothing; then the
+  guild's roster is the signal (a guild is on one realm).
 
-  WHICH SERVERS BELONG TOGETHER (Realms.ruleset, Realms.sameGroup)
+  THE SAME CHARACTER: Realms.canonical(name) is the name as our roster
+  has it. Realms.key(name) is how a name goes into anything every client
+  must key alike (Config's keys, buckets): without its server, or with it
+  when two members share the name on two servers. Realms.same(a, b)
+  compares by key. Names inside items stay without a server.
 
-  The forevercommunity.org rule (the site's armory-realms.ts), read off
-  the server's name: the ruleset in its own words ("RP PvP" or "RPPvP"
-  before "RP", "RP" before "PvP", then "Hardcore", then "PvE" or
-  "Normal"), else from the realm number, 1 to 8: odd PvE, even PvP; and
-  of one region (Realms.region: the US clusters together, Oceania's
-  apart). A name that is not "... Realm <number> ..." says nothing (the beta's
-  ClassicBetaPvP2). For those a guild is the signal: a guild is always
-  on one realm, so every server its roster shows is one group, and names
-  that differ only by a number at the end are taken as one realm's
-  servers.
-
-  THE SAME CHARACTER (Realms.canonical, Realms.key, Realms.same)
-
-  Realms.canonical(name) is the name as this client's roster has it (a
-  full name exactly, else one spelt with the server written another way,
-  else, when only one member has that name, by the name alone).
-  Realms.key(name) is how a name goes into anything every client must
-  key alike (Config's keys, compare buckets): the name without its
-  server, or with it when two members of the guild share the name on two
-  servers. Realms.same(a, b) is "the same character", by key. Names
-  inside items (lineups, attendance, loot recipients) stay without a
-  server: a name two members share stays ambiguous there.
-
-  WHAT IS PER GUILD, WHAT IS PER SERVER
-
-  Realms.guildKey(guild, server) keys this account's saved data for a
-  guild: by the realm (the group), never the internal server, so an
-  account's characters on two servers of one guild share it ("PvP
-  realms/Guild"; "any realm/Guild" for a server whose name says nothing).
-  Realms.migrate moves what older versions saved under "<server>/<guild>"
-  into it at load, merging, never dropping.
-
-  Layers are per realm too (Realms.worldKey): a guild spanning servers,
-  whose addon channel reaches all of them, is on connected servers that
-  share one world, and the layer keys come from creature GUIDs, so two
-  servers' facts cannot be mistaken for each other. What stays per server
-  is a name's own server: completing a bare name, addressing a whisper or
-  an invite.
+  Realms.guildKey keys this account's saved data by realm group, not the
+  internal server; Realms.migrate merges what older versions saved under
+  "<server>/<guild>".
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -440,32 +404,6 @@ function Realms.guildServers()
     return out
 end
 
---- Are two servers of one realm? By their names' rulesets when both say
---- one; else both on our guild's roster (a guild is on one realm), or the
---- same name but for a number at the end (the beta's ClassicBetaPvP and
---- ClassicBetaPvP2).
-function Realms.sameGroup(a, b)
-    local fa, fb = Realms.fold(a), Realms.fold(b)
-    if not fa or not fb or fa == "" or fb == "" then
-        return false
-    end
-    if fa == fb then
-        return true
-    end
-
-    local ra, rb = Realms.ruleset(a), Realms.ruleset(b)
-    if ra and rb then
-        return ra == rb and Realms.region(a) == Realms.region(b)
-    end
-
-    local ours = Realms.guildServers()
-    if ours[fa] and ours[fb] then
-        return true
-    end
-
-    return not ra and not rb and (fa:gsub("%d+$", "")) == (fb:gsub("%d+$", ""))
-end
-
 --- A server's realm as shown: "PvP", "RP-PvP", ..., or "?" when its name
 --- says nothing.
 function Realms.label(server)
@@ -528,14 +466,6 @@ function Realms.guildKey(guild, server)
     end
 
     return key
-end
-
---- The key a layer graph is saved under, before its faction: the realm
---- ("PvP realms"), or the server itself when its name says nothing.
-function Realms.worldKey(server)
-    server = server or ns.realm()
-
-    return groupLabel(server) or server
 end
 
 -- ---------------------------------------------------------------------

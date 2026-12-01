@@ -1,4 +1,4 @@
--- INNOMINATE v1.5.27: recruitment, welcome messages and guild chat badges.
+-- Recruitment, welcome messages and guild chat badges.
 -- All management settings are GM-authored and mirrored over GUILD addon messages.
 -- Saved ad macros are local to the player's account, not broadcast.
 local _, ns = ...
@@ -327,7 +327,6 @@ ns.UI.command("ikony",function()
     local ok=gm and publishBadges() or (not gm and sendWire("Q2"))
     ns.print(ok and (gm and "Wyslano komplet ikon rang." or "Wyslano prosbe o synchronizacje ikon rang.") or "Nie udalo sie wyslac synchronizacji ikon.")
 end)
-local lastRequest=0
 local lastBadgeReply, lastFullReply = 0, 0
 local gotBadgeSnapshot=false
 ns.on("PLAYER_LOGIN",function()

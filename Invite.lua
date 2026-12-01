@@ -1,34 +1,18 @@
 --[[---------------------------------------------------------------------
-  Invite — "invite everyone online" for a raid event or a raid group, and
-  the line in guild chat that says so.
+  Invite — "invite everyone online" for a raid event (Invite.event, a
+  Raid leader's) or a raid group (Invite.group, a builder's), and the
+  line in guild chat that says so.
 
-  Invite.players(names, label) is a raid leader's (the Raid leader
-  right): a raid event's invites (Invite.event(id) takes them from
-  Raids.invitees: those confirmed, else those coming or late).
-  Invite.group(id) is a builder's: it checks the build right, then
-  invites the raid group's members as Invite.players does (the same
-  choice of character, the same queue), whatever the Raid leader right.
+  WHOM: each name is a player, or { player, bring }. Of bring and the
+  player's characters (Alts.charactersOf) the first online is invited. A
+  player already in our group (by GUID: unit names are first names only
+  on Forever) is left out; one with no character online is skipped and
+  named in the result.
 
-  WHOM
-
-  Each name is a player (any of their characters), or { player, bring },
-  bring the character their signup brings. Of bring and the player's
-  characters (Alts.charactersOf: the main, then the linked alts), the
-  first one online is invited. A player any of whose characters is
-  already in our group is left out: by GUID, each raidN / partyN unit's
-  against the roster's (unit names are first names only on Forever),
-  and, where the client still answers it, by name. Ourselves too. A
-  player with no character online is skipped, and named in what comes
-  back. (The invite flow is still to be confirmed in game.)
-
-  A party holds five, so for more than that the first four are invited,
-  the party becomes a raid as soon as one of them joins (only a leader
-  may convert it), and then the rest are invited. Someone who never
-  accepts holds nothing up: after a minute what is left is dropped, and
-  said in chat.
-
-  The guild line goes out once per click, from inside the click (the
-  game may want a key press or click behind chat an addon sends).
+  A party holds five: the first four are invited, the party becomes a
+  raid once one joins, then the rest are invited. After a minute what is
+  left is dropped and said in chat. The guild line goes out from inside
+  the click (the game may require a hardware event).
 -----------------------------------------------------------------------]]
 
 local _, ns = ...
@@ -48,10 +32,6 @@ local NOT_LEADING = ns.Lkey("You need to lead the group (or be an assistant) to 
 local queue     = {}        -- names still to invite once we are a raid
 local queuedFor             -- what they are invited for, for the messages
 local queuedAt
-
-local function bare(name)
-    return ns.Store.bare(name)
-end
 
 local function sendChat(text, channel)
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
@@ -259,9 +239,9 @@ local function drainQueue()
 end
 
 --- The invites themselves, for whoever may send them (Invite.players,
---- Invite.group, Invite.premade): leading the group, then as the header
---- says. what names them in the guild's chat line ("Raid invites").
-local function invite(names, label, what)
+--- Invite.group): leading the group, then as the header
+--- says.
+local function invite(names, label)
     if not leads() then
         return false, L[NOT_LEADING]
     end
@@ -298,7 +278,7 @@ local function invite(names, label, what)
         inviteName(name)
     end
 
-    sendChat(L["%s going out for %s (%d online)."]:format(what or L["Raid invites"], label, #list), "GUILD")
+    sendChat(L["%s going out for %s (%d online)."]:format(L["Raid invites"], label, #list), "GUILD")
 
     local msg = L["invited %d for %s."]:format(#now, label)
     if #queue > 0 then
@@ -322,16 +302,6 @@ function Invite.players(names, label)
     return invite(names, label)
 end
 
---- Invite these guildmates for a battleground premade (label: the
---- battleground). Anyone's, the owner said (2026-10-25): no right
---- needed, only leading the group (or not being in one). The Battleground
---- Finder's Form premade.
-function Invite.premade(names, label)
-    label = (type(label) == "string" and label ~= "") and label or L["a battleground"]
-
-    return invite(names, label, L["Premade invites"])
-end
-
 --- Invite for raid event id: those confirmed, else those coming or late
 --- (Raids.invitees), as Invite.players.
 function Invite.event(id)
@@ -341,12 +311,6 @@ function Invite.event(id)
     end
 
     return Invite.players(ns.Raids.invitees(id), e.title)
-end
-
---- What Invite.event(id) would do now (Invite.plan's): for the "Invite N
---- online" button.
-function Invite.planEvent(id)
-    return Invite.plan(ns.Raids.invitees(id))
 end
 
 --- Invite every online member of raid group id. A builder's. Returns ok

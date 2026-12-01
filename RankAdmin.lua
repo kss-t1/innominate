@@ -20,9 +20,7 @@ local function inCombat()
     return type(InCombatLockdown) == "function" and InCombatLockdown()
 end
 
-local function short(name)
-    return ns.shortName and ns.shortName(name) or name
-end
+local short = ns.shortName
 
 local function member(name)
     return ns.Store and ns.Store.member and ns.Store.member(name) or nil

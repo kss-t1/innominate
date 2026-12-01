@@ -1,46 +1,23 @@
 --[[---------------------------------------------------------------------
   Skin — the look shared by the window, its tabs, the export window and
-  the minimap button.
+  the minimap button: dark crimson panels, cream text, gold headings,
+  gilded metal buttons (Assets/WoWStyle). Add to it rather than styling a
+  frame by hand.
 
-  The site's dark theme, TRIBUNAL: near-black crimson panels, cream text,
-  gold headings and lines. Add to it rather than styling a frame by hand.
-
-  INNOMINATE 1.7.2: GILDED WOW-INSPIRED LOOK, THE SAME PALETTE
-
-  Every colour token is the one 1.x had (S.colour, S.hex); what changed is
-  how they are used. Flat faces with no edge until the mouse is over them
-  (a soft gold edge then), buttons in three variants, our own flat
-  checkbox, edit boxes with a placeholder of their own, list rows with
-  zebra striping, header rows in small gold capitals, a flat 8 px
-  scrollbar, cards and pills. It diverges from SystematicLayers' skin on
-  purpose (Layers is restyled later).
-
-  Metal plates are original INNOMINATE TGA textures; panels use native
-  WoW edging. Existing art, layout and GameFont objects are unchanged.
-
-    S.button(parent, text, w, h, variant)   "plain" (the default), "primary"
-                                            (gold face, dark label) or "danger"
-                                            (red face); b.label, b:SetText,
-                                            the SetEnabled hook and
-                                            S.setSelected work as in 1.x
+    S.button(parent, text, w, h, variant)   "plain", "primary" or "danger"
     S.checkbox(parent, label, get, set, onChange)   box:Sync(), box.text
-    S.editBox(parent, w, h, placeholder)    the placeholder shows while empty
+    S.editBox(parent, w, h, placeholder)
     S.card(parent, title), S.pill(parent, text, colour)
     S.gradient(tex, colour, top, bottom)    a vertical fade, or a flat tint
     S.caps(text)                            capitals, escapes untouched
     S.scrollBar(owner, scroll), S.scrollTo, S.scrollRange, S.scrollOffset
 
-  GRADIENTS
+  GRADIENTS: this client's Texture:SetGradient takes colour objects; the
+  old numeric form errors. So it is called with CreateColor under pcall,
+  falling back to a flat tint: a gradient is never worth an error.
 
-  A Retail-era client's Texture:SetGradient takes (orientation,
-  minColour, maxColour) as colour objects; the old numeric form errors.
-  So: a white base, then SetGradient with CreateColor objects under pcall,
-  only where CreateColor exists; anything else falls back to one flat
-  tint. A gradient is never worth an error in the window's build.
-
-  The one piece of game art is the role icons (S.roleIcon), because
-  players know them on sight. They are drawn inline in text, so a
-  client that lacks the file shows the label alone, never a broken frame.
+  Role icons (S.roleIcon) are the one piece of game art, drawn inline in
+  text, so a client without the file shows the label alone.
 -----------------------------------------------------------------------]]
 
 local _, ns = ...
@@ -221,7 +198,7 @@ end
 
 --- Text in capitals for a header ("small gold caps"), with its escapes
 --- (colours |c...|r, textures |T...|t, atlases |A...|a, links |H...|h,
---- |n and ||) left exactly as they are. a-z change, and (1.2.0)
+--- |n and ||) left exactly as they are. a-z change, and
 --- the Latin-1 letters UTF-8 writes as 0xC3 0xA0-0xBE (á é í ó ú ñ ü,
 --- but not ÷) become their capitals, 0x20 lower in the second byte: the
 --- client's upper-casing knows only a-z.
@@ -387,12 +364,6 @@ function S.button(parent, text, width, height, variant)
     paintButton(b)
 
     return b
-end
-
---- Change a skinned button's variant ("plain", "primary", "danger").
-function S.setVariant(button, variant)
-    button.variant = LOOK[variant] and variant or "plain"
-    paintButton(button)
 end
 
 --- A close "x" for a skinned window, top right.

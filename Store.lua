@@ -2,117 +2,55 @@
   Store — the data layer the tabs read: the guild roster, and for each
   member the tag Config's shared copy gives them.
 
-  A TAG
-
-    { role = "T" | "H" | "D" | nil, groups = { [id] = true },
-      flags = { b = true?, e = true?, m = true?, p = true?, r = true?, x = true?, c = true? } }
-
-  role from the member's role item, groups from the raid groups whose
-  member lists hold them, flags from the Guild Master's personal grants
-  (b may build raid groups, e may set others' roles, p may post bounties,
-  m may manage them, r may set up raid events, x may excommunicate, and
-  1.3.5's c may call to arms, kept in an item of its own: Config's J).
-  Nothing of it is in the guild itself: on Forever addons can't write
-  the guild information or the officer notes, so Config keeps it all,
-  replicated between everyone running the addon. Config calls
-  Store.retag whenever its items change, and every roster read takes the
-  tags afresh. Store.tagBody, the tag as the export writes it, stays
-  role, groups and b/e only: docs/14's contract.
+  A TAG: { role = "T" | "H" | "D" | nil, groups = { [id] = true },
+  flags = { b = true?, e = true?, r = true? } }. role from the member's
+  role item, groups from the raid groups listing them, flags from the
+  Guild Master's personal grants. Config calls Store.retag when its items
+  change, and every roster read takes the tags afresh. Store.tagBody,
+  the export's form, stays role, groups and b/e only.
 
   RIGHTS (Store.can)
 
     editOthers    set others' roles       GM, ranksEdit, an e grant
     build         build raid groups       GM, ranksBuild, a b grant
-    raids         set up raid events      GM, ranksRaids, an r grant: events,
-                                          the lineup, recording and
-                                          correcting attendance, invites
-    postBounty    post bounties           GM, ranksBounty, a p grant, or manageBounty
-    manageBounty  judge and remove them   GM, ranksBountyMgr, an m grant
-    excom         excommunicate           GM, ranksExcom, an x grant
-    cta           call to arms (1.3.5)    GM, J's ranks, a c grant (J's names)
+    raids         Raid leader             GM, ranksRaids, an r grant: events,
+                                          lineup, attendance, invites
     setOwn        set your own role       while the perms allow it, or editOthers
     manage        the Guild Master alone
 
-  Rights are a character's own: an officer's alt has only what its own
-  rank and grants give it, whatever its alt link says.
+  Rights are a character's own: an alt has only what its own rank and
+  grants give it, whatever its alt link says.
 
-  CHANGES IN LEADERSHIP (the rank history)
+  THE RANK HISTORY: an item is judged by its author's rank when it was
+  made (Store.canAt, isGMAt, memberAt), with the perms in force now, so
+  what an officer made stays good after they are demoted or leave. Each
+  roster read records rank changes as { f, r, lo, at } (the rank before
+  and after, LEFT for out of the guild, between the last read that saw
+  the old rank and the first that saw the new). Saved per guild and
+  shared:
 
-  The Guild Master passes the guild on, an officer is demoted, someone
-  leaves: what they made while they had the right must stay good on every
-  client, and what they make after must not. So an item is judged by its
-  author's rank at the moment it was made (Store.canAt, Store.isGMAt,
-  Store.memberAt; Config's mayAuthor passes the item's stamp), with the
-  perms in force now. Store.can and Store.isGM are the same for now.
-
-  Each read of the roster notes who changed rank, joined or left since
-  the last one: a change, { f, r, lo, at }, the rank before and after
-  (LEFT for out of the guild), its moment known to lie after lo (the last
-  read that saw the old rank) and no later than at (the first that saw
-  the new one). Saved per guild (ns.db.cache[guildKey].ranks, by GUID),
-  and shared, so a client that was offline, or a first install, knows
-  when it happened too:
-
-    H;n^<change>^...          the changes a read just saw, at once
+    H;n^<change>^...          the changes a read just saw
     H;q^<digest>              once a session: "send yours if it differs"
     H;a^<asker>^<digest>^...  an answer: the whole history
 
-  A change two clients saw narrows to where both windows agree. An item
-  made inside a window, its last second included, counts as made by
-  either rank (nobody can say which).
+  Anyone can send H, so nobody's word can raise a rank: a guildmate's
+  change counts only for a time this client was not reading the roster
+  (mergeEntries), or if the Guild Master sent it. One that takes a rank
+  away makes that member's new items wait for our own read
+  (Store.unsettled, at most DOUBT seconds). A rank moved in Guild
+  Control carries the perms' rank sets with it (Store.rankSetNow).
 
-  Nobody's word can raise a rank, since anyone can send H: a guildmate's
-  change counts only where this client could not have seen it itself
-  (mergeEntries). Our own reads decide from the moment of the last one
-  on; a change a guildmate saw since then decides nothing: our roster is
-  asked for again, and what its subject makes meanwhile, if it took a
-  rank away, waits for our read (Store.unsettled; Config holds it, and
-  decides once our read shows the change, or DOUBT has passed without
-  it). The old Guild Master's own client goes by a rank it heard he
-  lost, so he can't save over the new one in the meantime. A change
-  further back counts only for a time this client was not reading the
-  roster (h.watch: a gap between its sessions, or before its first, as
-  on a first install), and our own reads still decide from the first one
-  after it; or if the Guild Master sent it. Nobody else's word about
-  themselves counts.
+  TEXT: Store.clean(s, max) cleans every free-text field Config shares
+  and Store.fold(s) case-folds with an explicit byte map: every client
+  must produce the same bytes, or the copies never compare equal.
 
-  A rank moved in Guild Control (the same names in another order) is a
-  move: the perms' rank sets saved before it follow their rank to its
-  new place (Store.rankSetNow), as the game's own permissions do, and
-  the Guild Master's client saves the perms again as laid out now, so a
-  client of 1.2.0, which reads them by index, reads the same. Each
-  client sees a move in its own reads; only the Guild Master's word adds
-  one. A rename moves nothing.
+  THE ROSTER: GetGuildRosterInfo obeys the guild frame's "show offline"
+  toggle, so each read turns it on for one synchronous call and puts it
+  back. A read where a name or rank comes back as a secret value is not
+  taken at all: "can't read it" must never pass for "gone". Our own row
+  (by GUID) teaches this client its full name (ns.learnSelfName).
 
-  TEXT
-
-  Store.clean(s, max) is the one cleaner for every free-text field Config
-  replicates (bounty targets and notes, the Discord channel, reasons,
-  excommunicated names): every client must clean a text to the same
-  bytes, or their copies never compare equal. Store.fold(s) is the
-  case-fold excommunication keys use: an explicit byte map, never the
-  locale's.
-
-  THE ROSTER
-
-  GetNumGuildMembers / GetGuildRosterInfo respect the guild frame's
-  "show offline" toggle. With it off a read sees only who is online; so
-  each read turns it on for the length of one synchronous call and puts
-  it back.
-
-  In a restricted state the client may hand over secret values. A read
-  on which a name or a rank is withheld is not taken at all: "can't read
-  it" must never pass for "gone", or every right that comes with a rank
-  would vanish with it.
-
-  Our own row (matched by GUID) teaches this client its full name
-  (ns.learnSelfName), and is this account's record of the character
-  (ns.rememberSelf, ForeverGuild.lua): both on every read.
-
-  RAID TEAMS
-
-  Store.groups lists them by name, A to Z (the owner's rule for every
-  list of raid teams), the id breaking a tie.
+  Store.groups lists raid teams by name, A to Z, the id breaking a tie.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -254,26 +192,6 @@ function Store.clean(s, max)
     return s
 end
 
---- A chat message as typed (1.3.6's addon request message): its commas
---- and the like kept, a chat escape's | and control characters taken
---- out, spaces run together, cut to max characters (200 when not given)
---- and to the 255 bytes a whisper holds.
-function Store.cleanMessage(s, max)
-    s = clientString(s) or ""
-
-    s = s:gsub("[|%c]", " ")
-    s = s:gsub("%s+", " ")
-    s = s:match("^%s*(.-)%s*$")
-    local n = max or 200
-    s = cutChars(s, n)
-    while #s > 255 do
-        n = n - 1
-        s = cutChars(s, n)
-    end
-
-    return (s:match("^(.-)%s*$"))
-end
-
 --- Case-folded for comparing names: ASCII A-Z to a-z, and the two-byte
 --- UTF-8 Latin-1 capitals (C3 80 to C3 9E, except C3 97, the
 --- multiplication sign) to their small letters. A byte map of its own:
@@ -299,7 +217,7 @@ function Store.fold(s)
         return s
     end
 
-    -- Two pattern passes, not a table and a string per byte (1.4.1).
+    -- Two pattern passes, not a table and a string per byte.
     -- No capital in the first pattern is a byte of a two-byte letter,
     -- and "\195" followed by a byte of the range is always one letter.
     return (s:gsub("[A-Z]", FOLD_ASCII):gsub("\195[\128-\150\152-\158]", FOLD_LATIN))
@@ -336,9 +254,7 @@ end
 
 --- A tag as one short string: role (or -), group digits, grant letters.
 --- "" for no tag. What the export and the change detection compare.
---- Only the b and e grants, on purpose: this is the export's tag format
---- (docs/14), and the bounty and excommunication rights (p, m, x) are
---- not part of it.
+--- Only the b and e grants, on purpose: this is the export's tag format.
 function Store.tagBody(tag)
     if type(tag) ~= "table" then
         return ""
@@ -398,9 +314,7 @@ local function defaultConfig()
         ranksEdit      = {},
         ranksBuild     = {},
         ranksRaids     = {},
-        ranksCta       = {},
         ownRole        = true,
-        discord        = "#bounties",
         grants         = {},
         groups         = {},
     }
@@ -1129,7 +1043,7 @@ local ANSWER_STEP   = 3             -- seconds between answerers, by their place
 local ANSWER_PLACES = 4             -- from this place on, a client answers only if nobody else has
 local MAX_ENTRIES   = 3000          -- in one message: past any guild's history
 
--- 1.10.0: history H messages may carry thousands of rank transitions.
+-- History H messages may carry thousands of rank transitions.
 -- An ordinary short rank change remains synchronous for prompt security;
 -- full-history answers/digests are processed in a single ordered worker.
 -- The received wire format, permission checks and merge rules stay intact.
@@ -2235,12 +2149,6 @@ local function queuedHistory(payload, sender, channel)
     historyAsync.schedule()
 end
 
---- Rank index i as the ranks were laid out at server time t, as they are
---- laid out now (rank moves since applied).
-function Store.rankNow(i, t)
-    return forward(history(), i, t or 0)
-end
-
 --- A perms rank set ({ [index] = true }) as the ranks were laid out at
 --- t, as they are laid out now: a fresh table.
 function Store.rankSetNow(set, t)
@@ -2284,9 +2192,8 @@ function Store.isGM(fullName)
 end
 
 --- Does the perms' rank set hold this rank (as laid out now)? None does
---- while there are no perms, and perms saved before 1.1 have no bounty or
---- excommunication sets at all. A set saved before a rank moved holds
---- the rank where it was then.
+--- while there are no perms. A set saved before a rank moved holds the
+--- rank where it was then.
 local function ranked(p, set, rankIndex)
     if p == nil or type(p[set]) ~= "table" then
         return false
@@ -2314,11 +2221,6 @@ local function canAs(fullName, rank, action, p)
         return p == nil or p.ownRole ~= false or canAs(fullName, rank, "editOthers", p)
     elseif action == "raids" then
         return gm or ranked(p, "ranksRaids", rank) or (grant ~= nil and grant.r == true)
-    elseif action == "cta" then
-        -- Not in the perms: an item of its own, which a 1.3.0 client skips.
-        local j = ns.Config and ns.Config.ctaView and ns.Config.ctaView()
-        return gm or ranked(j, "ranks", rank)
-            or (j ~= nil and type(j.names) == "table" and j.names[Store.canonical(fullName)] == true)
     end
 
     return false

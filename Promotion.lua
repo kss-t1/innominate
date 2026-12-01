@@ -1,4 +1,4 @@
--- INNOMINATE 1.6.4: rank promotion banner; includes changes made while offline.
+-- Rank promotion banner; includes changes made while offline.
 -- The last CONFIRMED rank is kept account-wide in SavedVariables, indexed by
 -- guild and character GUID. The server roster is read afresh on each login
 -- before a comparison is made. Once displayed, a promotion is acknowledged

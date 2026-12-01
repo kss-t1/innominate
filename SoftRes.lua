@@ -64,11 +64,6 @@ function SR.canManageLock(player)
     return member and ns.Store.fold(member.rankName or "") == "rada" or false
 end
 
-function SR.assignment(id, player)
-    local ev = id and ns.Raids.event(id)
-    return ev and assignedGroup(ev, player) or nil
-end
-
 function SR.status(id, player)
     local ev = id and ns.Raids.event(id)
     if not ev then return "unavailable", "brak rajdu" end
@@ -86,10 +81,6 @@ function SR.status(id, player)
     if not assigned then return "unavailable", "nie ma Ciebie w grupie" end
     if assigned.reserve then return "unavailable", "jestes na rezerwie" end
     return "open", nil, assigned
-end
-
-function SR.isLocked(id)
-    return SR.status(id) == "locked"
 end
 
 function SR.canReserve(id, player)

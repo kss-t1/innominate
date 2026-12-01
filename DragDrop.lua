@@ -1,66 +1,31 @@
 --[[---------------------------------------------------------------------
   DragDrop — dragging players between lists, cards and lanes.
 
-  A list opts in with list.drag = function(rowData) returning what a row
-  carries (UI.newList calls DragDrop.start from the row's OnDragStart). A
-  frame becomes somewhere to drop with DragDrop.target(frame, opts):
+  A list opts in with list.drag = function(rowData) returning the payload
+  (UI.newList calls DragDrop.start). A frame becomes a drop target with
+  DragDrop.target(frame, opts):
 
-    scope     the id of the tab it belongs to: only the tab on screen's
-              targets are ever hit (nil: a target in no tab, tested
-              whatever tab is on screen)
-    accepts   fn(payload, frame) -> true if it takes this payload (nil:
-              everything)
-    drop      fn(payload, frame): the drop, once, after the drag is over
-    clip      the scroll frame it is drawn in, if any: a target scrolled
-              out of view still has its rectangle (over the header, the
-              next list ...), so the clip frame must have the mouse too.
-              It auto-scrolls during a drag (below): through S.scrollTo
-              when it is the skin's (it has .child, as UI.newList's and
-              S.scrollBar's have), else through the client's own scroll
-    light     fn(frame, state), state "lit" (takes the payload), "hit"
-              (the one a release would drop on) or nil; nil: a gold tint.
-              Protected as accepts is: an error is reported, and the drag
-              ends as it would have
+    scope     the tab id it belongs to (only the tab on screen's targets hit)
+    accepts   fn(payload, frame) -> true if it takes the payload
+    drop      fn(payload, frame), once, after the drag is over
+    clip      the scroll frame it is drawn in: a target scrolled out of
+              view still has its rectangle, so the clip must have the
+              mouse too. It also auto-scrolls during a drag.
+    light     fn(frame, state), state "lit", "hit" or nil (default: gold)
 
-  The payload is whatever the list hands over, read from the row's data
-  when the drag starts (rows are pooled: the row under the drag may show
-  someone else a moment later). The ghost that follows the cursor says
-  payload.label if it has one, else the role icon and the class-coloured
-  name of payload.name (payload.role, payload.class).
+  The payload is read from the row's data when the drag starts (rows are
+  pooled). The drag ends in the ghost's own OnUpdate, never the source
+  row's scripts: a refresh can hide the row and it would never hear the
+  button go up. Right button cancels, left button up drops; Escape and a
+  tab switch cancel. While a drag is on, and until the frame after it
+  ends, list rows ignore clicks, and the source list keeps its rows.
 
-  THE LIFECYCLE
-
-  A drag ends in the ghost's own OnUpdate, never in the source row's
-  scripts: a refresh can hide the row it started on (another signup
-  arrives, a filter changes), and a hidden row may never be told the
-  button went up. Each frame: the right button down cancels; the left
-  button up drops (the hit test below, at the cursor); otherwise the
-  ghost follows the cursor, the targets that take the payload are lit
-  and the one under it lit brighter, and a scroll area auto-scrolls while
-  the cursor is within 24 px of its top or bottom. The source's
-  OnDragStop calls the same end, so whichever comes first ends it and the
-  other does nothing. The window hiding (Escape) and a tab switch
-  cancel. Nothing captures the keyboard.
-
-  While a drag is on, every list row ignores its clicks, and goes on
-  ignoring them until the frame after the drag has ended and both mouse
-  buttons are up: the release (or the right-click that cancelled) is
-  never also a click on the row under the cursor. The list the drag came
-  from keeps its rows while it is on: SetRows waits for the end.
-
-  THE HIT TEST
-
-  Only targets of the tab on screen (scope), visible (IsVisible: a
-  hidden tab's pane hides its targets), under the cursor (IsMouseOver,
-  which is the rectangle alone), inside their clip frame (its own
-  IsMouseOver), and taking the payload. Of several, the innermost wins:
-  the smallest, a card before the board it sits on, a lane before its
-  column. Never GetMouseFocus or GetMouseFoci, which this client may not
-  have, and never the game cursor (there is nothing to pick up).
+  THE HIT TEST: targets of the tab on screen, visible, under the cursor,
+  inside their clip, accepting the payload; the smallest wins. Never
+  GetMouseFocus(es), which this client may not have.
 -----------------------------------------------------------------------]]
 
 local _, ns = ...
-local L = ns.L
 
 local DragDrop = {}
 ns.DragDrop = DragDrop
@@ -77,7 +42,6 @@ local GHOST_X, GHOST_H, GHOST_PAD = 16, 22, 8
 
 local targets = {}     -- in the order registered: { frame, opts, state, tint }
 local byFrame = {}     -- frame -> its entry in targets
-local areas   = {}     -- scroll frames to auto-scroll besides the clip frames: { scroll, scope }
 
 local drag             -- the drag on now: { payload, source, list }
 local guard = false    -- list rows ignore their clicks while true
@@ -260,8 +224,7 @@ end
 -- Auto-scroll
 -- ---------------------------------------------------------------------
 
---- The scroll areas of the tab on screen: its targets' clip frames, and
---- those registered with DragDrop.scrollArea.
+--- The scroll areas of the tab on screen: its targets' clip frames.
 local function scrollAreas()
     local scope, seen, out = currentScope(), {}, {}
 
@@ -274,9 +237,6 @@ local function scrollAreas()
 
     for _, entry in ipairs(targets) do
         add(entry.opts.clip, entry.opts.scope)
-    end
-    for _, a in ipairs(areas) do
-        add(a.scroll, a.scope)
     end
 
     return out
@@ -469,39 +429,6 @@ function DragDrop.target(frame, opts)
     return frame
 end
 
---- Frame is no drop target any more.
-function DragDrop.untarget(frame)
-    local entry = byFrame[frame]
-    if not entry then
-        return
-    end
-
-    light(entry, nil)
-    byFrame[frame] = nil
-    for i, e in ipairs(targets) do
-        if e == entry then
-            table.remove(targets, i)
-            break
-        end
-    end
-end
-
---- A scroll frame (with .child, as UI.newList's and S.scrollTo's) that
---- auto-scrolls during a drag on its tab (opts.scope), besides the clip
---- frames targets name.
-function DragDrop.scrollArea(scroll, opts)
-    for _, a in ipairs(areas) do
-        if a.scroll == scroll then
-            a.scope = opts and opts.scope
-
-            return scroll
-        end
-    end
-    areas[#areas + 1] = { scroll = scroll, scope = opts and opts.scope }
-
-    return scroll
-end
-
 --- Start a drag carrying payload, from the frame source (a list row) of
 --- list (a UI.newList, or nil). A drag already on is cancelled first.
 function DragDrop.start(payload, source, list)
@@ -555,16 +482,6 @@ end
 --- Should a list row ignore a click now (a drag on, or just ended)?
 function DragDrop.blocksClicks()
     return guard
-end
-
---- The target a release now would drop on: frame, opts; nil for none.
-function DragDrop.hitTest()
-    local entry = drag and hit(drag.payload)
-    if not entry then
-        return nil
-    end
-
-    return entry.frame, entry.opts
 end
 
 --- The ghost frame (for the tests), once a drag has made it.

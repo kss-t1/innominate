@@ -1,139 +1,51 @@
 --[=[---------------------------------------------------------------------
   Attendance — who came to each raid: recorded from the raid group by
   those with the Raid leader right, derived from what they saw, finalized
-  and corrected. Config keeps the shared items (W records, F finals:
-  Config.lua's header); TabAttendance shows them.
+  and corrected. Config keeps the shared items (W records, F finals);
+  TabAttendance shows them.
 
-  RECORDING
+  RECORDING (only on a Raid leader's client; every client checks that):
 
-  On the client of a character with the Raid leader right (only a right
-  holder's record counts: every client checks it). Not gated on this
-  session's first compare; only the commits are.
+    - A sample is taken every five minutes of the event's start, from 15
+      minutes before it to its end, and 30 seconds after the group
+      changes. Only in a raid group of our own (not a battleground's or
+      the dungeon finder's) and once our own full name is known.
+    - If any raid member's GUID is a secret value (inside an encounter),
+      the whole sample is skipped and retried after combat or the
+      encounter: a guess would mark someone absent. Only connected roster
+      members (by GUID) count as seen; names never decide anything.
+    - One event at a time: the one in its window whose team, signups and
+      lineup overlap the raid group most (at least 3, or a quarter of it).
 
-    - A sample is taken at the event's start plus a multiple of five
-      minutes, from 15 minutes before the start to its end (at + dur: the
-      look that falls in the five seconds after it still takes that
-      mark), and once more 30 seconds after the group changes
-      (GROUP_ROSTER_UPDATE; one waits at a time). After a /reload, or
-      taken up again, a mark already sampled isn't taken twice. Only while
-      in a raid group of our own
-      (IsInRaid(LE_PARTY_CATEGORY_HOME)), not in a battleground's or the
-      dungeon finder's group (IsInGroup(LE_PARTY_CATEGORY_INSTANCE)) nor in
-      a battleground or an arena (IsInInstance), and once our own full
-      name is known (Store.member(ns.me())).
-    - If any raid member's GUID (UnitGUID("raidN")) is withheld (a
-      secret value, inside an encounter say), the whole sample is skipped:
-      nothing is counted, and it is tried again when combat ends
-      (PLAYER_REGEN_ENABLED), when the encounter does (ENCOUNTER_END), or
-      at the next look (every five seconds). A guess at who was there would
-      mark someone absent. Only members who are connected (UnitIsConnected)
-      count as seen, and only those on the roster (by GUID): names never
-      decide anything (UnitName gives first names only).
-    - One event at a time: of the events in their window (not cancelled),
-      the one whose team members, signups (and the characters they bring)
-      and lineup overlap the raid group most, with at least 3 of them in it
-      or a quarter of the group; else nothing is recorded. A tie keeps the
-      event already being recorded, then the earlier, then the lower id.
+  THE RECORD lives in SavedVariables (so a /reload carries on) and is
+  committed as our W: outside chat and combat lockdown, after the
+  session's first compare, when the set seen grows or every 15 minutes,
+  and once more when recording ends. At most one W per key waits in
+  Comms' queue. A record names at most 80 characters; past that, those
+  whose absence would cost most (Confirmed, signed up, team members
+  without a signup) are kept first.
 
-  THE RECORD
-
-  Kept in SavedVariables (ns.db.cache[guildKey].attendance, by the W key),
-  so a /reload carries on where it was; one started on another computer
-  carries on from our record in the copy. Minutes are counted from the
-  event's start: n samples, cover = { first, last } (our own samples'),
-  and per character seen (by name without realm) its first and last
-  minute and how often. It is committed as our W:
-
-    - only when no lock is in force (InChatMessagingLockdown() and
-      InCombatLockdown() both false: a change sent inside one would wait in
-      Comms' queue anyway), and only after this session's first compare;
-    - when the set of characters seen grows, or 15 minutes after the last
-      commit, and once more when recording ends (the window over, the
-      group left, another event taken up);
-    - at most one W per key waiting in Comms' queue: a newer commit takes
-      the place of one still waiting, or of what is left of one half sent
-      (Config.put's replace, Comms' slots);
-    - naming at most 80 characters, Config's cap on a record: a raid of
-      40 and everyone who swapped in or out of it in an evening (a swap
-      makes 41 seen, and every one of them is named). Past 80, the 80
-      whose leaving out would cost the most: first those who would be
-      marked absent or no answer for it (Confirmed, signed up coming or
-      late, a team member who never signed up), then anyone else, the
-      Bench last (excused, seen or not); the most often seen first
-      within each. Our own record keeps every one.
-
-  WHAT IS DERIVED (the live view, and what finalizing takes)
-
-  Coverage is the union of the recorders' covers; players are those
-  signed up coming, tentative or late, those in the lineup (Confirmed or
-  Bench), and those seen. A character seen is credited to the player
-  whose signup for this event brings it, else to its player
-  (Alts.playerOf), else to itself.
+  WHAT IS DERIVED: coverage is the union of the recorders' covers. A
+  character seen is credited to the player whose signup brings it, else
+  to its main (Alts.playerOf).
 
     x  excused: on the Bench
-    p  present: first seen no later than 15 minutes after coverage began
-       (or after the start, if it began before)
+    p  present: first seen within 15 minutes of coverage starting
     l  late: first seen after that
     e  left early: last seen more than 15 minutes before coverage ended
-       (so a raid that clears early, everyone leaving at once, marks
-       nobody); it takes the place of p and l
-    a  absent: never seen, and Confirmed, or signed up coming or late,
-       unless they said they can't come before the start; only when the
-       coverage within the raid (0 to dur) is at least half of it
-    n  no answer: an event with a team, a member of it (by player) who
-       never signed up, was never placed, never seen; counted like absent,
-       shown apart; on the same condition
+    a  absent: never seen though Confirmed or signed up coming/late
+       (only when coverage is at least half the raid)
+    n  no answer: a team member who never signed up, placed or seen
 
-  Never seen and none of those: not listed. No record at all: "Not
-  recorded" (recorded false), and nothing is derived but the Bench.
+  FINALIZING AND CORRECTIONS: F holds its own start, title and team, the
+  marks derived when it was finalized, and the corrections by player
+  (a correction wins; Clear removes it). A correction before any F makes
+  a non-final one. Finalizing is by hand, once the raid is over.
 
-  FINALIZING AND CORRECTIONS
-
-  F holds its own start (set once), title and team, the marks derived
-  when it was finalized (final = true), and the corrections (fixes) by
-  player. The mark shown is the correction, else the final's mark (or,
-  before the final, the live one); Clear takes the correction away. A
-  correction before there is an F makes one, not final, with
-  corrections only; finalizing keeps every correction. Marks and
-  corrections hold player names, folded through Alts.playerOf when they
-  are read (two names of one player: the correction first, then the most
-  present mark).
-
-  Finalizing by itself, only at the event's end plus 30 minutes, after
-  this session's first compare, within 7 days of the start, on a client
-  holding a record of its own of at least one sample (and none of ours
-  waiting to go): the recorder with the lowest name of those online
-  first; the others 5 minutes later, if there is still no final. With no
-  record anywhere, a right holder finalizes by hand. By hand, too, only
-  once the raid is over: a final is never made by itself again, so one
-  made while the raid runs would leave out everyone seen after it.
-
-  API
-
-    Attendance.forEvent(id) -> { id, title, at, dur, team, state, ends,
-        recorded, final, corrected, recorders = { { name, n, cover } },
-        samples, coverage = { first, last, minutes }, players = { {
-        player, mark, auto, fix, first, last, chars, status, lane,
-        records (the mark the records give now: a final's auto may be
-        older) } } by name, marks = { [player] = mark }, counts,
-        seenOnly = { { player,
-        first, last, chars } } (seen by a record the final came before:
-        no mark) } or nil
-    Attendance.mark(id, player, mark | nil, cb)      a correction; nil clears it
-    Attendance.markMany(id, { [player] = mark | false }, cb)   several, one change
-    Attendance.markConfirmedPresent(id, cb)          "Mark all confirmed present"
-    Attendance.addPlayer(id, player, mark, cb)       "Add player…": any roster member
-    Attendance.finalize(id, cb)
-    Attendance.summary({ days = 30 | 60 | 90, team }) -> per player { player,
-        events, totalEvents, p, l, e, a, x, noAnswer, pct }, by pct
-        then name; pct = (p + l + e) / (all finalized raids - explicitly excused)
-    Attendance.recording() -> { id, event, n, seen } while recording; else
-        nil, and the reason when in an event's raid without recording (and
-        that event)
+  Attendance.summary's pct = (p + l + e) / (finalized raids - excused).
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
-local L = ns.L
 
 local Attendance = {}
 ns.Attendance = Attendance
@@ -146,10 +58,6 @@ local LOOK_AGAIN      = 30            -- no event matched the group: look again 
 local COMMIT_EVERY    = 15 * 60
 local NEAR_START      = 15            -- minutes (present / late)
 local NEAR_END        = 15            -- minutes (left early)
-local FINALIZE_AFTER  = 30 * 60       -- past the event's end
-local FINALIZE_WAIT   = 5 * 60        -- for those who are not the lowest-named recorder
-local FINALIZE_WITHIN = 7 * 24 * 60 * 60
-local FINALIZE_LOOK   = 30            -- seconds between looks for an event to finalize
 local KEEP            = 7 * 24 * 60 * 60   -- a local record, past its event's start
 local MIN_OVERLAP     = 3
 local MIN_SHARE       = 0.25
@@ -191,18 +99,9 @@ local function fail(cb, why)
     return false, why
 end
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
-local function count(t)
-    local n = 0
-    for _ in pairs(t or {}) do
-        n = n + 1
-    end
-
-    return n
-end
+local count = ns.count
 
 -- ---------------------------------------------------------------------
 -- The local record
@@ -1372,78 +1271,11 @@ function Attendance.finalize(id, cb, force)
     end)
 end
 
--- When to look again for something to finalize; and whether anything has
--- changed since the last look (ns.onChange), which makes it look now.
-local finalizing = { dirty = true, next = 0 }
-
---- On a recorder's client: finalize what is due (see FINALIZING). The
---- copy is read only when something changed, or a time worked out at the
---- last look has come.
-local function autoFinalize(now)
-    local Config, Store = ns.Config, ns.Store
-    if not Config.compared() then
-        return
-    end
-
-    local me = ns.me()
-    if not (Store.member(me) and Store.can(me, "raids")) then
-        return
-    end
-
-    if not finalizing.dirty and now < finalizing.next then
-        return
-    end
-    finalizing.dirty, finalizing.next = false, math.huge
-    local function later(t)
-        finalizing.next = math.min(finalizing.next, t)
-    end
-
-    local mine, ids = bare(me), {}
-    Config.each("W", function(_, w, id, who)
-        if who == mine and w.n >= 1 then
-            ids[#ids + 1] = id
-        end
-    end)
-
-    local list = records() or {}
-    for _, id in ipairs(ids) do
-        local e = eventItem(id)
-        local f = Config.item(Config.finalKey(id))
-        local rec = list[Config.recordKey(id, me)]
-        local waiting = type(rec) == "table" and not rec.done and rec.n > (rec.sentN or 0)
-        local at = e and (e.at + e.dur * 60 + FINALIZE_AFTER)
-        if e and not e.cancelled and not (f and f.final) and now <= e.at + FINALIZE_WITHIN then
-            if now < at then
-                later(at)
-            elseif waiting then
-                -- Ours still has samples to send: once it has gone.
-                later(now + FINALIZE_LOOK)
-            else
-                -- The lowest-named recorder online goes first.
-                local lowest
-                Config.each("W", function(_, w)
-                    local m = Store.member(w.recorder)
-                    local online = bare(w.recorder) == mine or (m ~= nil and m.online)
-                    if w.n >= 1 and online and (not lowest or bare(w.recorder) < lowest) then
-                        lowest = bare(w.recorder)
-                    end
-                end, id)
-
-                if lowest == mine or now >= at + FINALIZE_WAIT then
-                    Attendance.finalize(id)
-                else
-                    later(at + FINALIZE_WAIT)
-                end
-            end
-        end
-    end
-end
-
 -- ---------------------------------------------------------------------
 -- Events
 -- ---------------------------------------------------------------------
 
--- 1.9.11: one adaptive clock rather than a permanently active 5s ticker.
+-- One adaptive clock rather than a permanently active 5s ticker.
 -- Raid roster events wake it immediately; reminders and Config sync live
 -- in their own modules and are not paused by this attendance optimization.
 local clockGeneration, clockDue = 0, nil
@@ -1468,7 +1300,6 @@ scheduleAttendance(TICK)
 ns.onChange(function()
     if ns.notifiedLightOnly and ns.notifiedLightOnly() then return end
     near.list = nil
-    finalizing.dirty = true
     if inOwnRaid() then scheduleAttendance(0.5) end
 end)
 

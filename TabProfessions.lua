@@ -1,75 +1,24 @@
 --[=[---------------------------------------------------------------------
-  TabProfessions — the Professions tab (design/2.0.1.md §4, in the Guild
-  group): the guild recipe directory, and craft requests.
-  ForeverGuild 2.0.1.
+  TabProfessions — the Professions tab: the guild recipe directory and
+  craft requests. It only reads Professions.lua and asks it for changes.
 
-  Everyone sees it. What it shows is Professions.lua's (every character's
-  own scan of its profession windows, shared in Config's copy: see that
-  file); this tab only reads it, and asks Professions for a change.
+    Recipes   what someone in the guild can craft, with search,
+              profession filter and Online only; the picked recipe shows
+              its reagents, open requests and crafters (online first,
+              alts folded in). Click a crafter to whisper; "Request it"
+              starts a craft request.
+    Requests  Open, Mine and I can make; the picked request can be marked
+              Done / Cancelled by its requester or claimed with "I'll
+              make it". Five open requests per member, kept 7 days.
 
-  TWO VIEWS
+  The header pill counts open requests this character can make and has
+  not claimed.
 
-    Recipes   the recipes someone in the guild can craft, by name, with
-              the profession and how many players can (those online
-              first in the number). A search box (the recipe's name or
-              what it makes), a profession menu, and Online only. The
-              recipe picked, on the right: its profession and cooldown,
-              its reagents, the open requests for it, and who can craft
-              it: online first, a player's alts folded into the player
-              (the row says which character knows it), with their skill
-              and either "Ready" or "in 2 days" for a recipe that has a
-              cooldown, else online or offline. A click on a crafter
-              whispers them; a right click offers to invite them as
-              well. "Request it" starts a craft request for the recipe.
-              (1.3.6) A recipe row, a result in the request form and the
-              recipe's name on the right show the crafted item's own
-              tooltip (an enchant, which makes none, its name); a
-              shift-click on the name links the item in chat.
-    Requests  the craft requests: Open (everyone's), Mine (this
-              account's characters', done or not), and I can make
-              (open ones this character knows the recipe of). The one
-              picked, on the right: what, how many, who asked, when,
-              whether they need materials, the tip, the note, how long
-              it has left (7 days), and who has said they will make it.
-              The requester marks it Done or Cancels it; anyone who
-              knows the recipe says "I'll make it" (and can take that
-              back); "Whisper" reaches the requester. New request opens
-              the form: a search over the whole catalogue (or shift-click
-              an item), how many, I have the materials, a tip in gold,
-              a note of up to 60 characters; five open at a time.
-
-  THE HEADER PILL
-
-  "N to make": open requests this character can make and has not said
-  it will. Its tooltip lists them.
-
-  THE OPTION
-
-  The chat line a guildmate's request or claim brings (Professions.
-  noticesOn) can be turned off here, at the foot of the Requests view.
-  It is the Settings tab's setting settings.craftNotices (nil: on).
-
-  THE PANE
-
-  606 x 410 at the window's smallest. The list on the left is half the
-  pane (280 to 340 px), the recipe or request on the right the rest.
-  What is shown is worked out again when something changed (ns.onChange),
-  when a filter or the pick changes, or after 30 seconds (a cooldown runs
-  out, a request expires); the window's 5-second ticker otherwise redraws
-  what it has. A long list shows its first 150 rows and says so.
-
-  KEEPING IT CHEAP (1.4.0)
-
-  The game loads an item's data when anything asks for it (a tooltip,
-  the bags, loot, another addon) and says so (GET_ITEM_INFO_RECEIVED).
-  Only the items Professions.itemName asked for change what this tab
-  shows (Professions.arrived), and those arrive in bursts: they are
-  gathered and worked out again once, ITEM_WAIT seconds after the first.
-  A hovered recipe's tooltip loads its item without touching the tab:
-  the game fills the tooltip in itself. Names found are kept for the
-  session (Professions.itemName). One pass over the recipes checks the
-  guild's copy once (Professions.index), not once per recipe; typing in
-  a search box redraws once the typing pauses (TYPE_WAIT).
+  KEEPING IT CHEAP: item data arrives in bursts (GET_ITEM_INFO_RECEIVED);
+  only items Professions.itemName asked for matter, and they are worked
+  out again once, ITEM_WAIT seconds after the first. Typing in a search
+  box redraws once the typing pauses (TYPE_WAIT). A long list shows its
+  first 150 rows.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -181,17 +130,13 @@ local refresh
 -- Small helpers
 -- ---------------------------------------------------------------------
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
 local function dim(textIn)
     return S.hex.dim .. textIn .. "|r"
 end
 
-local function short(full)
-    return ns.shortName(full) or full
-end
+local short = ns.shortName
 
 --- A player as the roster shows them: in their class colour, by name.
 local function playerName(full)
@@ -256,7 +201,7 @@ local function addLine(tip, textIn, colour, wrap)
     tip:AddLine(textIn, c[1], c[2], c[3], wrap ~= false)
 end
 
---- The crafted item's own tooltip (1.3.6), as the game shows it: by id,
+--- The crafted item's own tooltip , as the game shows it: by id,
 --- else by its link. False when the recipe makes no item (an enchant)
 --- or the client can show neither; the caller then writes its own title.
 local function itemTooltip(tip, item)
@@ -380,7 +325,7 @@ local function recipesModel()
         local ix = Professions.index()
         local rows, here, pass = {}, {}, Professions.newPass()
         for i, r in ipairs(all) do
-            -- Counted, not listed (1.4.1): a list per recipe was most of
+            -- Counted, not listed : a list per recipe was most of
             -- the tab's garbage.
             local players, on = Professions.counts(r.spell, ix, pass, here)
             if i <= ROWS_MAX then
@@ -1205,7 +1150,7 @@ local function buildRecipes(pane)
     d.title:SetWordWrap(false)
 
     -- Over the title: the crafted item's tooltip on hover, and a
-    -- shift-click puts its link in the chat line (1.3.6).
+    -- shift-click puts its link in the chat line.
     -- (A plain frame taking the mouse, not a button: nothing to press.)
     d.titleHover = CreateFrame("Frame", nil, b)
     d.titleHover:EnableMouse(true)
@@ -1675,33 +1620,8 @@ function Tab.selected()
     return state.spell
 end
 
---- Pick a request in Requests (nil: none).
-function Tab.selectRequest(rid)
-    state.rid = rid
-    state.form = false
-    redraw()
-end
-
-function Tab.pickedRequest()
-    return state.rid
-end
-
 function Tab.filter()
     return state.filter
-end
-
-function Tab.setFilter(key)
-    for _, f in ipairs(FILTERS) do
-        if f.key == key then
-            state.filter = key
-            forget()
-            redraw()
-        end
-    end
-end
-
-function Tab.formOpen()
-    return state.form
 end
 
 function Tab.status()

@@ -1,78 +1,20 @@
 --[[---------------------------------------------------------------------
-  TabLoot — the Loot History tab (design/2.0.1.md §1, in the Raids group):
-  what dropped in each raid and who got it, by raid, by player and by
-  item, Raid leaders' right-click edits, the audit log, the guild's loot
-  threshold and the export for the site.
+  TabLoot — the Loot History tab: what dropped in each raid and who got
+  it, by raid, player and item; the audit log; the loot threshold; and
+  the export for the site. It only reads Loot.lua and asks it for
+  changes; every client checks them again.
 
-  Everyone sees it; Raid leaders edit it. What it shows is Loot.lua's
-  (recorded by each raid's master looter, edited by Raid leaders, every
-  change in the audit log: see that file). This tab only reads it and
-  asks Loot for a change; every client the change reaches checks it again.
+  Filters: a search (item, player, source, raid), the period (7, 30, 90
+  or all 180 days) and which drops (All, Undistributed, Given out, Not
+  given, Flagged, Deleted).
 
-  THE VIEWS (a row of buttons, top left)
+  A click on a drop shows its history; Raid leaders right-click for
+  Change who got it, Disenchanted / Banked / Rotted and Delete, each
+  with an optional reason, and "Add a missed drop" on a raid. Every edit
+  is also an audit entry.
 
-    Raids    the raids down the left, newest first (the date, its raid
-             event's title or its instance, how many drops); beside the
-             one picked: when, who was master looter, how the drops
-             went, and each drop (item, source, who got it).
-    Players  everyone who was given anything, alts folded under their
-             main, most first; beside the one picked: what they got.
-    Items    each item that dropped, with how often; beside it: each
-             drop of it.
-    Log      every change any Raid leader made, newest first: when, who,
-             what (the item and the state before and after) and why.
-
-  FILTERS (second row)
-
-    a search over item, player, source and raid; the period (all 180
-    days, the last 7, 30 or 90 days); and which drops: All, Undistributed,
-    Given out (assigned, traded or given), Not given (disenchanted,
-    banked or rotted), Flagged (traded after leaving the instance),
-    Deleted. A deleted drop is hidden but for the last.
-
-  A DROP
-
-    Left-click a drop to show its history under it (every change: who,
-    when, from and to, why); its tooltip is the item with the same. A
-    "*" before who got it says a Raid leader changed it. Raid leaders
-    right-click a drop for the edits:
-
-      Change who got it…   a picker of the roster, alts folded under
-                           their main (or any name, for a guest)
-      Disenchanted / Banked / Rotted…
-      Delete this entry…
-      Show / Hide history
-
-    each of which asks for an optional reason (60 characters) before it
-    is saved; and "Add a missed drop…" on the raid shown (an item pasted
-    or typed, its source, who got it if anyone). Every one is also an
-    audit entry, signed by whoever made it.
-
-  THE REST
-
-    The header pill says whether this client is recording the loot; the
-    line under the filters says why it is not (another loot method, not
-    the master looter, without Raid leader, the roster not read yet), or
-    what is being recorded now. "Records: Rare+" is the guild's
-    threshold: every drop at that quality or better is recorded; Raid
-    leaders pick another from its menu. Export opens a copy box with the
-    drops in the site's loot import format (this raid, the last 30 days
-    or all 180).
-
-  BEFORE THE GUILD HAS ANSWERED
-
-    Outside a guild it says so. Before this session's first compare,
-    "Asking the guild for loot…" with what is here so far dimmed. Once
-    it has answered with nothing held: no loot recorded yet, and how it
-    is recorded.
-
-  THE PANE
-
-    606 x 410 at the window's smallest: the list of raids (players,
-    items) 200 wide, a third of the pane when it is wider (at most 300),
-    the rest for the drops. What is shown is worked out again when
-    something changed (ns.onChange), a filter changes, or after 30
-    seconds; the pill and the line under the filters every time.
+  Views are worked out again on ns.onChange, on a filter change, or every
+  30 seconds; the recording pill and status line every time.
 -----------------------------------------------------------------------]]
 
 local _, ns = ...
@@ -176,24 +118,15 @@ local refresh
 -- Helpers
 -- ---------------------------------------------------------------------
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
 local function dim(text)
     return S.hex.dim .. text .. "|r"
 end
 
-local function short(full)
-    return ns.shortName(full) or full
-end
+local short = ns.shortName
 
---- Oct 23: a day on the realm's clock for the narrow list.
-local function dayText(at)
-    local day = ns.Time.day(at)
-
-    return day:match("^%a+ (.+)$") or day
-end
+local dayText = ns.Time.shortDay
 
 --- "Oct 23 8:00 PM".
 local function stampText(at)
@@ -1429,12 +1362,6 @@ function T.search()
     return search
 end
 
-function T.setSearch(text)
-    search = type(text) == "string" and text or ""
-    forget()
-    redraw()
-end
-
 function T.period()
     return period
 end
@@ -1482,12 +1409,6 @@ end
 
 function T.expanded()
     return expanded
-end
-
---- Show a drop's history (or hide it), as a click on it does.
-function T.expand(sid, ref)
-    expanded = sid and (sid .. "|" .. ref) or nil
-    redraw()
 end
 
 function T.status()

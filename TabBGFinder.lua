@@ -1,33 +1,8 @@
 --[=[---------------------------------------------------------------------
-  TabBGFinder — the Battleground Finder tab (design/2.0.1.md §6, in the
-  PvP group): battlegrounds to tick, the Healer flag, the guildmates
-  queued for each, Form premade.
-
-  WHAT IT SHOWS
-
-  Top, the battleground list: a row each with a box, its name, the level
-  it takes, how many are queued against its team size ("7 of 10", you
-  counted when you ticked it) and how many of them are healers. A click
-  on the row ticks or unticks it; one below the level it takes says so
-  on the status line. Above it, the Healer flag ("I'm healing") that
-  rides with your queue, and Leave all.
-
-  Middle, for each battleground you ticked: how the queue stands, then
-  each guildmate queued for it (healers first), their level and class
-  from the guild roster. A click on a name opens Whisper / Invite to
-  group.
-
-  Under them, Form premade: a button for each battleground you ticked.
-  It invites everyone queued for it through Invite.players (a party of
-  five first, the rest once it is a raid); a battleground whose queue
-  takes a group of less than a team (Alterac Valley takes five) gets
-  that many and the line says so. Invite.players is a Raid leader's, so
-  the buttons are disabled for everyone else, with the reason as their
-  tooltip. Below, the chat-notice option ("Warsong Gulch has 10 - form
-  up!") and the last action's outcome.
-
-  pane.layout is where each part went (T.layout), for the tests. What is
-  shared with the Group Finder tab is ns.GroupFinderTab's.
+  TabBGFinder — the PvP page of the Group Finder: compose an LFG/LFM
+  announcement for battlegrounds (bracket, roles, how many needed) and
+  send it to guild chat only on "OGLOS /g". No queues, matching or addon
+  messages. Shares layout helpers with ns.GroupFinderTab.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -41,31 +16,15 @@ local G  = ns.GroupFinderTab
 local T = {}
 ns.BGFinderTab = T
 
-local ROW_H      = S.ROW_HEIGHT
-local LIST_INSET = S.LIST_INSET
-
 local CARD_H    = 193
 local TOP       = CARD_H + 6
 local NOTICE_H  = 24
-local BUTTON_H  = 24
-local BUTTON_W  = 140
-local BUTTON_GAP = 6
-local PER_ROW   = 4                       -- 4 x 140 + 3 x 6 fits the 606 px pane
-local MAX_LIST_ROWS = 6                   -- battlegrounds shown before the list scrolls
 local GAP       = 6
 
 -- English keys (ns.Lkey), translated where they are shown (the Group
 -- Finder tab's showMessage and dimRow, the status line).
 local NOT_IN_GUILD = ns.Lkey("You're not in a guild.")
 local READING      = ns.Lkey("Reading the guild roster…")
-local HINT         = ns.Lkey("Click a name to whisper or invite.")
-
-T.TEXT = {
-    notInGuild = NOT_IN_GUILD, reading = READING, hint = HINT,
-    nothingTicked = ns.Lkey("Tick the battlegrounds you want to queue for above."),
-    nothingTicked2 = ns.Lkey("Guildmates queued for the same ones show up here."),
-    none = ns.Lkey("Nobody else is queued yet."),
-}
 
 -- A box, the battleground, its level, the queue against the team size,
 -- the healers.
@@ -93,21 +52,9 @@ local status
 -- Layout
 -- ---------------------------------------------------------------------
 
---- How many rows of Form premade buttons n ticked battlegrounds need.
-function T.premadeRows(n)
-    return math.max(1, math.ceil(n / PER_ROW))
-end
-
---- The height of the battleground list for count entries: its header and
---- a row each (six at most, then it scrolls).
-function T.listHeight(count)
-    return (math.min(count, MAX_LIST_ROWS) + 1) * ROW_H + LIST_INSET
-end
-
 --- Where each part of the pane goes: key -> { x, r, y, b, w, h }, pixels
---- in from the pane's left, right, top and bottom edges. count: the
---- battlegrounds on the list; premade: rows of Form premade buttons.
-function T.layout(count, premade)
+--- in from the pane's left, right, top and bottom edges.
+function T.layout()
     return {
         card={x=0,r=0,y=0,h=CARD_H},
         list={x=0,r=0,y=TOP,b=NOTICE_H+GAP},
@@ -130,32 +77,6 @@ local function reporter(pane)
     end
 end
 
-local function bgTooltip(bg, s)
-    return function(tip)
-        local gold, dim, text = S.colour.gold, S.colour.dim, S.colour.text
-        tip:AddLine(L[bg.name], gold[1], gold[2], gold[3])
-        tip:AddLine(L["%d against %d, level %d and up."]:format(bg.team, bg.team, bg.min), text[1], text[2], text[3])
-        if bg.maxGroup and bg.maxGroup < bg.team then
-            tip:AddLine(L["The queue takes a group of %d at most, so a premade here is %d."]:format(bg.maxGroup, bg.maxGroup),
-                dim[1], dim[2], dim[3], true)
-        end
-        tip:AddLine(s.queued == 0 and L["Nobody in the guild is queued for it."]
-            or L["%d of the guild queued for it."]:format(s.queued), text[1], text[2], text[3], true)
-    end
-end
-
---- "7 of 10", green once the team is full.
-local function queuedText(s)
-    local text = L["%d of %d"]:format(s.queued, s.team)
-    if s.queued >= s.team and s.team > 0 then
-        return S.hex.ok .. text .. "|r"
-    elseif s.queued == 0 then
-        return S.hex.dim .. text .. "|r"
-    end
-
-    return text
-end
-
 local function listRows(pane)
     local rows={{header=true,cells={"",L["Battleground"],L["Level"],"WYBOR", ""}}}
     for _,bg in ipairs(GF.battlegrounds()) do
@@ -171,133 +92,6 @@ local function listRows(pane)
     return rows
 end
 
---- How a battleground's queue stands, in one line.
-function T.queueLine(bg, s)
-    local line = L["%d of %d queued"]:format(s.queued, s.team)
-    if s.healers > 0 then
-        line = line .. " " .. (s.healers == 1 and L["(%d healer)"] or L["(%d healers)"]):format(s.healers)
-    end
-
-    if s.queued >= s.team and s.team > 0 then
-        line = line .. " — " .. S.hex.ok .. L["a full team: form up!"] .. "|r"
-    elseif s.team > 0 then
-        line = L["%s — %d more for a full team"]:format(line, s.team - s.queued)
-    end
-    if s.others == 0 then
-        line = T.TEXT.none
-    end
-
-    return line
-end
-
-local function matchRows(pane)
-    local rows = {}
-
-    for _, bg in ipairs(GF.battlegrounds()) do
-        if GF.isTicked("b", bg.n) then
-            local s = GF.bgSummary(bg.n)
-            rows[#rows + 1] = { header = true, cells = { L[bg.name] } }
-            rows[#rows + 1] = G.dimRow(T.queueLine(bg, s))
-
-            for _, m in ipairs(GF.matches("b", bg.n)) do
-                rows[#rows + 1] = {
-                    cells = G.memberCells(m, m.healer and S.roleIcon("H") or ""),
-                    tooltip = G.memberTooltip(m, m.healer and L["Bringing a healer."] or nil),
-                    onClick = function(_, _, rowFrame)
-                        G.memberMenu(rowFrame, m)
-                    end,
-                }
-            end
-        end
-    end
-
-    if #rows == 0 then
-        rows[1] = G.dimRow(T.TEXT.nothingTicked)
-        rows[2] = G.dimRow(T.TEXT.nothingTicked2)
-    end
-
-    return rows
-end
-
--- ---------------------------------------------------------------------
--- Form premade
--- ---------------------------------------------------------------------
-
-local function premadeTooltip(bg, s, may)
-    return function(frame)
-        GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
-        GameTooltip:SetText(L["Form premade: %s"]:format(L[bg.name]), 1, 1, 1, 1, true)
-        if not may then
-            GameTooltip:AddLine(L[GF.TEXT.cantLead], S.colour.dim[1], S.colour.dim[2], S.colour.dim[3], true)
-        elseif s.others == 0 then
-            GameTooltip:AddLine(L[GF.TEXT.nobody]:format(L[bg.name]), S.colour.dim[1], S.colour.dim[2], S.colour.dim[3], true)
-        else
-            GameTooltip:AddLine(L["Invites the %d guildmates queued, healers first, and makes the group a raid when it needs one."]
-                :format(s.others), S.colour.dim[1], S.colour.dim[2], S.colour.dim[3], true)
-            if bg.maxGroup and bg.maxGroup < bg.team then
-                GameTooltip:AddLine(L["%s takes a group of %d at most; the rest queue on their own."]
-                    :format(L[bg.name], bg.maxGroup), S.colour.dim[1], S.colour.dim[2], S.colour.dim[3], true)
-            end
-        end
-        GameTooltip:Show()
-    end
-end
-
-local function premadeButton(pane, i)
-    local b = pane.buttons[i]
-    if b then
-        return b
-    end
-
-    b = S.button(pane.premade, "", BUTTON_W, BUTTON_H, "primary")
-    b:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-    end)
-    pane.buttons[i] = b
-
-    return b
-end
-
---- The Form premade buttons, one per ticked battleground. Returns how many.
-local function placeButtons(pane)
-    -- Anyone's (no right): only leading the group, or being in none.
-    local may = GF.mayInvite() and true or false
-    local i = 0
-    for _, bg in ipairs(GF.battlegrounds()) do
-        if GF.isTicked("b", bg.n) then
-            i = i + 1
-            local s = GF.bgSummary(bg.n)
-            local b = premadeButton(pane, i)
-            local col, row = (i - 1) % PER_ROW, math.floor((i - 1) / PER_ROW)
-
-            b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", pane.premade, "TOPLEFT", col * (BUTTON_W + BUTTON_GAP), -row * (BUTTON_H + 2))
-            b:SetText(L["Form premade: %s"]:format(bg.short or bg.name))
-            b:SetEnabled(may and s.others > 0)
-            -- A disabled button still shows its reason.
-            if b.SetMotionScriptsWhileDisabled then
-                b:SetMotionScriptsWhileDisabled(true)
-            end
-            b.bg = bg.n
-            b:SetScript("OnClick", function()
-                local ok, text = GF.formPremade(bg.n)
-                pane.say(ok, text)
-                if text then
-                    ns.print(text, ok and ns.C.ok or ns.C.warn)
-                end
-            end)
-            b:SetScript("OnEnter", premadeTooltip(bg, s, may))
-            b:Show()
-        end
-    end
-
-    for j = i + 1, #pane.buttons do
-        pane.buttons[j].bg = nil
-        pane.buttons[j]:Hide()
-    end
-
-    return i
-end
 
 -- PvP announcement is local text composed at the user's request, no extra comms.
 -- Chat messages do not accept raw pipe characters as separators. This helper
@@ -307,9 +101,6 @@ local function plainChat(text)
 end
 local function icon(path, size)
     return "|T"..path..":"..tostring(size or 14).."|t"
-end
-local function cc(hex, text)
-    return "|cff"..hex..tostring(text).."|r"
 end
 local BRACKETS = {"AUTO", "10-19", "20-29", "30-39", "40-49", "50-59", "51-60", "60"}
 local NEED_KEYS = {"H", "D", "T"}
@@ -431,7 +222,6 @@ local function build(pane)
     local parts = {}
     pane.parts = parts
     pane.say = reporter(pane)
-    pane.buttons = {}
 
     pane.card = S.card(pane, L["Battleground Finder"])
     parts.card = pane.card
@@ -580,8 +370,7 @@ refresh = function(pane)
     end
     pane.message:Hide()
 
-    local count=#GF.battlegrounds()
-    G.apply(pane,T.layout(count,0),"manual")
+    G.apply(pane,T.layout(),"manual")
     if GF.groupSize()>1 and pane.pvpMode=="LFG" then pane.pvpMode="LFM" end
     syncPvPControls(pane)
     pane.leave:SetEnabled(next(GF.ticked("b"))~=nil)

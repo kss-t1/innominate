@@ -1,32 +1,10 @@
 --[=[---------------------------------------------------------------------
-  TabGroupFinder — the Group Finder tab (design/2.0.1.md §5, in the Guild
-  group): the dungeon checklist, your roles, and the guildmates who
-  ticked the same dungeons. What it shows is GroupFinder.lua's.
-
-  WHAT IT SHOWS
-
-  Left, the checklist: a row per dungeon with a box, its name, the levels
-  it is run at and how many guildmates are looking for it. A click on the
-  row ticks or unticks it. It shows the dungeons at your level and for
-  your faction (a little either side of its range); "Show all levels"
-  shows the rest, and a dungeon you ticked is always shown. A dungeon
-  the beta list does not have yet (Upper Blackrock Spire) is marked with
-  a question mark after its levels and says so in its tooltip.
-
-  Right, for each dungeon you ticked: its name, how the queue stands
-  ("1 tank, 1 healer, 2 DPS - you're the 5th"), and each guildmate who
-  ticked it, with their roles, level and class (read off the guild
-  roster, not from what they announced). A click on a name opens a menu
-  with Whisper and Invite to group.
-
-  Above them, your roles (Tank, Healer, DPS: any number) and Leave all.
-  Below, the chat-notice option and the last action's outcome. A tick
-  needs a role: without one, the status line says so.
-
-  pane.layout is where each part went (T.layout), for the tests.
-  ns.GroupFinderTab (T) also holds what the Battleground Finder tab
-  shares: placing parts, the rows' boxes, the guildmate menu, the
-  names of classes.
+  TabGroupFinder — the Group Finder tab: compose an LFG/LFM announcement
+  for dungeons (ticked dungeons, your roles, roles needed) and send it to
+  guild chat only on "OGLOS /g". No queues, matching or addon messages.
+  Its pages are dungeons (here), leveling (TabLevelFinder) and PvP
+  (TabBGFinder); ns.GroupFinderTab (T) holds the layout helpers they
+  share.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -48,14 +26,8 @@ local LEFT_W   = 322
 -- message, a dim row, the status line (ns.L[text]).
 local NOT_IN_GUILD = ns.Lkey("You're not in a guild.")
 local READING      = ns.Lkey("Reading the guild roster…")
-local HINT         = ns.Lkey("Click a name to whisper or invite.")
 
 T.TEXT = {
-    notInGuild = NOT_IN_GUILD, reading = READING, hint = HINT,
-    nothingTicked = ns.Lkey("Tick the dungeons you want to run on the left."),
-    nothingTicked2 = ns.Lkey("Guildmates looking for the same ones show up here."),
-    noRole = ns.Lkey("Choose a role above to look for a group."),
-    none = ns.Lkey("Nobody else is looking yet."),
     nothingAtLevel = ns.Lkey("No dungeons at your level: tick Show all levels."),
 }
 
@@ -380,120 +352,9 @@ function T.paintBoxes(list)
     end
 end
 
---- "Warrior" for the class file token WARRIOR.
-function T.className(class)
-    if not (ns.usable(class) and type(class) == "string" and class ~= "") then
-        return ""
-    end
-
-    local names = LOCALIZED_CLASS_NAMES_MALE
-    if type(names) == "table" and type(names[class]) == "string" then
-        return names[class]
-    end
-
-    return class:sub(1, 1):upper() .. class:sub(2):lower()
-end
-
---- The roles as the icons of a list cell.
-function T.roleIcons(roles)
-    local out = ""
-    for c in (roles or ""):gmatch(".") do
-        out = out .. S.roleIcon(c)
-    end
-
-    return out
-end
-
---- A guildmate's cells under the MATCH_COLUMNS: roles (or, for the
---- Battleground Finder, the Healer flag), name in the class colour (dim
---- while already in our group), level and class.
-function T.memberCells(m, roleCell)
-    local mem = m.member or {}
-    local name
-    if m.inGroup then
-        name = S.hex.dim .. ns.shortName(m.name) .. "|r"
-    else
-        name = UI.classColoured(m.name, mem.class)
-    end
-
-    return { roleCell, name, tostring(mem.level or "?"), T.className(mem.class) }
-end
-
---- The tooltip of a guildmate's row.
-function T.memberTooltip(m, extra)
-    return function(tip)
-        local gold, dim, text = S.colour.gold, S.colour.dim, S.colour.text
-        local mem = m.member or {}
-        tip:AddLine(ns.shortName(m.name), gold[1], gold[2], gold[3])
-        tip:AddLine(ns.L["Level %s %s"]:format(tostring(mem.level or "?"), T.className(mem.class)), text[1], text[2], text[3])
-        if extra then
-            tip:AddLine(extra, text[1], text[2], text[3], true)
-        end
-        if m.inGroup then
-            tip:AddLine(ns.L["Already in your group."], dim[1], dim[2], dim[3])
-        else
-            tip:AddLine(ns.L["Click to whisper or invite."], dim[1], dim[2], dim[3])
-        end
-    end
-end
-
---- Whisper and Invite to group for a guildmate row.
-function T.memberMenu(rowFrame, m)
-    local why
-    if m.inGroup then
-        why = ns.L["They're in your group already."]
-    elseif not GF.mayInvite() then
-        why = GF.TEXT.cantLead
-    end
-
-    UI.actionMenu(rowFrame, ns.shortName(m.name), {
-        { label = ns.L["Whisper"], onClick = function() GF.whisper(m.name) end },
-        { label = ns.L["Invite to group"], disabled = why ~= nil, tip = why and ns.L[why],
-          onClick = function() GF.invite(m.name) end },
-    })
-end
-
 -- ---------------------------------------------------------------------
 -- Words
 -- ---------------------------------------------------------------------
-
--- English keys, translated where the line is built.
-local ORDINAL = { ns.Lkey("1st"), ns.Lkey("2nd"), ns.Lkey("3rd"), ns.Lkey("4th"), ns.Lkey("5th") }
-
---- "1 tank, 1 healer, 3 DPS" from a summary (only the roles anyone plays).
-function T.rolePhrase(s)
-    local parts = {}
-    if s.T > 0 then
-        parts[#parts + 1] = (s.T == 1 and ns.L["%d tank"] or ns.L["%d tanks"]):format(s.T)
-    end
-    if s.H > 0 then
-        parts[#parts + 1] = (s.H == 1 and ns.L["%d healer"] or ns.L["%d healers"]):format(s.H)
-    end
-    if s.D > 0 then
-        parts[#parts + 1] = ns.L["%d DPS"]:format(s.D)
-    end
-
-    return table.concat(parts, ", ")
-end
-
---- How a dungeon's queue stands, in one line.
-function T.queueLine(s)
-    if s.others == 0 then
-        return T.TEXT.none
-    end
-
-    local line = T.rolePhrase(s)
-    if s.nth <= #ORDINAL then
-        line = ns.L["%s — you're the %s"]:format(line, ns.L[ORDINAL[s.nth]])
-    else
-        line = ns.L["%s — %d others, enough for a group"]:format(line, s.others)
-    end
-    if s.ready then
-        line = line .. " " .. S.hex.ok .. ns.L["(a full group is ready)"] .. "|r"
-    end
-
-    return line
-end
 
 --- "13-19", with a question mark where the range is an estimate.
 function T.levels(d)
@@ -586,16 +447,6 @@ local function checklistRows(pane)
     end
 
     return rows
-end
-
---- "Looking as Tank, DPS."
-local function rolesLine(m)
-    local names = {}
-    for c in m.roles:gmatch(".") do
-        names[#names + 1] = ns.L[S.roleLabel[c]]
-    end
-
-    return ns.L["Looking as %s."]:format(table.concat(names, ", "))
 end
 
 local function previewText(pane)
@@ -864,7 +715,6 @@ local function refreshFinder(pane)
 end
 T.tab.build=buildFinder; T.tab.refresh=refreshFinder
 UI.registerTab(T.tab)
-UI.command("lfgdiag", function() GF.report() end)
 UI.command("bg", function()
     T.requestedPage="b"
     UI.open("groupfinder")

@@ -1,76 +1,28 @@
 --[=[---------------------------------------------------------------------
-  TabSettings — the Settings tab (design/2.0.1.md §10): every option
-  that belongs to this computer, in one place, open to every member
-  (in a guild or not). It is the last entry in the sidebar, on its own
-  below the groups. /fg settings (or options) opens it.
+  TabSettings — the Settings tab: every option that belongs to this
+  computer, open to every member. Last in the sidebar; /inno settings.
 
-  WHAT IS HERE
+    Language      shown only while LANGUAGES has more than one entry
+                  (Locales/Locale.lua); a /reload applies it everywhere.
+    Raid alerts   Full, Chat only or Off, and the first alert's lead time.
+    Chat lines    the craft request and finder lines (those tabs show a
+                  copy of each box: the same setting).
+    Minimap       the minimap button.
 
-    Language         shown only once LANGUAGES below has more than one
-                     entry (Locales/Locale.lua, ADDING A LANGUAGE). Tabs
-                     drawn after a change follow it; a /reload applies
-                     it everywhere.
-    Raid alerts      Full, Chat only or Off, and how many minutes
-                     before the start the first one comes.
-    Call to Arms     the button, the alerts, the automatic map pin.
-    Chat lines       craft requests, the Group Finder and the BG Finder
-                     (the Professions, Group Finder and BG Finder tabs
-                     have a copy of each box: the same setting).
-    Excommunication  hiding the guild's excommunicated players.
-    Minimap          the minimap button.
+  ADDING A SECTION: ns.Settings.section(id, title, order, build). Sections
+  go by order, then id; the title is drawn as L[title]. build(sec) runs
+  when the tab is first built and again when the language changes, so
+  keep only references to what it makes. sec offers:
 
-  Guild Manager keeps the guild-wide settings only, the officers'. What
-  is here changes nothing for anyone else. Headings group the options
-  and the page scrolls when they outgrow the pane (the skin's flat bar).
-
-  ADDING A SECTION (Layers, Guild Bank)
-
-    ns.Settings.section(id, title, order, build)
-
-  adds a section under its own heading. id is its key (a second call
-  with the same id is ignored and returns false); sections go by order,
-  then id (the built-in ones are 1 to 50: later ones take 60 and up).
-  The title is drawn as L[title]: register it as ns.Lkey("Title") and
-  give it a Polish entry (Locales/pl/Polski.lua).
-  build(sec) runs the first time the tab is built (at once if it has
-  been), and again on new widgets when the language changes, so keep
-  only references to what it makes, nothing it adds up. A section that fails is reported the way the client reports
-  any error, and the others carry on. sec is made of:
-
-    sec.content                       the parent for anything you create
+    sec.content                               parent for anything you create
     sec.checkbox(label, get, set, onChange, tip)
-                                      a skinned checkbox, one row; get()
-                                      says if it is ticked, set(bool) is
-                                      called on a click, then onChange();
-                                      tip: { title = ..., lines = { ... } },
-                                      the tooltip (optional)
-    sec.hint(text, tip)               a dim line under the row above,
-                                      indented to its label; text may be a
-                                      function, read on every refresh; tip,
-                                      as for a checkbox (lines may be a
-                                      function), makes it a tooltip.
-                                      Returns a frame, .text its fontstring
+    sec.hint(text, tip)                       a dim line; text may be a function
     sec.choice(label, hint, options, get, set, enabled)
-                                      a row of buttons for one of several
-                                      values: options = { { key, label,
-                                      width, title, lines } ... }, get()
-                                      the chosen key, set(key) on a click,
-                                      enabled() (optional) false greys
-                                      the buttons. Returns { row, buttons,
-                                      label, hint }
-    sec.place(region, height, x, wide, sync)
-                                      anything else you made on
-                                      sec.content: put on the next line at
-                                      x (default 0), height tall; wide
-                                      runs it to the right edge; sync() is
-                                      called on every refresh
+                                              a row of buttons, one value of several
+    sec.place(region, height, x, wide, sync)  anything else, on the next line
 
-  Items go down the page in the order they are added. Read your setting
-  where you act on it, so a click has nobody to tell; the page redraws
-  on every UI.refresh while it is on screen (ns.notify).
-
-  The widgets are pane.widgets, for the tests (the built-in sections'
-  by name; W.sections[id] is each section's heading and items).
+  Read your setting where you act on it; the page redraws on every
+  UI.refresh while it is on screen.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -454,8 +406,7 @@ local function buildScroll(pane)
 end
 
 -- The built-in sections. Each setting is read where it is acted on
--- (RaidAlert on every look, CallToArms on every call, Excom on every
--- chat line), so a click has nobody to tell.
+-- (RaidAlert on every look), so a click has nobody to tell.
 
 -- Read by ns.L on every lookup (Locales/Locale.lua): what is drawn from
 -- now on follows it. This tab is built again at once (rebuild), the tab
@@ -510,36 +461,6 @@ local function language(sec)
         end)
 
     W.languageRow, W.languages, W.languageLabel, W.languageHint = row.row, row.buttons, row.label, row.hint
-end
-
-local function callToArms(sec)
-    W.ctaButton = sec.checkbox(L["Show the Call to Arms button"],
-        function() return ns.settings.ctaButton end,
-        function(v) ns.settings.ctaButton = v end,
-        function()
-            if ns.CallToArms and ns.CallToArms.refreshButton then
-                ns.CallToArms.refreshButton()
-            end
-        end,
-        { title = L["Show the Call to Arms button"], lines = {
-          L["A small button on screen (drag it anywhere) that calls the guild to your location. /fg cta does the same, and so does the key you bind under Key Bindings, AddOns."],
-          L["Only members the Guild Master allows can call to arms (the Guild Manager tab); nobody else sees the button."] } })
-
-    W.ctaAlerts = sec.checkbox(L["Call to Arms alerts: raid warning, sound and popup"],
-        function() return ns.settings.ctaAlerts end,
-        function(v) ns.settings.ctaAlerts = v end,
-        nil,
-        { title = L["Call to Arms alerts"], lines = {
-          L["When a guildmate calls to arms: a raid warning on screen, a sound, and a popup that can put a waypoint on your map. Off, you still get the line in chat."] } })
-
-    -- Read by CallToArms on every call it takes (on unless false; off by
-    -- default since 1.3.5, as the alerts are).
-    W.ctaPin = sec.checkbox(L["Call to Arms map pin"],
-        function() return ns.settings.ctaPin ~= false end,
-        function(v) ns.settings.ctaPin = v end,
-        nil,
-        { title = L["Call to Arms map pin"], lines = {
-          L["A guildmate's call puts a pin on your map where they are (not in an instance or a raid group), for 15 minutes, and then brings your own pin back. Setting a pin yourself keeps yours. Off, the popup still has Set waypoint."] } })
 end
 
 -- Crafting alerts only; automatic LFG/BG notices were removed in v1.9.19.

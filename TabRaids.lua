@@ -1,104 +1,35 @@
 --[=[---------------------------------------------------------------------
-  TabRaids — the Raid Signups tab (design/2.0.md §9.6): the guild's raid
-  events, who has signed up for each and its lineup; signing up; and, for
-  those with the Raid leader right, setting events up, placing players
-  in the lineup and inviting them.
+  TabRaids — the Raid Signups tab: the guild's raid events, signups and
+  lineup; signing up; and, for Raid leaders, setting events up, placing
+  players and inviting them.
 
-  THE DATA
+  Everything is read from Raids.lua on every refresh and never kept here;
+  every change goes through Raids (or Invite.players), which check it and
+  have the last word: what they refuse shows on the tab's status line.
+  Times are the realm's clock (Time.lua).
 
-  Raids.lua's views, read again on every refresh and never kept here:
-  Raids.events (the list), each event's own view (its signups by status,
-  the lineup, the team's members who haven't answered, the counts, where
-  this account stands), Raids.rightNote and Raids.titles. Every change
-  goes through Raids (signUp, setLane, confirmAll, create, edit, cancel,
-  remove) or Invite.players, which check everything and have the last
-  word: what they refuse is said on the tab's status line. Times are the
-  realm's clock (Time.lua).
+  Left: the events (one line each, cards once the pane is wider than
+  900 px), or Past raids. Right: the picked event's header, your signup
+  bar, then Signed up (by status and role, No answer folded) and the
+  Lineup (Confirmed above Bench). A player in the lineup shows only
+  there; one whose newer signup says they can't come gets a red pill and
+  their place counts as open. Raid leaders drag players between the
+  columns (one Raids.setLane per drop) or use the row menu, the Event
+  menu (Edit, Cancel, Delete, Announce, Confirm all) and "Invite N
+  online".
 
-  THE PANE
+  A hidden raid team's name shows only to builders, and Announce never
+  puts it in guild chat.
 
-  Left, the events: one line each (the start, the title, your pill:
-  Confirmed, Bench, Coming, Tentative, Late, Can't, or a dash; Can't too
-  for a place in the lineup you have since said you can't come to) under
-  a header row per realm day; cards (the title, when, the counts, your
-  pill) once the pane is wider than 900 px. "Past raids" lists those that
-  are over instead, newest first. Those with the right have "New event"
-  above the list.
+  THE SIGNUP BAR starts from this account's newest signup for the event
+  (any of its characters); changes are a draft per event until Save.
 
-  Right, the event picked (your next raid until you pick one): a header
-  of two lines (the title and a pill for its state; when, how long, the
-  size, the team, who set it up, the note), your signup bar of two rows
-  (Coming / Tentative / Late / Can't, the role, the character you bring,
-  a note, Save), then two columns. Signed up is one list with a header
-  row per status and role: Coming by Tanks, Healers, DPS (and no role),
-  then Late, Tentative, Can't, and No answer (the event's team members
-  who haven't), folded until its header is clicked. The Lineup is
-  Confirmed above the Bench, each with a count pill. A player in the
-  lineup shows there alone; one whose signup is newer than their place
-  and says they can't come has a red "Can't come" pill, and their place
-  counts as open. Your own rows say "(you)": your player's, and any of
-  this account's characters before its link has settled.
-
-  Everyone sees the lineup; only those with the right change it: they
-  drag a player from one column to the other, or between Confirmed and
-  the Bench (one Raids.setLane, one small change, per drop), or click a
-  row for the same as a menu. Theirs too: the Event menu (Edit, Cancel,
-  Delete, Announce, Confirm all Coming, Coming + Late; Announce waits
-  while chat is locked, Midnight's messaging lockdown; before the first
-  compare every item waits, a right-click on a row too; Delete says
-  what goes with it, the raid's attendance included) and "Invite N
-  online" (Invite.players: those confirmed who can come, else Coming and
-  Late; the count is Invite.plan's, of the event as shown, and what was
-  done, who isn't online among it, goes on the status line).
-
-  A hidden raid team is a builder's work in progress: its name shows
-  only to those who build raid teams (as in Raid Groups and Attendance),
-  and Announce never puts it in guild chat.
-
-  The window's smallest pane is 606 x 410. The event list takes a third
-  of the pane's width (200 px at the least, 280 at the most), the right
-  side the rest, its two columns half each; everything is placed from
-  T.layout, again whenever the pane's size changes. pane.widgets holds
-  every part, and pane.layout where they went, for the tests.
-
-  THE SIGNUP BAR
-
-  It starts from your signup as held: the newest of this account's for
-  the event, whichever of your characters made it (a player's newest
-  signup is the one that counts, and your pill says it), else nothing
-  chosen, your role on the roster (else the last you signed up with) and
-  yourself. What you change is a draft, kept per event, until Save (or
-  Enter in the note) signs this character up (Raids.signUp), so signing
-  up on an alt replaces what the main said, and back.
-
-  STATES
-
-  Not in a guild: a line saying so. Before this session's first compare
-  (Raids.readiness "asking"): "Asking the guild for raids…" above the list
-  so far, dimmed, and nothing can be changed yet. No events: "No raids
-  scheduled yet. Officers with Raid leader create them." On an alt whose
-  main holds the right while this character doesn't, a dim line under the
-  list: "Raid leader is on <main>, not this character." (rights stay per
-  character); and when the game's calendar can't be read, that times are
-  this computer's own.
-
-  THE FORM
-
-  New event and Edit open a card in the right side's place: the title
-  (with the recent titles and the stock ones to pick from), the date (a
-  day stepper, "Fri Oct 23"), the time (hour and 5-minute steppers, on a
-  12- or 24-hour clock as the game's), the length, the size, the raid
-  team (A to Z by name, the id breaking a tie), a note, and, for a new
-  event, Repeat weekly (1 to 8 events a week apart on the realm's clock,
-  in one change). Editing an event of a series with later events changes
-  this one, or this and the later ones. An edit sends only what the form
-  changed: each later event keeps its own title, team, length, size and
-  note unless the officer changed that field, and what the form leaves
-  alone follows the event while it is open (another officer's change
-  shows, and is never sent back). Raids has the rules: once anyone
-  has signed up or been placed, the start moves at most 72 hours, and the
-  form then offers "Cancel and create a new event" (with the same scope:
-  a new event, or a new weekly series as long as the one it cancels).
+  THE FORM (New event / Edit): title, date, time, length, size, team,
+  note and, for a new event, Repeat weekly (1 to 8). Editing a series
+  changes this event or this and later ones; an edit sends only the
+  fields the form changed. Once anyone has signed up, the start moves at
+  most 72 hours (Raids' rule); the form then offers "Cancel and create a
+  new event".
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -134,7 +65,6 @@ local NEW_W      = 142
 local BRING_W    = 190
 local SAVE_W     = 92
 local ROLE_W     = 40
-local CHOICE_PAD = 8
 local PILL_PAD   = 6     -- S.pill's room each side of its text
 local FORM_MAX_W = 560
 local CONFIRMED_SHARE = 0.6   -- of the lineup column's height, the rest the Bench's
@@ -263,7 +193,7 @@ local TEXT = localized({
     announced     = ns.Lkey("Announced in guild chat."),
     notAnnounced  = ns.Lkey("Guild chat didn't take the line just now: try again in a moment."),
     chatLocked    = ns.Lkey("Chat is locked during this fight: announce it once the fight is over."),
-    -- 1.1.0: a signup a Raid leader imported from forevercommunity.org.
+    -- A signup a Raid leader imported from forevercommunity.org.
     site          = ns.Lkey("site"),
     fromSite      = ns.Lkey("Signed up on forevercommunity.org, put in by %s. Their own signup in game replaces it."),
 })
@@ -294,9 +224,7 @@ local cache = {}
 -- Helpers
 -- ---------------------------------------------------------------------
 
-local function bare(name)
-    return ns.Store.bare(name)
-end
+local bare = ns.Store.bare
 
 local function short(name)
     return type(name) == "string" and ns.shortName(name) or ""
@@ -304,10 +232,6 @@ end
 
 local function dim(text)
     return S.hex.dim .. tostring(text) .. "|r"
-end
-
-local function colourOf(token)
-    return S.colour[token] or S.colour.dim
 end
 
 --- A name in the class colour the roster has for it.
@@ -590,29 +514,6 @@ local function caret(b, centred)
         b.label:ClearAllPoints()
         b.label:SetPoint("CENTER", b, "CENTER", -6, 0)
     end
-end
-
-local CHOICE_BACKDROP = { bgFile = S.FLAT, edgeFile = S.FLAT, edgeSize = 1 }
-
-local function paintChoice(b)
-    local c = colourOf(b.colour)
-    if not b:IsEnabled() then
-        b:SetBackdropColor(c[1], c[2], c[3], 0.05)
-        b:SetBackdropBorderColor(c[1], c[2], c[3], b.selected and 0.35 or 0)
-        b.label:SetTextColor(unpack(S.colour.dim))
-
-        return
-    end
-
-    local bg, edge, label = 0.08, 0, 0.8
-    if b.selected then
-        bg, edge, label = 0.32, 0.9, 1
-    elseif b.hovered then
-        bg, edge, label = 0.18, 0.45, 1
-    end
-    b:SetBackdropColor(c[1], c[2], c[3], bg)
-    b:SetBackdropBorderColor(c[1], c[2], c[3], edge)
-    b.label:SetTextColor(c[1], c[2], c[3], label)
 end
 
 --- A pill to pick (Coming, Tentative, ...): its colour's tint, stronger
@@ -2115,7 +2016,7 @@ local function buildForm(root, w)
     f:Hide()
 end
 
--- v1.5.31: Lua lexical-scope fix. The "Grupy..." callback below must
+-- Lua lexical-scope fix. The "Grupy..." callback below must
 -- capture this local declaration, not look up an undefined global.
 local makeTeamsFromConfirmed, createEmptyRaidGroups, createReserveGroup
 
@@ -2920,33 +2821,6 @@ removeRaidGroup = function(id)
     return true,"Grupa usunieta. Zapisy graczy nie zostaly zmienione."
 end
 
-
-local function removePlayerFromEventGroups(ev, player)
-    if not (ns.Store.can(ns.me(),"build") and ns.Raids.canManage()) then
-        return false,"Brak uprawnien do zmian grup rajdowych."
-    end
-    if not ns.Config.synced() then return false,"Trwa synchronizacja gildii." end
-    local canonical = ns.Store.canonical(player)
-    if not canonical then return false,"Nieznana postac." end
-    local choices = raidGroupsFor(ev)
-    local changes = {}
-    for _, entry in ipairs(choices) do
-        local g = entry.group
-        if (g.members or {})[canonical] then
-            local copy = {}
-            for name, yes in pairs(g.members or {}) do if yes and name ~= canonical then copy[name] = true end end
-            changes[#changes+1] = {id=entry.id, expected={t=g.t,by=g.by},
-                def={name=g.name,size=g.size,visible=g.visible,members=copy}}
-        end
-    end
-    if #changes == 0 then return true,"Gracz nie byl przypisany do zadnej grupy." end
-    local refused, reason
-    ns.Config.setGroups(changes,function(_,ok,why)
-        if not ok then refused=true; reason=reason or why end
-    end)
-    if refused then return false, reason or "Nie mozna zaktualizowac grup." end
-    return true, "Usunieto przypisanie do grupy."
-end
 
 local function setLaneNow(id, player, lane)
     local accepted, reason

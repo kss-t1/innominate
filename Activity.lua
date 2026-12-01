@@ -163,7 +163,7 @@ local function receive(payload,sender)
     local g=allowed()
     if not g or not ns.Store.member(sender) or type(payload)~="string" or #payload>MAX_PAYLOAD then return end
     if ns.Comms.markActivity then ns.Comms.markActivity(sender) end
-    -- 1.9.35: Small activity packets are mergeable immediately, including
+    -- Small activity packets are mergeable immediately, including
     -- while fighting. Do not queue up to 96 messages until combat ends.
     merge(payload)
 end

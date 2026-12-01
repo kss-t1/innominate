@@ -1,4 +1,4 @@
--- INNOMINATE 1.5.33: optional launcher for Titan Panel (LibDataBroker).
+-- Optional launcher for Titan Panel (LibDataBroker).
 -- Titan 9.3.5 bundles an LDB display. Nothing loads without that library.
 local _, ns = ...
 local icon = "Interface\\AddOns\\Innominate\\Assets\\PhoenixIcon.tga"

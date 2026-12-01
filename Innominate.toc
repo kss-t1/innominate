@@ -21,7 +21,6 @@ Store.lua
 Comms.lua
 Config.lua
 Time.lua
-DataAttunements.lua
 DataDungeons.lua
 DataRecipes.lua
 Alts.lua
@@ -31,17 +30,13 @@ EventGroups.lua
 Attendance.lua
 RaidAlert.lua
 Export.lua
-Json.lua
 Invite.lua
 Loot.lua
 SoftRes.lua
 SoftResAlerts.lua
 Promotion.lua
-BossProgress.lua
-Attunements.lua
 Professions.lua
 GroupFinder.lua
-LevelFinder.lua
 UI.lua
 GearScore.lua
 RankAdmin.lua
@@ -53,7 +48,6 @@ TabRoster.lua
 UIWork.lua
 TabStatistics.lua
 TabRules.lua
-TabGuildCode.lua
 TabBossProgress.lua
 TabRankings.lua
 TabCharacters.lua
