@@ -92,6 +92,11 @@ command is unfamiliar, ask instead of guessing.
 - The version in progress is 1.11.15 (not released yet). It will be the first
   release made this way: don't bump the version for it. Its release notes are
   written from the git history since the 1.11.3 import (commit 5af6e61).
+- Code lives in feature folders (`Core/`, `UI/`, `Data/`, `Raids/`, `Loot/`,
+  `Professions/`, `Guild/`, `Finder/`), a feature's logic and its tab
+  together. `Innominate.toc` lists every file in load order: a new file goes
+  in its feature's folder and into the `.toc` (a missing entry silently
+  doesn't load in game).
 - Keep README.md up to date when commands or user-facing features change.
 - Don't add per-version notes or readme `.txt` files.
 - There is no Lua interpreter installed; check syntax with a Lua parser

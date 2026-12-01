@@ -57,8 +57,11 @@ Lista zmian każdej wersji jest w opisie jej wydania.
 
 ## Dla deweloperów
 
-- Pliki addonu leżą w katalogu głównym repozytorium; `Innominate.toc` określa
-  kolejność ładowania.
+- Kod jest w folderach według funkcji: `Core/` (przestrzeń nazw, roster,
+  synchronizacja), `UI/` (okno, skórka, ustawienia, zarząd), `Data/`,
+  `Raids/`, `Loot/`, `Professions/`, `Guild/`, `Finder/`, a do tego
+  `Locales/` i `Assets/`. `Innominate.toc` w katalogu głównym określa
+  kolejność ładowania; nowy plik dopisz do niego, inaczej gra go nie wczyta.
 - Synchronizacja przez kanał GUILD: prefiks `ForeverGuild`, protokół 4,
   SavedVariables `ForeverGuildDB`. Nazwy zostały po oryginalnym addonie
   (ForeverGuild+) dla zgodności; nie zmieniaj ich.
