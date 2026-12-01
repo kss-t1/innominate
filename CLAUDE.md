@@ -89,6 +89,10 @@ command is unfamiliar, ask instead of guessing.
   `## Version:` in `Innominate.toc`); the annotated tag message is the
   changelog, and `.github/workflows/release.yml` builds the ZIP bundle and the
   GitHub release from it. See README.md, "Wydanie". Release only when asked.
+- Release notes are for players, in Polish: a few short bullets of the
+  significant changes they will notice, plus brief install steps. No
+  technical details, no internal or removed-unused parts, no list of
+  features players already know.
 - The latest release is v1.11.15. The next release bumps `## Version:` in
   `Innominate.toc`; its notes cover the changes since the previous tag.
 - Code lives in feature folders (`Core/`, `UI/`, `Data/`, `Raids/`, `Loot/`,
