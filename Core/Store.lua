@@ -116,6 +116,12 @@ local lastBuildStats = { reused = 0, created = 0, total = 0 }
 function Store.rosterBuildStats()
     return lastBuildStats.reused, lastBuildStats.created, lastBuildStats.total
 end
+-- Rank history exchange, since /reload. Local diagnostics only.
+local historyStats = { asks = 0, asksSame = 0, heard = 0, taught = 0, same = 0,
+    notWhole = 0, sent = 0, toldBack = 0 }
+function Store.historyStats()
+    return historyStats
+end
 
 -- ---------------------------------------------------------------------
 -- Small helpers
@@ -1044,7 +1050,6 @@ local GRACE         = 120           -- an item made this long before a session's
 local ASK_AFTER     = 5             -- after the session's first read, ask the guild for its history
 local ASK_TRIES     = 12            -- ...looking again this often for someone to ask
 local ANSWER_STEP   = 3             -- seconds between answerers, by their place
-local ANSWER_PLACES = 4             -- from this place on, a client answers only if nobody else has
 local MAX_ENTRIES   = 3000          -- in one message: past any guild's history
 
 -- History H messages may carry thousands of rank transitions.
@@ -2014,7 +2019,9 @@ local function onHistory(payload, sender, channel)
             return
         end
         local list, digest = entries()
+        historyStats.asks = historyStats.asks + 1
         if #list == 0 or digest == theirs then
+            if digest == theirs then historyStats.asksSame = historyStats.asksSame + 1 end
             return
         end
         if pendingHistory[sender] then
@@ -2022,11 +2029,11 @@ local function onHistory(payload, sender, channel)
 
             return
         end
-        -- The first places answer unless someone answered as they would
-        -- have; a later one only if nobody has answered at all by its
-        -- turn (the first may be clients that hold nothing to say).
+        -- Each place answers only if nobody has by its turn: histories
+        -- never come out equal between clients, so waiting for an answer
+        -- "as we would have" never silenced the next ones.
         local place = placeFor(sender)
-        local p = { theirs = theirs, since = GetTime(), late = place >= ANSWER_PLACES }
+        local p = { theirs = theirs, since = GetTime() }
         pendingHistory[sender] = p
         local answerGuild = ns.guildKey()
         ns.Performance.after("Timer Store:1929", 1 + math.min(place, 20) * ANSWER_STEP + math.random(), function()
@@ -2036,11 +2043,12 @@ local function onHistory(payload, sender, channel)
                 return
             end
             pendingHistory[sender] = nil
-            if p.late and (answeredAt[sender] or -math.huge) >= p.since then
+            if (answeredAt[sender] or -math.huge) >= p.since then
                 return
             end
             local now, d = entries()
             if #now > 0 and d ~= p.theirs then
+                historyStats.sent = historyStats.sent + 1
                 sendHistory("a^" .. sender .. "^" .. d .. "^" .. table.concat(now, "^"))
             end
             end }
@@ -2048,8 +2056,10 @@ local function onHistory(payload, sender, channel)
         end)
     elseif mode == "a" then
         local asker, theirs = parts[2], parts[3]
-        mergeEntries(parts, 4, sender)
+        historyStats.heard = historyStats.heard + 1
+        if mergeEntries(parts, 4, sender) then historyStats.taught = historyStats.taught + 1 end
         local _, digest = entries()
+        if digest == theirs then historyStats.same = historyStats.same + 1 end
 
         -- Someone answered as we would have (or better): we say nothing.
         -- Unless the answer has changes of its sender's own, which count
@@ -2058,6 +2068,7 @@ local function onHistory(payload, sender, channel)
         local from = Store.member(sender)
         local own = from and from.guid and history().members[from.guid]
         local whole = not (own and #own.ch > 0) or Store.isGM(sender)
+        if not whole then historyStats.notWhole = historyStats.notWhole + 1 end
         for name, p in pairs(pendingHistory) do
             if type(asker) == "string" and ns.Realms.same(name, asker) then
                 answeredAt[name] = GetTime()
@@ -2071,6 +2082,7 @@ local function onHistory(payload, sender, channel)
         local me = ns.me()
         if type(asker) == "string" and me and ns.Realms.same(asker, me) and digest ~= theirs and not toldBack[sender] then
             toldBack[sender] = true
+            historyStats.toldBack = historyStats.toldBack + 1
             local list = entries()
             sendHistory("a^" .. sender .. "^" .. digest .. "^" .. table.concat(list, "^"))
         end

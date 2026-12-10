@@ -941,6 +941,13 @@ function ns.Performance.report()
         reportLine(("  Roster Lite: snapshoty %d, ostatnio %d, max czlonkow %d, pominiete odczyty wieku offline %d")
             :format(reads, lastCount, peakCount, ages))
     end
+    if ns.Store and ns.Store.historyStats then
+        local h = ns.Store.historyStats()
+        reportLine(("  Historia rang (od /reload): pytania %d (digest jak nasz %d); odpowiedzi odebrane %d (z nowymi danymi %d, po scaleniu digest jak nadawcy %d, nadawca z wlasnymi zmianami %d)")
+            :format(h.asks, h.asksSame, h.heard, h.taught, h.same, h.notWhole))
+        reportLine(("  Historia rang (od /reload): wyslane odpowiedzi %d, odeslane po odpowiedzi do nas %d")
+            :format(h.sent, h.toldBack))
+    end
     if watch.frames > 0 then
         reportLine(("  Test: %.1fs, %d klatek, >=20ms: %d, >=35ms: %d, >=50ms: %d, >=100ms: %d, max %.1fms%s")
             :format(watch.seconds, watch.frames, watch.over20, watch.hitches,
@@ -1014,6 +1021,8 @@ function ns.Performance.report()
             ticks, budgetStops, maxTickMs, maxSliceMs, peakSteps, longSlices, completed = ns.Config.answerQueueStats()
         reportLine(("  Sync Config: %d w kolejce, szczyt %d, duplikaty %d, przetworzone %d, bledy %d")
             :format(waiting, peak, duplicates, processed or 0, errors or 0))
+        reportLine(("  Sync Config: pominiete odpowiedzi z tym samym digestem %d (od /reload)")
+            :format(ns.Config.stats.sameDigest or 0))
         if bytes then
             reportLine(("  Sync Config payload: teraz %.1fKB, szczyt %.1fKB, najstarszy %.1fs, max czas oczekiwania %.1fs")
                 :format(bytes/1024, (peakBytes or 0)/1024, oldest or 0, maxAge or 0))
