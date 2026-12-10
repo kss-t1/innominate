@@ -1014,6 +1014,8 @@ function ns.Performance.report()
             ticks, budgetStops, maxTickMs, maxSliceMs, peakSteps, longSlices, completed = ns.Config.answerQueueStats()
         reportLine(("  Sync Config: %d w kolejce, szczyt %d, duplikaty %d, przetworzone %d, bledy %d")
             :format(waiting, peak, duplicates, processed or 0, errors or 0))
+        reportLine(("  Sync Config: pominiete odpowiedzi z tym samym digestem %d (od /reload)")
+            :format(ns.Config.stats.sameDigest or 0))
         if bytes then
             reportLine(("  Sync Config payload: teraz %.1fKB, szczyt %.1fKB, najstarszy %.1fs, max czas oczekiwania %.1fs")
                 :format(bytes/1024, (peakBytes or 0)/1024, oldest or 0, maxAge or 0))

@@ -317,7 +317,7 @@ local ROLES = { T = true, H = true, D = true }
 Config.stats = {
     accepted = 0, rejected = 0, lastFrom = nil, lastAt = nil,
     stale = 0, malformed = 0, forged = 0, asked = 0, answers = 0, suppressed = 0,
-    sentBack = 0, sent = 0, held = 0,
+    sentBack = 0, sent = 0, held = 0, sameDigest = 0,
 }
 
 local stats = Config.stats
@@ -348,6 +348,7 @@ local takenHooks = {}       -- Config.onTaken listeners
 
 -- Derived, rebuilt when items change.
 local digests               -- bucket -> number; nil when stale
+local digestCounts          -- bucket -> how many items digests[bucket] covers
 local nextPrune             -- ns.now() at which an item next crosses a horizon
 local groupsOf              -- full name -> { [id] = true }; nil when stale
 
@@ -2750,7 +2751,9 @@ local function buildDigests()
     -- Expiry was already checked once for this revision and held epoch.
     -- Reuse its deadline instead of rescanning the entire configuration.
     if (Raid.performanceRevision or 0) ~= revision then return false end
-    digests, nextPrune = calculated, Raid.readCache.nextExpiry
+    local counts = {}
+    for b = 0, BUCKETS - 1 do counts[b] = #lists[b] end
+    digests, digestCounts, nextPrune = calculated, counts, Raid.readCache.nextExpiry
     return true
 end
 
@@ -4941,11 +4944,36 @@ local function onAnswer(payload, sender, channel)
         ns.Performance.finish("Config parse", parseStarted)
         return
     end
-    local parts = splitList(payload, "^", third and third + 1 or #payload + 1)
     ns.Performance.finish("Config parse", parseStarted)
 
     ensureLoaded()
     heardAny = true
+
+    -- The same digest over as many records as ours: every record is one we
+    -- hold, so taking them changes nothing. More records than ours means
+    -- held copies (outside the digest) ride along: decode those as before.
+    local records = 0
+    if third then
+        records = 1
+        local at = payload:find("^", third + 1, true)
+        while at do
+            records = records + 1
+            at = payload:find("^", at + 1, true)
+        end
+    end
+    if digestOf(bucket) == digest and records == digestCounts[bucket] then
+        stats.sameDigest = stats.sameDigest + 1
+        local p = pending[asker]
+        if p and p.buckets[bucket] and not heldIn(bucket) then
+            p.buckets[bucket] = nil
+            stats.suppressed = stats.suppressed + 1
+        end
+        return
+    end
+
+    parseStarted = ns.Performance.begin()
+    local parts = splitList(payload, "^", third and third + 1 or #payload + 1)
+    ns.Performance.finish("Config parse", parseStarted)
 
     local seq = stats.held
     local list = decodeAll(parts, sender, false)
