@@ -93,6 +93,11 @@ command is unfamiliar, ask instead of guessing.
   significant changes they will notice, plus brief install steps. No
   technical details, no internal or removed-unused parts, no list of
   features players already know.
+- A developer without GitHub sends the addon as a zip (a copy of our
+  release plus their changes). To merge it: diff each file against the repo
+  ignoring line endings, copy only the files whose content differs and the
+  new ones (never delete repo-only files such as this one), run the checks
+  below, and commit it as one commit. Its `## Version:` is theirs; keep it.
 - The latest release is v1.11.15. The next release bumps `## Version:` in
   `Innominate.toc`; its notes cover the changes since the previous tag.
 - Code lives in feature folders (`Core/`, `UI/`, `Data/`, `Raids/`, `Loot/`,

@@ -958,7 +958,7 @@ function R.detail(tip, name, category, mode)
             end
         end
         tip:AddLine("Punktowane: Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking, Tailoring.", 0.83,0.74,0.49,true)
-        tip:AddLine("Zbieractwo i profesje poboczne sa wylaczone z obu rankingow.", 0.66,0.75,0.64,true)
+        tip:AddLine("Zbieractwo i profesje poboczne nie sa punktowane w rankingu.", 0.66,0.75,0.64,true)
         tip:AddLine("Kazda profesja liczona raz - najwyzszy poziom ze wszystkich altow.",0.66,0.75,0.64,true)
     elseif category == "legacy" and type(r.members) == "table" then
         tip:AddLine("Laczny poziom gracza: "..ns.Store.bare(r.main), 0.96,0.80,0.38)

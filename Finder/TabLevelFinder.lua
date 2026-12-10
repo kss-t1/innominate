@@ -86,10 +86,10 @@ function P.build(p)
   if not ns.myGuild() then ns.print("Nie jestes w gildii.",ns.C.warn);return end
   local msg,why=F.announcement()
   if not msg then ns.print(why,ns.C.warn);return end
-  if type(SendChatMessage)=="function" then SendChatMessage(msg,"GUILD")
-  else ns.print("Czat gildyjny niedostepny.",ns.C.warn) end
+  local ok,reason=GF.announceGuild(msg)
+  if not ok then ns.print(reason,ns.C.warn) end
  end)
- T.tooltip(p.announce,"Oglos /g",{"Wysyla tylko wybrany tekst na czat gildii.","Nie rozpoczyna wyszukiwania i nie wysyla pakietow addonowych."})
+ T.tooltip(p.announce,"Oglos /g",{"Wysyla tylko wybrany tekst na czat gildii.","Nie rozpoczyna wyszukiwania i nie wysyla pakietow addonowych.","Wspolny cooldown: 30 sekund."})
 end
 function P.refresh(p)
  local d=F.draft;local lvl=GF.level();local group=GF.groupSize()

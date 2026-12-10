@@ -321,16 +321,9 @@ local function build(pane)
         if not ns.myGuild() then ns.print("Nie jestes w gildii.",ns.C.warn);return end
         local msg,why=T.announcement(pane)
         if not msg then ns.print(why,ns.C.warn);return end
-        if type(SendChatMessage)~="function" then
-            ns.print("Czat gildyjny jest niedostepny.",ns.C.warn);return
-        end
-        local ok,err=pcall(SendChatMessage,msg,"GUILD")
+        local ok,err=GF.announceGuild(msg,true)
         if not ok then
-            local plain = msg:gsub("|T.-|t", "")
-            ok,err=pcall(SendChatMessage,plain,"GUILD")
-        end
-        if not ok then
-            ns.print("Nie udalo sie wyslac ogloszenia PvP: "..tostring(err),ns.C.warn)
+            ns.print(err,ns.C.warn)
         else
             ns.print("Ogloszenie PvP przekazane na czat gildii.",ns.C.ok)
         end

@@ -2,16 +2,18 @@
 -- Original WoW UI using INNOMINATE's Skin and List components.
 local _, ns = ...
 local R, S, UI = ns.Rankings, ns.Skin, ns.UI
-local state = { category = "pvp", pvpMetric = "pvp", mode = { pvp = "all", craft = "contest", gs = "all", legacy = "all", quests = "all" } }
+local state = { category = "pvp" }
+-- Separate lifetime PvP metrics; crafting always uses the total mode.
+local MODE = { pvp = "all", world = "all", craft = "total", gs = "all", legacy = "all", quests = "all" }
 local GOLD, SILVER, BRONZE = "|cfff3cd63", "|cffcbd8df", "|cffcf955b"
 local MEDAL = {
     "Interface\\AddOns\\Innominate\\Assets\\RankMedalGold.tga",
     "Interface\\AddOns\\Innominate\\Assets\\RankMedalSilver.tga",
     "Interface\\AddOns\\Innominate\\Assets\\RankMedalBronze.tga",
 }
-local LABEL = { pvp = "HONOR KILLS", world = "WORLD HONORABLE KILLS", kd = "OPEN WORLD K/D",
-    craft = "RZEMIOSLO", gs = "GEARSCORE", legacy = "DZIEDZICTWO ZAKONU", quests = "UKONCZONE QUESTY" }
-local UNIT = { pvp = "HK", world = "WHK", kd = "K/D", craft = "PKT", gs = "GS", legacy = "LVL", quests = "questow" }
+local LABEL = { pvp = "HONOR KILLS - LACZNIE", world = "WORLD HONORABLE KILLS - LACZNIE", craft = "RZEMIOSLO - SUMA",
+    gs = "GEARSCORE", legacy = "DZIEDZICTWO ZAKONU", quests = "UKONCZONE QUESTY" }
+local UNIT = { pvp = "HK", world = "WHK", craft = "PKT", gs = "GS", legacy = "LVL", quests = "questow" }
 local function unit(cat, value)
     if cat ~= "quests" then return UNIT[cat] end
     local n = tonumber(value) or 0
@@ -50,12 +52,10 @@ local function craftCoverage(profile)
 end
 local function detailNote()
     if state.category == "pvp" then
-        if state.pvpMetric == "world" then return "World Honorable Kills: statystyka 381. Suma maina i odczytanych altow." end
-        if state.pvpMetric == "kd" then return "K/D = suma World HK / suma zgonow od przeciwnej frakcji (318). Bez zgonow: INF." end
-        if state.mode.pvp == "contest" then return "HK od pierwszego odczytu. Main + potwierdzone alty, wynik moze byc czesciowy." end
         return "Laczne HK maina i potwierdzonych altow. Postacie musza zalogowac sie z addonem."
+    elseif state.category == "world" then
+        return "Laczne World HK maina i potwierdzonych altow. Brak odczytu = wynik czesciowy."
     elseif state.category == "craft" then
-        if state.mode.craft == "contest" then return "Konkurs: tylko profesje craftowe, bez zbieractwa. Main + alty; kolejne po 300/300." end
         return "Suma 6 profesji craftowych maina i altow. Bez zbieractwa i pobocznych."
     elseif state.category == "quests" then
         return "Ukonczone questy: suma maina i potwierdzonych altow. Brak odczytu = wynik czesciowy."
@@ -71,37 +71,25 @@ local function build(pane)
     pane.sub:SetPoint("TOPLEFT", pane.title, "BOTTOMLEFT", 1, -4)
 
     pane.tabs = {}
-    local kinds = { {"pvp","PvP"}, {"craft","Rzemioslo"}, {"gs","GearScore"}, {"legacy","Dziedzictwo"}, {"quests","Questy"} }
-    for i, info in ipairs(kinds) do
-        local btn = S.button(pane, info[2], info[1] == "legacy" and 104 or 96, 23)
-        btn:SetPoint("TOPLEFT", pane, "TOPLEFT", (i-1)*102 + (i==5 and 8 or 0), -50)
+    local kinds = { {"pvp","PvP HK",96}, {"world","PvP World HK",112},
+        {"craft","Rzemioslo",96}, {"gs","GearScore",96}, {"legacy","Dziedzictwo",104}, {"quests","Questy",96} }
+    local tabEnd = 0
+    for _, info in ipairs(kinds) do
+        local category = info[1]
+        local btn = S.button(pane, info[2], info[3], 23)
+        btn:SetPoint("TOPLEFT", pane, "TOPLEFT", tabEnd, -50)
+        tabEnd = tabEnd + info[3] + 6
         btn:SetScript("OnClick", function()
-            state.category = info[1]
+            state.category = category
             UI.refresh()
         end)
-        pane.tabs[info[1]] = btn
+        pane.tabs[category] = btn
     end
-    pane.pvpModes = {}
-    local pvpTabs = { {"pvp", "Honor Kills", 106}, {"world", "World HK", 106} }
-    local px = 0
-    for _, info in ipairs(pvpTabs) do
-        local metric = info[1]
-        local btn = S.button(pane, info[2], info[3], 23)
-        btn:SetPoint("TOPLEFT", pane, "TOPLEFT", px, -80)
-        btn:SetScript("OnClick", function() state.pvpMetric = metric; state.category = "pvp"; UI.refresh() end)
-        pane.pvpModes[metric] = btn
-        px = px + info[3] + 7
-    end
+    -- The remaining categories retain their existing read-only mode label.
     pane.mode = S.button(pane, "", 158, 23)
     pane.mode:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -104, -50)
-    pane.mode:SetScript("OnClick", function()
-        if state.category == "pvp" then
-            state.mode.pvp = state.mode.pvp == "all" and "contest" or "all"
-        elseif state.category == "craft" then
-            state.mode.craft = state.mode.craft == "contest" and "total" or "contest"
-        end
-        UI.refresh()
-    end)
+    pane.mode:SetEnabled(false)
+    pane.mode:Hide()
     pane.sync = S.button(pane, "Odswiez", 98, 23)
     pane.sync:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -2, -50)
     pane.sync:SetScript("OnClick", function()
@@ -141,9 +129,8 @@ local function build(pane)
     end
     local function layout()
         local width = math.max(570, pane:GetWidth())
-        -- Fifth tab needs more space; on smaller windows place actions on
-        -- the second line, still clear of the two PvP metric buttons.
-        local actionY = width < 790 and -80 or -50
+        -- Keep all six tabs on one line; move only actions if space is tight.
+        local actionY = width < tabEnd + 264 and -80 or -50
         pane.mode:ClearAllPoints()
         pane.mode:SetPoint("TOPRIGHT",pane,"TOPRIGHT",-104,actionY)
         pane.sync:ClearAllPoints()
@@ -257,8 +244,8 @@ local function dataKey(cat, mode, force)
 end
 local function refresh(pane)
     if not pane.tabs then return end
-    local cat = state.category == "pvp" and state.pvpMetric or state.category
-    local mode = state.mode[cat]
+    local cat = state.category
+    local mode = MODE[cat]
     -- Allocate a dedicated coverage column ONLY when switching to/from
     -- Rzemioslo; do not rebuild table columns on ordinary data refreshes.
     local craftColumns = cat == "craft"
@@ -274,26 +261,13 @@ local function refresh(pane)
         end
     end
     for id, btn in pairs(pane.tabs) do S.setSelected(btn,id==state.category) end
-    for id, btn in pairs(pane.pvpModes) do
-        btn:SetShown(state.category == "pvp")
-        S.setSelected(btn,id==state.pvpMetric)
-    end
+    pane.mode:SetShown(cat ~= "pvp" and cat ~= "world" and cat ~= "craft")
     if cat == "gs" then
         pane.mode:SetText("Ostatni pomiar")
-        pane.mode:SetEnabled(false)
     elseif cat == "legacy" then
         pane.mode:SetText("Poziomy: suma")
-        pane.mode:SetEnabled(false)
     elseif cat == "quests" then
         pane.mode:SetText("Questy: suma")
-        pane.mode:SetEnabled(false)
-    elseif cat == "world" or cat == "kd" then
-        pane.mode:SetText(cat == "world" and "World HK: suma" or "K/D: suma")
-        pane.mode:SetEnabled(false)
-    else
-        pane.mode:SetEnabled(true)
-        pane.mode:SetText(cat == "pvp" and (mode == "all" and "HK: lacznie" or "HK: od pomiaru")
-            or (mode == "contest" and "Craft: konkurs" or "Craft: suma"))
     end
     pane.share:SetText(R.sharing() and "Udostepnianie: TAK" or "Udostepnianie: NIE")
     -- Bounded session cache: one completed view per category/mode.
@@ -322,7 +296,7 @@ local function refresh(pane)
         if not ns.UIWork.pending("rankings", key) then
             ns.UIWork.start("rankings", key, function()
                 return pane.rankIdentity == identity and dataKey(cat, mode, pane.rankForce or 0) == key
-                    and (state.category == "pvp" and state.pvpMetric or state.category) == cat and state.mode[cat] == mode
+                    and state.category == cat and MODE[cat] == mode
             end, function()
                 local rankings = R.standings(cat, mode, ns.UIWork.checkpoint)
                 return {key=key,cat=cat,mode=mode,rankings=rankings,rows=makeRows(rankings,cat,mode),at=GetTime()}
@@ -346,7 +320,7 @@ local function refresh(pane)
     local ownMember = myself and ns.Store.member(myself)
     local ownName = ownMember and ownMember.name or myself
     local profileOwner = nil
-    if ownName and (cat == "craft" or cat == "legacy" or cat == "pvp" or cat == "world" or cat == "kd" or cat == "quests") then
+    if ownName and (cat == "craft" or cat == "legacy" or cat == "pvp" or cat == "world" or cat == "quests") then
         profileOwner = R.craftOwner(ownName)
     end
     local mine
@@ -386,9 +360,6 @@ local function refresh(pane)
     pane.summary:SetText(prepared.summary .. status)
     pane.rankStatus = status
     local help = detailNote()
-    if (cat == "world" or cat == "kd") and #rankings == 0 then
-        help = help.."  Brak odczytu? /innominate rankingi statpvp"
-    end
     if cat=="quests" and #rankings==0 then help=help.." /innominate rankingi statquests" end
     pane.note:SetText(dim(help))
     for i, card in ipairs(pane.cards) do

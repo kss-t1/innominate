@@ -115,10 +115,10 @@ end
 -- The order inside a group, by tab id, for the tabs listed here;
 -- the rest of a group comes after them, A to Z.
 local ORDER = {
-    statistics = 0, characters = 1, roster = 2, groupfinder = 3, professions = 4, rankings = 5,
+    news = -1, statistics = 0, characters = 1, roster = 2, groupfinder = 3, professions = 4, rankings = 5,
     raids = 1, groups = 2, builder = 3, attendance = 4, softres = 5, bossProgress = 6, loot = 7,
     rulesTree = 0, guildCode = 1,
-    transfer = 0, recruitment = 1, manager = 2, optimization = 3, settings = 4,
+    transfer = 0, recruitment = 1, manager = 2, optimization = 3, news_publish = 3.5, settings = 4,
 }
 
 -- Where a tab whose file registers no group goes (the Guild Manager's
@@ -2116,14 +2116,19 @@ function UI.open(tabId)
     UI.refresh()
 end
 
+local notifyRefreshQueued = false
 ns.onChange(function()
-    if not window or not window:IsShown() then return end
-    -- Keep permission validation in Store/Config untouched. On the
-    -- deliberately slow roster display, a flood of notifications need
-    -- not rebuild even the surrounding sidebar every half-second.
-    if current and current.def.id == "roster"
-        and GetTime() - lastDraw < ROSTER_NOTIFY_GAP then return end
-    UI.refresh()
+    if not window or not window:IsShown() or notifyRefreshQueued then return end
+    notifyRefreshQueued = true
+    -- Let all onChange listeners invalidate their derived caches before
+    -- drawing, then redraw the visible tab only once for this round.
+    C_Timer.After(0, function()
+        notifyRefreshQueued = false
+        if not window or not window:IsShown() then return end
+        if current and current.def.id == "roster"
+            and GetTime() - lastDraw < ROSTER_NOTIFY_GAP then return end
+        UI.refresh()
+    end)
 end)
 
 -- ---------------------------------------------------------------------
@@ -2250,6 +2255,8 @@ SlashCmdList["FOREVERGUILD"] = function(msg)
         ns.print("Muzyka zostala usunieta z tej wersji addonu.", ns.C.warn)
     elseif cmd == "comms" then
         ns.Comms.report()
+    elseif cmd == "newsdiag" then
+        if ns.newsDiagnostics then ns.newsDiagnostics() end
     elseif cmd == "perf" then
         local sub = (msg:match("^%s*%S+%s+(%S+)") or ""):lower()
         if sub == "watch" then

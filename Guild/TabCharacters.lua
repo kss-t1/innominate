@@ -429,6 +429,23 @@ local function canMakeMain(e)
     return type(e) == "table" and not e.isMain and e.onRoster and true or false
 end
 
+local function canForget(e)
+    return type(e) == "table" and not e.here and not e.isMain and not e.onRoster
+        and ns.Alts.canForget(e.guid) and true or false
+end
+
+local function askForget(e)
+    if not canForget(e) then return end
+    local who = ns.shortName(e.name)
+    ns.UI.confirm("Usunac alta " .. who .. " z lokalnej listy? Nie usuwa postaci w grze ani historii gildii.", function()
+        local ok, why = ns.Alts.forgetCharacter(e.guid)
+        if ok then selected = nil end
+        status = {ok=ok, text=ok and ("Usunieto alta: " .. who) or why,
+            expires=GetTime() + (ok and SHOW_MAIN or SHOW_FAILED)}
+        if T.pane then T.refresh(T.pane) end
+    end)
+end
+
 --- The rows of one character.
 local function characterRows(e, ctx)
     local rows = {}
@@ -446,10 +463,16 @@ local function characterRows(e, ctx)
         selected = selected == e.guid,
         onClick = function(_, button, frame)
             pick()
-            if button == "RightButton" and canMakeMain(e) then
-                ns.UI.actionMenu(frame, ns.shortName(e.name), {
-                    { label = L["Make main"], tip = L[MAKE_TIP], onClick = function() askMakeMain(e) end },
-                })
+            if button == "RightButton" then
+                if canMakeMain(e) then
+                    ns.UI.actionMenu(frame, ns.shortName(e.name), {
+                        { label = L["Make main"], tip = L[MAKE_TIP], onClick = function() askMakeMain(e) end },
+                    })
+                elseif canForget(e) then
+                    ns.UI.actionMenu(frame, ns.shortName(e.name), {
+                        { label = "Usun alta", onClick = function() askForget(e) end },
+                    })
+                end
             end
         end,
         tooltip = characterTip(e, m, ctx.hereName, ctx.mainName),
@@ -540,6 +563,8 @@ local function drawStrip(pane, entry, asking)
     pane.note:SetText(note)
     pane.makeMain.entry = entry
     pane.makeMain:SetEnabled(canMakeMain(entry))
+    pane.forgetAlt.entry = entry
+    pane.forgetAlt:SetEnabled(canForget(entry))
     pane.strip:Show()
 end
 
@@ -649,9 +674,16 @@ end
 local function build(pane)
     T.pane = pane
     pane.title = S.heading(pane, "MOJE POSTACIE", 16)
-    pane.title:SetPoint("TOPLEFT", pane, "TOPLEFT", 2, -2)
+    pane.title:SetPoint("TOPLEFT", pane, "TOPLEFT", 62, -2)
+    pane.portrait = pane:CreateTexture(nil, "ARTWORK")
+    pane.portrait:SetSize(52, 52)
+    pane.portrait:SetPoint("TOPLEFT", pane, "TOPLEFT", 2, -2)
+    pane:HookScript("OnShow", function()
+        if SetPortraitTexture then SetPortraitTexture(pane.portrait, "player") end
+    end)
+    if SetPortraitTexture then SetPortraitTexture(pane.portrait, "player") end
     pane.loadProfessions = S.button(pane, L["Refresh my professions"], 180, 25)
-    pane.loadProfessions:SetPoint("TOPLEFT", pane, "TOPLEFT", 195, 0)
+    pane.loadProfessions:SetPoint("TOPLEFT", pane, "TOPLEFT", 255, 0)
     pane.loadProfessions:SetFrameLevel(pane:GetFrameLevel() + 10)
     pane.loadProfessions:Show()
     pane.loadProfessions:SetScript("OnClick", function()
@@ -661,11 +693,11 @@ local function build(pane)
         end
     end)
     pane.summary = S.text(pane, "", true)
-    pane.summary:SetPoint("TOPLEFT", pane, "TOPLEFT", 2, -32)
+    pane.summary:SetPoint("TOPLEFT", pane, "TOPLEFT", 62, -32)
     pane.summary:SetPoint("RIGHT", pane, "RIGHT", -4, 0)
     pane.summary:SetWordWrap(false)
     pane.linkStatus = S.text(pane, "", true)
-    pane.linkStatus:SetPoint("TOPLEFT", pane, "TOPLEFT", 2, -52)
+    pane.linkStatus:SetPoint("TOPLEFT", pane, "TOPLEFT", 62, -52)
     pane.linkStatus:SetPoint("RIGHT", pane, "RIGHT", -4, 0)
     pane.linkStatus:SetWordWrap(false)
     pane.list = ns.UI.newList(pane)
@@ -685,9 +717,13 @@ local function build(pane)
     pane.makeMain:SetPoint("RIGHT", pane.strip, "RIGHT", 0, 0)
     pane.makeMain:SetScript("OnClick", function(self) askMakeMain(self.entry) end)
     explain(pane.makeMain, L["Make main"], L[MAKE_TIP])
+    pane.forgetAlt = S.button(pane.strip, "Usun alta", 116, 22, "danger")
+    pane.forgetAlt:SetPoint("RIGHT", pane.makeMain, "LEFT", -6, 0)
+    pane.forgetAlt:SetScript("OnClick", function(self) askForget(self.entry) end)
+    explain(pane.forgetAlt, "Usun alta", "Tylko wlasny alt spoza aktualnej listy gildii. Bez skanowania i usuwania historii.")
     pane.note = S.text(pane.strip, "", true)
     pane.note:SetPoint("LEFT", pane.strip, "LEFT", 2, 0)
-    pane.note:SetPoint("RIGHT", pane.makeMain, "LEFT", -8, 0)
+    pane.note:SetPoint("RIGHT", pane.forgetAlt, "LEFT", -8, 0)
     pane.note:SetWordWrap(false)
     pane.message = S.text(pane, "", true, "GameFontHighlight")
     pane.message:SetPoint("LEFT", pane, "LEFT", 30, 20)

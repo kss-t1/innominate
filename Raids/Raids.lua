@@ -23,7 +23,7 @@
     - A signup after the start is late. A character may bring one of the
       player's own characters (itself by default).
     - The lineup is one M per player. Confirm all places everyone signed
-      up and not yet placed: Confirmed up to the size, the rest on Bench.
+      up and not yet placed: Confirmed up to the size, the rest stay signed up.
 
   WHAT IS SHOWN: per player (Alts.playerOf), the newest signup wins, but
   a signup made in game always beats one a Raid leader imported from
@@ -54,6 +54,10 @@ local MAX_TEAM     = 9
 local TITLE_MAX    = 32
 local NOTE_MAX     = 80
 local SIGNUP_NOTE  = 60
+local LOCK_MARK = " RAIDLOCK1"
+local function hasSignupLock(e)
+    return e and type(e.note)=="string" and e.note:find("RAIDLOCK1",1,true) ~= nil or false
+end
 local RECENT       = 10             -- recent titles the form suggests
 
 local STATUS = { y = true, m = true, l = true, n = true }
@@ -62,7 +66,7 @@ local LANES  = { c = true, b = true, ["-"] = true }
 local ROLE_ORDER = { T = 1, H = 2, D = 3 }
 -- Your pill's words stay English here (TabRaids keys its colours by them,
 -- and shows them through L).
-local PILLS = { y = ns.Lkey("Coming"), m = ns.Lkey("Tentative"), l = ns.Lkey("Late"), n = ns.Lkey("Can't") }
+local PILLS = { y = ns.Lkey("Coming"), m = ns.Lkey("Tentative"), l = ns.Lkey("Late"), n = ns.Lkey("Reserve candidate") }
 
 -- The form's title suggestions after the recent ones: the raids open on
 -- Forever now (DataDungeons' raids marked live: Phase 1's Barrow Deeps,
@@ -192,6 +196,14 @@ function Raids.canManage()
     local me = ns.me()
 
     return ns.Store.member(me) ~= nil and ns.Store.can(me, "raids")
+end
+
+-- Officer-only manual reserve operations, matching the raid management UI.
+function Raids.canManageReserve()
+    local me = ns.me()
+    local member = ns.Store.member(me)
+    local rank = member and (member.rankName or ""):lower() or ""
+    return Raids.canManage() and (ns.Store.isGM(me) or rank == "rada" or rank == "opiekun")
 end
 
 --- "Raid leader is on <main>, not this character." on an alt of a player
@@ -326,9 +338,16 @@ local function rosterRole(name)
     return m and m.tag and m.tag.role or nil
 end
 
+local WITHDRAW_MARK = "INNOWITHDRAW1"
+local function withdrawn(n)
+    return n ~= nil and n.status == "n" and type(n.note) == "string"
+        and n.note:sub(1, #WITHDRAW_MARK) == WITHDRAW_MARK
+end
+function Raids.isWithdrawn(n) return withdrawn(n) end
+
 local function signupEntry(player, n, e)
     return {
-        player = player, char = n.char, bring = n.bring or n.char, role = n.role, note = n.note or "",
+        player = player, char = n.char, bring = n.bring or n.char, role = n.role, offRole = n.offRole, note = n.note or "",
         status = n.status, signed = n.signed, late = n.signed ~= nil and n.signed > e.at, t = n.t,
         via = n.via, by = n.by,
     }
@@ -386,6 +405,9 @@ function Raids.standing(signups, places, chars, player)
     end
 
     local lane = place and place.lane or nil
+    if withdrawn(best) then
+        return { signup = best, place = place, lane = nil, going = false, cant = true, withdrawn = true }
+    end
     local going
     if best then
         going = best.status ~= "n"
@@ -427,17 +449,27 @@ local function view(e, signups, places, now, ctx)
     local ev = copy(e)
     -- SR lock is stored inside the existing synchronised event note.
     -- Hide this control marker from all ordinary raid descriptions.
-    ev.note = (ev.note or ""):gsub("%s*SRLOCK1", "")
+    ev.signupLocked = hasSignupLock(e)
+    ev.note = (ev.note or ""):gsub("%s*SRLOCK1", ""):gsub("%s*RAIDLOCK1", "")
     ev.state = Raids.stateOf(e, now)
     ev.ends = e.at + e.dur * 60
 
     local bySignup = signupsByPlayer(signups)
     local byPlace = placesByPlayer(places)
 
+    ev.withdrawnPlayers = {}
+    ev.clearedReserve = {}
+    for k,p in pairs(byPlace) do
+        local signup=bySignup[k]
+        if p.item.lane=="-" and (not signup or p.item.t >= signup.item.t) then ev.clearedReserve[k]=true end
+    end
+    for _, entry in pairs(bySignup) do
+        if withdrawn(entry.item) then ev.withdrawnPlayers[bare(entry.player)] = true end
+    end
     ev.lineup = { c = {}, b = {} }
     local openTaken = 0
     for k, p in pairs(byPlace) do
-        if placed(p) then
+        if placed(p) and not ev.withdrawnPlayers[bare(p.player)] then
             local s = bySignup[k]
             local entry = {
                 player = p.player, lane = p.item.lane, t = p.item.t, by = p.item.by,
@@ -445,6 +477,7 @@ local function view(e, signups, places, now, ctx)
                 cant = s ~= nil and s.item.status == "n" and s.item.t > p.item.t,
             }
             entry.role = (entry.signup and entry.signup.role) or rosterRole(p.player)
+            entry.offRole = entry.signup and entry.signup.offRole or nil
             local list = ev.lineup[entry.lane]
             list[#list + 1] = entry
             if entry.lane == "c" and not entry.cant then
@@ -457,9 +490,14 @@ local function view(e, signups, places, now, ctx)
 
     ev.signups = { y = {}, m = {}, l = {}, n = {} }
     for k, s in pairs(bySignup) do
-        if not placed(byPlace[k]) then
+        if not placed(byPlace[k]) and not withdrawn(s.item) then
             local list = ev.signups[s.item.status]
             list[#list + 1] = signupEntry(s.player, s.item, e)
+        end
+    end
+    for k,p in pairs(byPlace) do
+        if p.item.lane=="-" and not bySignup[k] and not ev.withdrawnPlayers[bare(p.player)] then
+            ev.signups.y[#ev.signups.y+1]={player=p.player,char=p.player,bring=p.player,role=rosterRole(p.player),status="y",note="Przywrocony przez oficera",t=p.item.t,by=p.item.by}
         end
     end
     for _, list in pairs(ev.signups) do
@@ -496,7 +534,10 @@ local function view(e, signups, places, now, ctx)
         }
         -- A place whose newer signup says can't come is no place (it
         -- counts as open, and no alert comes for it): Can't.
-        if s.cant then
+        if s.withdrawn then
+            mine.status, mine.lane, mine.signup, mine.pill = nil, nil, nil, nil
+            mine.withdrawn = true
+        elseif s.cant then
             mine.pill = PILLS.n
         elseif s.lane == "c" then
             mine.pill = ns.Lkey("Confirmed")
@@ -527,6 +568,7 @@ end
 --- newest first (cancelled ones with either, by when they were to be).
 function Raids.events(opts)
     local past = type(opts) == "table" and opts.past == true
+    local all = type(opts)=="table" and opts.all==true
     local now = ns.now()
     local signups, places = partsOf(nil)
     local ctx = myContext()
@@ -536,7 +578,7 @@ function Raids.events(opts)
         -- Once final attendance has been approved, the event belongs to
         -- Attendance / Past Raids, not the signup/planning interface.
         local f = ns.Config.item(ns.Config.finalKey(e.id))
-        if not e.removed and not (f and f.final) and over(e, now) == past then
+        if not e.removed and not (f and f.final) and (all or over(e, now) == past) then
             out[#out + 1] = view(copy(e), signups[e.id], places[e.id], now, ctx)
         end
     end)
@@ -870,6 +912,13 @@ function Raids.edit(id, def, cb, scope)
         return fail(cb, "Tylko GM lub Rada z prawami rajdowymi moze blokowac rezerwacje NEED.")
     end
 
+    if def.signupLock ~= nil and (type(def.signupLock) ~= "boolean" or not ns.Store.isGM(ns.me())) then
+        return fail(cb, "Tylko GM moze zamykac lub otwierac zapisy.")
+    end
+    if def.signupLock ~= nil and (e.cancelled or over(e, ns.now()) or scope == "later") then
+        return fail(cb, "Blokada dotyczy jednego aktywnego rajdu.")
+    end
+
     local now = ns.now()
     local targets, bad = scoped(e, scope, now, function(other) return not other.cancelled end)
     if not targets then
@@ -898,12 +947,20 @@ function Raids.edit(id, def, cb, scope)
         -- Explicit srLock is accepted only from a GM in this file.
         local locked = type(target.note) == "string" and target.note:find("SRLOCK1", 1, true) ~= nil
         if def.srLock ~= nil then locked = def.srLock end
-        g.note = tostring(g.note or ""):gsub("%s*SRLOCK1", "")
+        local signupLocked = hasSignupLock(target)
+        if def.signupLock ~= nil then signupLocked = def.signupLock end
+        g.note = tostring(g.note or ""):gsub("%s*SRLOCK1", ""):gsub("%s*RAIDLOCK1", "")
         if locked then
             if #g.note > NOTE_MAX - 9 then
                 return fail(cb, "Za dluga notatka rajdu do zapisania blokady. Skroc notatke.")
             end
             g.note = g.note .. " SRLOCK1"
+        end
+        if signupLocked then
+            if #g.note > NOTE_MAX - #LOCK_MARK then
+                return fail(cb, "Za dluga notatka rajdu do zapisania blokady. Skroc notatke.")
+            end
+            g.note = g.note .. LOCK_MARK
         end
 
         if g.at ~= target.at then
@@ -925,6 +982,11 @@ function Raids.edit(id, def, cb, scope)
     end
 
     return Config.putMany(list, cb)
+end
+
+function Raids.setSignupLocked(id, wanted, cb)
+    if not ns.Store.isGM(ns.me()) then return fail(cb or noop, "Tylko GM moze zmienic blokade zapisow.") end
+    return Raids.edit(id, {signupLock = not not wanted}, cb, "this")
 end
 
 --- Cancel a raid event (kept, shown as cancelled): "this" (nil) or
@@ -1080,6 +1142,9 @@ function Raids.signUp(id, def, cb)
     local Config, me = ns.Config, ns.me()
     local key = Config.signupKey(id, me)
     local held = Config.item(key)
+    if hasSignupLock(e) and not (def.srReplace and held) then
+        return fail(cb, "Zapisy zamkniete przez GM.")
+    end
 
     local status = def.status
     if status == nil then
@@ -1102,6 +1167,15 @@ function Raids.signUp(id, def, cb)
         return fail(cb, Raids.BAD_ROLE)
     end
 
+    local offRole = def.offRole
+    if offRole == false or offRole == "" or offRole == "-" then
+        offRole = nil
+    elseif offRole == nil then
+        offRole = held and held.offRole or nil
+    elseif not ROLES[offRole] then
+        return fail(cb, Raids.BAD_ROLE)
+    end
+
     local bring = def.bring
     if bring == false or bring == "" then
         bring = me
@@ -1121,7 +1195,12 @@ function Raids.signUp(id, def, cb)
     elseif not def.srReplace and ns.SoftRes and ns.SoftRes.keepTag then
         note = ns.SoftRes.keepTag(note, held and held.note or "")
     end
-    if #note > SIGNUP_NOTE then
+    -- The marker is reserved for the explicit withdrawal operation. A fresh
+    -- ordinary signup (including reserve) must not inherit it.
+    if not def.withdraw and note:sub(1, #WITHDRAW_MARK) == WITHDRAW_MARK then
+        note = note:sub(#WITHDRAW_MARK + 1):gsub("^%s+", "")
+    end
+    if #note > SIGNUP_NOTE - (offRole and 7 or 0) then
         return fail(cb,"Notatka wraz z rezerwacjami przekracza limit 60 znakow. Skroc notatke.")
     end
     -- A player cannot bypass SoftRes eligibility by manually inserting
@@ -1139,8 +1218,30 @@ function Raids.signUp(id, def, cb)
     end
 
     return Config.put(key, {
-        status = status, role = role, bring = bring, note = ns.Store.clean(note, SIGNUP_NOTE), at = e.at,
+        status = status, role = role, offRole = offRole, bring = bring, note = ns.Store.clean(note, SIGNUP_NOTE), at = e.at,
     }, cb)
+end
+
+--- Withdraw this account using an existing status/note record. This preserves
+--- protocol and SavedVariables, and prevents an older alt signup resurfacing.
+function Raids.withdraw(id, cb)
+    local ev = Raids.event(id)
+    if not ev or not ev.mine or (not ev.mine.signup and not ev.mine.lane) then
+        return fail(cb or noop, "Nie jestes zapisany na ten rajd.")
+    end
+    local s = ev.mine.signup
+    -- A different character may have published in the same server second.
+    -- Do not report a successful withdrawal if that newer alt record still wins.
+    local ok, why = Raids.signUp(id, { status = "n", role = s and s.role or false,
+        offRole = false, bring = false, note = WITHDRAW_MARK, withdraw = true })
+    if ok then
+        local updated = Raids.event(id)
+        if not (updated and updated.mine and updated.mine.withdrawn) then
+            ok, why = false, "Nowszy zapis innej postaci: ponow wypisanie za chwile."
+        end
+    end
+    if cb then cb(ok, why) end
+    return ok, why
 end
 
 -- ---------------------------------------------------------------------
@@ -1148,11 +1249,12 @@ end
 -- ---------------------------------------------------------------------
 
 --- The lane a player holds now, all of their places folded (nil: none).
-local function laneOf(id, player)
-    local _, places = partsOf(id)
-    local p = placesByPlayer(places[id])[bare(player)]
-
-    return p and p.item.lane or nil
+local function laneOf(id, player, clearing)
+    local signups, places = partsOf(id)
+    local k=bare(player)
+    local p = placesByPlayer(places[id])[k]
+    local signup=clearing and signupsByPlayer(signups[id])[k]
+    return p and p.item.lane or nil, signup and signup.item.t
 end
 
 --- Place a player in event id's lineup: lane "c" (Confirmed), "b"
@@ -1168,6 +1270,9 @@ function Raids.setLane(id, player, lane, cb)
 
     if not LANES[lane] then
         return fail(cb, Raids.BAD_LANE)
+    end
+    if lane == "b" and not Raids.canManageReserve() then
+        return fail(cb, "Tylko Opiekun lub Rada moze przydzielac rezerwe.")
     end
 
     local e = eventOf(id)
@@ -1188,20 +1293,20 @@ function Raids.setLane(id, player, lane, cb)
     local who = ns.Alts.playerOf(m.name)
 
     -- Already there (or never placed, and going back to signed up).
-    local now = laneOf(id, who)
-    if now == lane or (lane == "-" and now == nil) then
+    local now, signupT = laneOf(id, who, lane=="-")
+    if now == lane and lane ~= "-" then
         cb(true)
 
         return true
     end
 
-    return ns.Config.put(ns.Config.musterKey(id, who), { lane = lane, at = e.at }, cb)
+    return ns.Config.put(ns.Config.musterKey(id, who), { lane = lane, at = e.at, reserveResetAt=signupT }, cb)
 end
 
 --- Confirm all Coming (withLate: Coming and Late): everyone signed up so
 --- who is not on Confirmed or the Bench yet goes to Confirmed while the
 --- event has room (those confirmed who said they can't come leave theirs
---- open), the rest to the Bench, in the order they signed up. One change.
+--- open), the rest remain signed up, in the order they signed up. One change.
 --- cb(ok, why).
 function Raids.confirmAll(id, withLate, cb)
     cb = cb or noop
@@ -1240,14 +1345,14 @@ function Raids.confirmAll(id, withLate, cb)
         end
     end
 
+    -- The legacy manual bulk-confirm action must respect the combined
+    -- capacity of independent active teams, not one team's size.
+    local capacity = ns.EventGroups.roster(ev).capacity
     local Config, list = ns.Config, {}
     for _, s in ipairs(candidates) do
-        local lane = "b"
-        if confirmed < ev.size then
-            lane = "c"
-            confirmed = confirmed + 1
-        end
-        list[#list + 1] = { Config.musterKey(id, s.player), { lane = lane, at = ev.at } }
+        if confirmed >= capacity then break end
+        confirmed = confirmed + 1
+        list[#list + 1] = { Config.musterKey(id, s.player), { lane = "c", at = ev.at } }
     end
 
     if #list == 0 then
@@ -1259,29 +1364,179 @@ function Raids.confirmAll(id, withLate, cb)
     return Config.putMany(list, cb)
 end
 
---- Whom to invite for event id (Invite.players takes the list): those
---- Confirmed who can come; when nobody is, those signed up Coming or Late.
---- Each { player, bring }, bring the character their signup brings.
-function Raids.invitees(id)
+-- Move unassigned signups and legacy unassigned placements to reserve in
+-- a single Config transaction. Active group members are never touched.
+function Raids.reserveRemaining(id)
+    if not Raids.canManageReserve() then return false,"Tylko Opiekun lub Rada moze przydzielac rezerwe." end
+    local ok, why = ready(true)
+    if not ok then return false, why end
     local ev = Raids.event(id)
-    local out = {}
-    if not ev then
-        return out
-    end
-
-    for _, entry in ipairs(ev.lineup.c) do
-        if not entry.cant then
-            out[#out + 1] = { player = entry.player, bring = entry.signup and entry.signup.bring or nil }
-        end
-    end
-
-    if #out == 0 then
-        for _, status in ipairs({ "y", "l" }) do
-            for _, s in ipairs(ev.signups[status]) do
-                out[#out + 1] = { player = s.player, bring = s.bring }
+    if not ev then return false, Raids.NO_EVENT end
+    if ev.cancelled or ev.state == "cancelled" then return false, Raids.CANCELLED end
+    if ev.state == "ended" then return false, Raids.OVER end
+    if not ns.Config.synced() then return false,"Trwa synchronizacja gildii." end
+    local roster = ns.EventGroups.roster(ev)
+    local list, changed, seen = {}, {}, {}
+    local activeGroups=0
+    for _,g in ipairs(roster.groups) do if not g.reserve then activeGroups=activeGroups+1 end end
+    if activeGroups==0 then return false,"Brak rozpoznanej grupy rajdowej. Najpierw przywroc lub przypisz grupe w Uklad grup." end
+    -- A detached legacy group is ambiguous: protect its members rather
+    -- than accidentally moving them. Other tagged events stay independent.
+    local protected={}
+    for slot=1,10 do
+        local g=ns.Config.groupView(slot)
+        if g and not ns.EventGroups.parseName(g.name) and not g.name:match(" / Rezerwa$") then
+            for name,yes in pairs(g.members or {}) do
+                if yes then protected[ns.Realms.key(ns.Alts.playerOf(ns.Store.canonical(name) or name))]=true end
             end
         end
     end
+    local function add(p, from)
+        local name = ns.Alts.playerOf(ns.Store.canonical(p.player) or p.player)
+        local key = ns.Realms.key(name)
+        if not key or seen[key] or roster.assigned[key] or roster.reserveKeys[key] or protected[key] or (ev.withdrawnPlayers and ev.withdrawnPlayers[bare(name)]) then return end
+        seen[key] = true
+        list[#list+1] = {ns.Config.musterKey(id, name), {lane="b", at=ev.at}}
+        changed[#changed+1] = {player=name, from=from}
+    end
+    for _, status in ipairs({"y", "l", "m", "n"}) do
+        for _, p in ipairs(ev.signups[status] or {}) do add(p, status == "n" and "Zapis rezerwowy" or "Zapisy") end
+    end
+    for _, p in ipairs(roster.waiting) do add(p, "Bez przydzialu") end
+    if #list == 0 then return true, "Brak pozostalych zapisow do przeniesienia." end
+    ok, why = ns.Config.putMany(list)
+    if not ok then return false, why end
+    for i=math.max(1,#changed-9),#changed do
+        local p=changed[i]
+        ns.EventGroups.recordMove(id,p.player,p.from,"Rezerwa",false)
+    end
+    return true, ("Przeniesiono na rezerwe: %d."):format(#changed)
+end
 
+-- Explicitly clear only the effective reserve. One batch of group edits
+-- (if a physical reserve exists) and one batch of lineup edits.
+function Raids.clearReserve(id)
+    if not Raids.canManageReserve() then return false,"Tylko Opiekun lub Rada moze zmieniac rezerwe." end
+    local ok,why=ready(true); if not ok then return false,why end
+    local ev=Raids.event(id)
+    if not ev or ev.state=="ended" or ev.state=="cancelled" then return false,"Rajd zamkniety lub niedostepny." end
+    if not ns.Store.can(ns.me(),"build") or not ns.Config.synced() then return false,"Brak uprawnien lub trwa synchronizacja." end
+    local roster=ns.EventGroups.roster(ev)
+    local batch,edits,seen={},{},{}
+    for _,p in ipairs(roster.reserve) do
+        local key=ns.Realms.key(ns.Alts.playerOf(p.player))
+        if not seen[key] then
+            seen[key]=true
+            edits[#edits+1]={ns.Config.musterKey(id,p.player),{lane="-",at=ev.at,reserveResetAt=p.signup and p.signup.t}}
+        end
+    end
+    for _,g in ipairs(roster.groups) do
+        if g.reserve then
+            if next(g.group.members or {}) then
+                batch[#batch+1]={id=g.id,expected={t=g.group.t,by=g.group.by},def={name=g.group.name,size=g.group.size,visible=g.group.visible,members={}}}
+            end
+        end
+    end
+    if #batch==0 and #edits==0 then return true,"Rezerwa jest pusta." end
+    ok,why=ns.Config.clearRaidReserve(batch,edits)
+    if not ok then return false,why end
+    for i=math.max(1,#roster.reserve-9),#roster.reserve do ns.EventGroups.recordMove(id,roster.reserve[i].player,"Rezerwa","Zapisy",false) end
+    return true,("Przywrocono do zapisow: %d."):format(#edits)
+end
+
+-- Explicit, one-shot cleanup between two events chosen by an officer.
+-- The confirmed target wins over a reserve placement in the source.
+-- No background work, no automatic matching by title, no signup deletion.
+function Raids.removeReserveOverlap(sourceId, targetId)
+    if not Raids.canManageReserve() or not ns.Store.can(ns.me(), "build") then
+        return false, "Tylko Opiekun lub Rada z uprawnieniami do grup."
+    end
+    local ok, why = ready(true)
+    if not ok then return false, why end
+    if not ns.Config.synced() then return false, "Trwa synchronizacja gildii." end
+    if sourceId == targetId then return false, "Wybierz dwa rozne rajdy." end
+    local source, target = Raids.event(sourceId), Raids.event(targetId)
+    if not source or not target or source.state ~= "upcoming" or target.state ~= "upcoming" then
+        return false, "Oba rajdy musza byc zaplanowane i jeszcze nierozpoczete."
+    end
+    for _, id in ipairs({sourceId, targetId}) do
+        local f = ns.Config.item(ns.Config.finalKey(id))
+        if f and f.final then return false, "Frekwencja rajdu jest juz zatwierdzona." end
+    end
+    local G, Config = ns.EventGroups, ns.Config
+    local a, b = G.roster(source), G.roster(target)
+    local function key(name)
+        return ns.Realms.key(ns.Alts.playerOf(ns.Store.canonical(name) or name) or name)
+    end
+    local confirmed, targetGroups, sourceActive = {}, {}, {}
+    for _, g in ipairs(b.groups) do
+        targetGroups[g.id] = true
+        if not g.reserve then
+            for _, row in ipairs(b.rows[g.id] or {}) do
+                local k = key(row.player)
+                if k and not row.cant then confirmed[k] = true end
+            end
+        end
+    end
+    for _, g in ipairs(a.groups) do
+        if targetGroups[g.id] then return false, "Niejasne powiazanie grup. Najpierw popraw Uklad grup." end
+        if not g.reserve then
+            for _, row in ipairs(a.rows[g.id] or {}) do
+                local k = key(row.player); if k then sourceActive[k] = true end
+            end
+        end
+    end
+    local edits, batch, removed, seen = {}, {}, {}, {}
+    for _, row in ipairs(a.reserve) do
+        local k = key(row.player)
+        if k and confirmed[k] and not sourceActive[k] and not seen[k] then
+            seen[k] = true
+            edits[#edits+1] = {Config.musterKey(sourceId,row.player), {lane="-",at=source.at,reserveResetAt=row.signup and row.signup.t}}
+            removed[#removed+1] = row.player
+        end
+    end
+    if #edits == 0 then return true, "Brak wspolnych rezerwowych do usuniecia." end
+    local wantedTag = G.parseName(G.reserveName(source))
+    for _, g in ipairs(a.groups) do
+        if g.reserve then
+            local members, changed = {}, false
+            for name, yes in pairs(g.group.members or {}) do
+                if yes then
+                    if seen[key(name)] then changed=true else members[name]=true end
+                end
+            end
+            if changed then
+                if not wantedTag or G.parseName(g.group.name) ~= wantedTag then
+                    return false, "Stara rezerwa bez pewnego powiazania. Uporzadkuj Uklad grup recznie."
+                end
+                batch[#batch+1] = {id=g.id,expected={t=g.group.t,by=g.group.by},
+                    def={name=g.group.name,size=g.group.size,visible=g.group.visible,members=members}}
+            end
+        end
+    end
+    ok, why = Config.clearRaidReserve(batch, edits)
+    if not ok then return false, why end
+    table.sort(removed)
+    for i=math.max(1,#removed-9),#removed do
+        G.recordMove(sourceId,removed[i],"Rezerwa","Zapisy (sklad innego rajdu)",false)
+    end
+    return true, ("Usunieto z rezerwy: %d. Zapisy i drugi sklad zachowane."):format(#removed)
+end
+
+--- Whom to invite for event id (Invite.players takes the list): those
+--- Confirmed who can come; when nobody is, those signed up Coming or Late.
+--- Each { player, bring }, bring the character their signup brings.
+function Raids.invitees(id, snapshot, projection)
+    local ev = snapshot or Raids.event(id)
+    local out = {}
+    if not ev then return out end
+    local roster = projection or ns.EventGroups.roster(ev)
+    for _, g in ipairs(roster.groups) do
+        if not g.reserve then
+            for _, p in ipairs(roster.rows[g.id] or {}) do
+                if not p.cant then out[#out+1] = {player=p.player, bring=p.signup and p.signup.bring} end
+            end
+        end
+    end
     return out
 end

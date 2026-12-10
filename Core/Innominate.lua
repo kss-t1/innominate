@@ -153,22 +153,29 @@ function ns.addressName(name)
     return name
 end
 
--- Explicit user click only. Prefer the current PartyInfo API; do not
--- route through the chat edit box, macros, timers or the invite queue.
-function ns.invitePlayer(name)
-    if not ns.usable(name) or type(name) ~= "string" then return false end
+-- Address an invitation without changing stored roster identities.
+function ns.inviteTarget(name)
+    if not ns.usable(name) or type(name) ~= "string" then return nil end
     local target = name:match("^%s*(.-)%s*$")
     -- A blank realm in the internal Name-Realm key leaves a trailing
     -- separator. Never pass that separator to the invitation API.
     target = target:gsub("%-+%s*$", ""):gsub("%s+$", "")
-    if target == "" or target:find("[%c|]") then return false end
+    if target == "" or target:find("[%c|]") then return nil end
     -- Forever uses two-word character names. Strip only our own realm,
     -- never split at a space or discard another realm's suffix.
     local base, suffix = target:match("^(.*)%-([^%-]+)$")
     local ownRealm = ns.realm()
-    if base and ownRealm and suffix:lower():gsub("%s", "") == ownRealm:lower():gsub("[%s%-]", "") then
+    local fold = ns.Realms and ns.Realms.fold or function(s) return (s:gsub("[%s%-_']", "")):lower() end
+    if base and ownRealm and ownRealm ~= "" and fold(suffix) == fold(ownRealm) then
         target = base
     end
+    return target
+end
+
+-- Submit an invite through the client API (not a confirmed acceptance).
+function ns.invitePlayer(name)
+    local target = ns.inviteTarget(name)
+    if not target then return false end
     local fn = C_PartyInfo and C_PartyInfo.InviteUnit
     if type(fn) ~= "function" then fn = InviteUnit end
     if type(fn) ~= "function" then
@@ -1024,6 +1031,20 @@ function ns.Performance.report()
         reportLine(("  Zapytania Config Y: kroki %d, maksymalny czas obslugi %.1fs")
             :format(slices, maxWait))
     end
+    if ns.Config and ns.Config.maintenanceDiagnostics then
+        local full, skipped, incomplete = ns.Config.maintenanceDiagnostics()
+        reportLine(string.format("  Maintenance audit (od /reload): proby pelne %d, pominiete %d, nieukonczone %d", full, skipped, incomplete))
+        -- Always include these rows in compact exports, even below TOP 20.
+        for _, name in ipairs({ "Maintenance total slice", "Maintenance ensure loaded",
+            "Maintenance revalidate keys", "Maintenance revalidate slice",
+            "Config held retry keys", "Config held retry slice", "Config held retry finalize",
+            "Maintenance adopt dispatch" }) do
+            local row = (watch.frames > 0 and watch.operations or perfRows)[name]
+            if row then
+                reportLine(("    %s: %d wywolan, suma %.1fms, max %.2fms"):format(name, row.calls, row.sum, row.max))
+            end
+        end
+    end
     if ns.Config and ns.Config.adoptionDiagnostics then
         local runs, complete, cancelled, unchanged, postponed, accepted = ns.Config.adoptionDiagnostics()
         reportLine(("  Adopt GM: skany %d, zakonczone %d, anulowane %d, pominiete %d, odroczone %d, przejete %d")
@@ -1168,6 +1189,8 @@ local otherQueued = false
 local configQueued = false
 local itemsOnly   = false
 local lightOnly   = false
+local authQueued = false
+local authRequired = false
 
 -- Notifications about peer presence and self-reported statistics must not
 -- trigger a full authorization check of the shared Config database.
@@ -1176,6 +1199,10 @@ function ns.notify(why)
         configQueued = true
     elseif why ~= "stats" and why ~= "peer" then
         otherQueued = true
+        -- Only Store's explicitly classified display-only changes may
+        -- skip a full saved-item authority check. Unknown callers retain
+        -- the conservative behaviour (history doubts, rekeys, etc.).
+        if why ~= "roster-status" then authQueued = true end
     end
 
     if notifyQueued then return end
@@ -1184,7 +1211,8 @@ function ns.notify(why)
         notifyQueued = false
         itemsOnly = not otherQueued
         lightOnly = not otherQueued and not configQueued
-        otherQueued, configQueued = false, false
+        authRequired = authQueued
+        otherQueued, configQueued, authQueued = false, false, false
         if ns.Performance.isWatching() then
             for i, fn in ipairs(listeners) do
                 ns.Performance.call(listenerLabels[i] or ("Notify #" .. i), fn)
@@ -1192,8 +1220,12 @@ function ns.notify(why)
         else
             for _, fn in ipairs(listeners) do fn() end
         end
-        itemsOnly, lightOnly = false, false
+        itemsOnly, lightOnly, authRequired = false, false, false
     end)
+end
+
+function ns.notifiedAuthorizationRequired()
+    return authRequired
 end
 
 --- Is it safe to skip a full Config item-authorization scan this round?

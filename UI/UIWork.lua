@@ -14,7 +14,7 @@ local function run()
     queued = false
     local j = job
     if not j or not ns.UI.isWindowVisible() or ns.UI.currentTab() ~= j.tab or not j.valid() then job = nil; return end
-    deadline = clock() + 8
+    deadline = clock() + (j.tab == "news" and 0.65 or 8)
     local started = ns.Performance.isWatching() and ns.Performance.begin()
     local ok, result = coroutine.resume(j.co)
     ns.Performance.finish("UI "..j.tab.." prepare slice", started)

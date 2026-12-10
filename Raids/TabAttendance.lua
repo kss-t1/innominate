@@ -74,7 +74,7 @@ local VIEWS = {
 local MARK_RANK = { p = 1, l = 2, e = 3, a = 4, n = 5, x = 6 }
 local MARK_TEXT = {
     p = ns.Lkey("Present"), l = ns.Lkey("Late"), e = ns.Lkey("Left early"), a = ns.Lkey("Absent"),
-    n = ns.Lkey("No answer"), x = ns.Lkey("Excused"),
+    n = ns.Lkey("No answer"), x = "Rezerwa",
 }
 local MARK_HEX  = { p = S.hex.ok, l = S.hex.gold, e = S.hex.gold, a = S.hex.olympus, n = S.hex.olympus, x = S.hex.dim }
 local COUNT_ORDER = { "p", "l", "e", "a", "n", "x" }
@@ -83,7 +83,7 @@ local FIXES = { "p", "l", "e", "a", "x" }
 
 local STANDING_TEXT = {
     c = ns.Lkey("Confirmed"), b = ns.Lkey("Bench"), y = ns.Lkey("Coming"), m = ns.Lkey("Tentative"),
-    l = ns.Lkey("Late"), n = ns.Lkey("Can't"),
+    l = ns.Lkey("Late"), n = "Rezerwa",
 }
 
 local ARROW_DOWN = "Interface\\Buttons\\Arrow-Down-Up"
@@ -143,7 +143,7 @@ local TEXT_EN = {
     ADD_NONE        = ns.Lkey("No guild member is called %s."),
     ADD_SEVERAL     = ns.Lkey("%d guild members match %s: %s. Type more of the name."),
     CORRECT_TIP     = ns.Lkey("Click to correct."),
-    COUNTED         = ns.Lkey("Present, late and left early count as there; absent and no answer as not; excused raids don't count."),
+    COUNTED         = ns.Lkey("Obecni, spoznieni, wczesniej wychodzacy i rezerwa licza sie do aktywnosci. Nieobecni i brak odpowiedzi nie."),
 }
 local TEXT = setmetatable({}, {
     __index = function(_, key)
@@ -452,70 +452,59 @@ local function raidDetail(id)
     local ev = ns.Raids.event(id)
     local standings = standingsOf(ev)
 
-    local rows, listed = {}, {}
-    -- Until the raid is finalized, the Planner is the authoritative
-    -- lineup whenever event-linked groups exist. A signup alone must
-    -- not linger on the attendance screen after a player is removed.
-    local groups = (ev and not v.final and ns.EventGroups)
-        and ns.EventGroups.forEvent(ev) or {}
-    if #groups > 0 then
-        local previous={}
-        for _, entry in ipairs(v.players) do
-            previous[bare(entry.player)] = entry
-        end
-        for _, group in ipairs(groups) do
-            for character in pairs(group.group.members or {}) do
-                local player=ns.Alts.playerOf(ns.Store.canonical(character))
-                local k=bare(player)
-                local old=previous[k]
-                if not listed[k] then
-                    listed[k]=true
-                    rows[#rows+1]={player=player,mark=old and old.mark or nil,
-                        auto=old and old.auto or nil,fix=old and old.fix or nil,
-                        first=old and old.first or nil,last=old and old.last or nil,
-                        chars=old and old.chars or {},records=old and old.records or nil,
-                        standing=standings[k],group=group.label}
+    local rows, listed, previous = {}, {}, {}
+    for _,entry in ipairs(v.players or {}) do previous[bare(entry.player)]=entry end
+    local function add(player,old,group,order)
+        local k=bare(player)
+        if listed[k] then return end
+        listed[k]=true
+        old=old or {}
+        rows[#rows+1]={player=player,mark=old.mark,auto=old.auto,fix=old.fix,first=old.first,last=old.last,
+            chars=old.chars or {},records=old.records,standing=standings[k],group=group,groupOrder=order}
+    end
+    local hasActive=false
+    -- Use the same effective roster as the signups tab, including virtual reserve.
+    if ev and not v.final and ns.EventGroups then
+        local roster=ns.EventGroups.roster(ev)
+        for _,group in ipairs(roster.groups) do
+            if not group.reserve then
+                hasActive=true
+                for _,p in ipairs(roster.rows[group.id] or {}) do
+                    add(p.player,previous[bare(p.player)],group.label,group.number)
                 end
             end
         end
-    else
-        -- Finalized raids retain their saved snapshot after the
-        -- temporary groups disappear; an ungrouped event uses signups.
-        for _, entry in ipairs(v.players) do
-            local k = bare(entry.player)
-            listed[k] = true
-            rows[#rows+1]={player=entry.player,mark=entry.mark,auto=entry.auto,
-                fix=entry.fix,first=entry.first,last=entry.last,
-                chars=entry.chars,records=entry.records,
-                standing=standings[k],group=entry.group}
+        for _,p in ipairs(roster.reserve) do
+            add(p.player,previous[bare(p.player)],"Rezerwa",1000)
         end
-        for _, entry in ipairs(v.seenOnly or {}) do
-            local k=bare(entry.player)
-            if not listed[k] then
-                listed[k]=true
-                rows[#rows+1]={player=entry.player,first=entry.first,
-                    last=entry.last,chars=entry.chars,standing=standings[k]}
-            end
+    end
+    -- Keep actual recorded attendees/corrections visible, even when they
+    -- were not selected; never invent absence for waiting signups.
+    for _,entry in ipairs(v.players or {}) do
+        if not listed[bare(entry.player)] then
+            local reserve=entry.group=="Rezerwa" or entry.mark=="x"
+            local group=reserve and "Rezerwa" or (entry.group or (hasActive and "Poza skladem" or "Uczestnicy rajdu"))
+            add(entry.player,entry,group,reserve and 1000 or (hasActive and 900 or 1))
         end
-        if not v.final then
-            for k, st in pairs(standings) do
-                local expected=(st.lane=="c" and not st.cant) or st.lane=="b"
-                    or (st.lane==nil and (st.status=="y" or st.status=="m" or st.status=="l"))
-                if expected and not listed[k] then
-                    listed[k]=true
-                    rows[#rows+1]={player=st.player,chars={},standing=st}
-                end
+    end
+    for _,entry in ipairs(v.seenOnly or {}) do
+        add(entry.player,entry,"Poza skladem",900)
+    end
+    if not v.final and not hasActive then
+        for k,st in pairs(standings) do
+            local expected=(st.lane=="c" and not st.cant) or st.lane=="b"
+                or (st.lane==nil and (st.status=="y" or st.status=="m" or st.status=="l"))
+            if expected and not listed[k] then
+                add(st.player,nil,st.lane=="b" and "Rezerwa" or "Uczestnicy rajdu",st.lane=="b" and 1000 or 1)
             end
         end
     end
-
-    table.sort(rows, function(a, b)
-        local x, y = MARK_RANK[a.mark] or 9, MARK_RANK[b.mark] or 9
-        if x ~= y then
-            return x < y
-        end
-
-        return bare(a.player) < bare(b.player)
+    table.sort(rows,function(a,b)
+        if a.groupOrder~=b.groupOrder then return a.groupOrder<b.groupOrder end
+        if a.group~=b.group then return a.group<b.group end
+        local x,y=MARK_RANK[a.mark] or 9,MARK_RANK[b.mark] or 9
+        if x~=y then return x<y end
+        return bare(a.player)<bare(b.player)
     end)
 
     v.rows = rows
@@ -650,7 +639,7 @@ local function deleteRaid(d)
         local reserve=ns.EventGroups.reserveName(d.event)
         for _,g in ipairs(ns.EventGroups.forEvent(d.event)) do
             local name=g.group.name or ""
-            if name:sub(1,#prefix)==prefix or name==reserve then
+            if ns.EventGroups.parseName(name)==prefix:match("#([0-9a-z]+)") then
                 linked[#linked+1]={id=g.id,expected={t=g.group.t,by=g.group.by},def=false}
             end
         end
@@ -679,7 +668,7 @@ end
 
 local function approveAll(d)
     local id=d.id
-    ns.UI.confirm("Potwierdzic obecnosc wszystkich uczestnikow " .. d.title .. "? Rezerwa i lawka nie sa zaliczane.",function()
+    ns.UI.confirm("Potwierdzic obecnosc wszystkich uczestnikow " .. d.title .. "? Rezerwa zostanie zaliczona jako rezerwa, nie jako fizyczna obecnosc.",function()
         ns.Attendance.markAllPresent(id,function(ok,why)
             done(ok,ok and "Potwierdzono wszystkich uczestnikow (wymaga finalizacji rajdu)." or why)
         end)
@@ -767,7 +756,7 @@ Tab.PLAYER_COLUMNS = PLAYER_COLUMNS
 -- Column headings: keys, translated into the drawn copy at each draw.
 local PLAYER_HEADER_EN = {
     ns.Lkey("Player"), ns.Lkey("Raids"), ns.Lkey("Present"), ns.Lkey("Late"), ns.Lkey("Left early"),
-    ns.Lkey("Absent"), ns.Lkey("No answer"), ns.Lkey("Excused"), "%",
+    ns.Lkey("Absent"), ns.Lkey("No answer"), ns.Lkey("Rezerwa / usp."), "%",
 }
 local PLAYER_HEADER = {}
 
@@ -821,7 +810,7 @@ local function playerTooltip(s, teamName)
         if s.pct then
             addLine(tip, L["There for %d%% of the raids that count."]:format(math.floor(s.pct * 100 + 0.5)), S.colour.gold)
         else
-            addLine(tip, L["Only excused: nothing to count."], S.colour.dim)
+            addLine(tip, "Brak zatwierdzonych rajdow do rozliczenia.", S.colour.dim)
         end
         addLine(tip, TEXT.COUNTED, S.colour.dim, true)
     end
@@ -1386,7 +1375,13 @@ local function drawDetail(pane, d, r, state)
 
     local me = bare(ns.Alts.myPlayer() or "")
     local rows = { { header = true, cells = translated({}, ROSTER_HEADER_EN) } }
+    local section
     for _, entry in ipairs(d.rows) do
+        local name=entry.group or "Uczestnicy rajdu"
+        if section~=name then
+            section=name
+            rows[#rows+1]={header=true,cells={name}}
+        end
         rows[#rows + 1] = rosterRow(entry, d, manage, me, list.frame)
     end
     if #d.rows == 0 then
@@ -1888,13 +1883,10 @@ local function build(pane)
     end)
 end
 
--- Something changed: worked out again, and drawn again if on screen (the
--- window's own refresh ran before this, with what it had).
+-- Invalidate first; the main UI redraws the active subpage once after
+-- all change listeners. Hidden attendance does not redraw.
 ns.onChange(function()
     forget()
-    if ns.UI.currentTab() == "attendance" and shown and shown:IsShown() then
-        redraw()
-    end
 end)
 
 -- ---------------------------------------------------------------------

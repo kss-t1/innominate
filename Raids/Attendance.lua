@@ -29,7 +29,7 @@
   character seen is credited to the player whose signup brings it, else
   to its main (Alts.playerOf).
 
-    x  excused: on the Bench
+    x  reserve credit: on the Bench (legacy excused mark)
     p  present: first seen within 15 minutes of coverage starting
     l  late: first seen after that
     e  left early: last seen more than 15 minutes before coverage ended
@@ -42,7 +42,7 @@
   (a correction wins; Clear removes it). A correction before any F makes
   a non-final one. Finalizing is by hand, once the raid is over.
 
-  Attendance.summary's pct = (p + l + e) / (finalized raids - excused).
+  Attendance.summary's pct = (p + l + e + x) / finalized raids; x is reserve credit.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
@@ -741,9 +741,7 @@ local function derive(e, signups, places, recs)
 
     local players = {}
     for k, s in pairs(bySignup) do
-        if s.item.status ~= "n" then
-            players[k] = s.player
-        end
+        if not ns.Raids.isWithdrawn(s.item) then players[k] = s.player end
     end
     for k, p in pairs(byPlace) do
         if p.item.lane == "c" or p.item.lane == "b" then
@@ -754,8 +752,9 @@ local function derive(e, signups, places, recs)
         players[k] = p.player
     end
     -- Include members manually assigned in the Planner, even if they
-    -- never used raid signups. The special reserve is excused, not absent.
-    local eventGroups = ns.EventGroups and ns.EventGroups.players(e) or {}
+    -- never used raid signups. The special reserve gets reserve credit, not physical presence.
+    local eventGroups, hasActiveGroup = {}, false
+    if ns.EventGroups then eventGroups,hasActiveGroup=ns.EventGroups.players(e) end
     for k, p in pairs(eventGroups) do
         players[k] = p.player
     end
@@ -766,9 +765,11 @@ local function derive(e, signups, places, recs)
         local lane = place and place.item.lane or nil
         local status = s and s.item.status or nil
         local mark
-        if (eventGroups[k] and eventGroups[k].reserve) or lane == "b" then
-            mark = "x"
-        elseif saw then
+        local withdrawn = s and ns.Raids.isWithdrawn(s.item)
+        local explicitlyCleared = lane=="-" and (not s or place.item.t>=s.item.t)
+        local reserve = not withdrawn and ((eventGroups[k] and eventGroups[k].reserve) or
+            (not eventGroups[k] and (lane == "b" or (status == "n" and lane ~= "c" and not explicitlyCleared))))
+        if saw and coverFirst and coverLast then
             if saw.last < coverLast - NEAR_END then
                 mark = "e"
             elseif saw.first <= math.max(0, coverFirst) + NEAR_START then
@@ -776,8 +777,10 @@ local function derive(e, signups, places, recs)
             else
                 mark = "l"
             end
-        elseif enough and (eventGroups[k] or lane == "c" or status == "y" or status == "l")
-            and not (status == "n" and s.item.t < at) then
+        elseif reserve then
+            mark = "x"
+        elseif enough and not withdrawn and (eventGroups[k] or (not hasActiveGroup and not explicitlyCleared and (lane == "c" or status == "y" or status == "l")))
+            and not (status == "n" and not eventGroups[k] and lane ~= "c") then
             mark = "a"
         end
 
@@ -788,13 +791,13 @@ local function derive(e, signups, places, recs)
             rows[k] = {
                 player = player, mark = mark, first = saw and saw.first, last = saw and saw.last,
                 chars = saw and saw.chars or {}, status = status, lane = lane,
-                group = eventGroups[k] and eventGroups[k].group,
+                group = reserve and "Rezerwa" or (eventGroups[k] and eventGroups[k].group),
             }
         end
     end
 
     -- A team's members who never answered, never came.
-    if e.team and enough then
+    if e.team and enough and not hasActiveGroup then
         for _, m in ipairs(Store.groupMembers(e.team)) do
             local player = Alts.playerOf(m.name)
             local k = bare(player)
@@ -997,10 +1000,10 @@ function Attendance.summary(opts)
     for _, s in pairs(byPlayer) do
         -- Everyone is measured against the same set of finalized raids.
         -- Example: two guild raids, present at both = 100%; one = 50%.
-        -- Explicitly excused raids remain outside a player's denominator.
-        local counted = totalFinalized - s.x
+        -- The legacy x mark now credits reserve, as a distinct activity.
+        local counted = totalFinalized
         s.totalEvents = totalFinalized
-        s.pct = counted > 0 and (s.p + s.l + s.e) / counted or nil
+        s.pct = counted > 0 and (s.p + s.l + s.e + s.x) / counted or nil
         out[#out + 1] = s
     end
     table.sort(out, function(a, b)
@@ -1177,60 +1180,54 @@ end
 --- "Mark all confirmed present": everyone on Confirmed who can come, one
 --- change. cb(ok, why).
 -- Explicit mass approval. Includes confirmed, current raid groups and
--- signed players coming/late, never reserve/bench or declined players.
+-- signed players coming/late and reserve/bench as a separate credit.
 -- Every mark is a correction: it only counts in statistics after finalizing.
 function Attendance.markAllPresent(id, cb)
     cb = cb or noop
     local ev = ns.Raids.event(id)
     if not ev then return fail(cb, Attendance.NO_EVENT) end
-    local marks, excluded = {}, {}
-    for _,entry in ipairs(ev.lineup.b or {}) do
-        excluded[bare(ns.Alts.playerOf(entry.player))] = true
-    end
-    local groups = ns.EventGroups and ns.EventGroups.players(ev) or {}
-    local assignedGroups = ns.EventGroups and ns.EventGroups.forEvent(ev) or {}
-    if #assignedGroups > 0 then
-        -- With linked Planner groups, that exact roster is the source
-        -- of the mass-confirmation list, not older signups/bench places.
-        for _,player in pairs(groups) do
-            if not player.reserve then marks[player.player] = "p" end
-        end
-    else
-        for _,entry in ipairs(ev.lineup.c or {}) do
-            if not entry.cant then marks[entry.player] = "p" end
-        end
-        for _,status in ipairs({ "y", "l" }) do
-            for _,entry in ipairs(ev.signups[status] or {}) do
-                marks[entry.player] = "p"
+    local marks = {}
+    local roster = ns.EventGroups.roster(ev)
+    for _,g in ipairs(roster.groups) do
+        if not g.reserve then
+            for _,p in ipairs(roster.rows[g.id] or {}) do
+                if not p.cant then marks[p.player]="p" end
             end
         end
-        for _,entry in ipairs(ev.lineup.b or {}) do
-            excluded[bare(ns.Alts.playerOf(entry.player))] = true
+    end
+    if #roster.groups == 0 then
+        for _,p in ipairs(ev.lineup.c or {}) do if not p.cant then marks[p.player]="p" end end
+        for _,status in ipairs({"y","l"}) do
+            for _,p in ipairs(ev.signups[status] or {}) do marks[p.player]="p" end
         end
-        for name in pairs(marks) do
-            if excluded[bare(ns.Alts.playerOf(name))] then marks[name] = nil end
-        end
+    end
+    local existing = Attendance.forEvent(id)
+    local old = {}
+    for _,p in ipairs(existing and existing.players or {}) do old[bare(p.player)] = p.mark end
+    for _,p in ipairs(roster.reserve) do
+        local mark=old[bare(p.player)]
+        if mark ~= "p" and mark ~= "l" and mark ~= "e" then marks[p.player]="x" end
     end
     if not next(marks) then return fail(cb,"Brak uczestnikow do potwierdzenia.") end
     return Attendance.markMany(id, marks, cb)
 end
 
 function Attendance.markConfirmedPresent(id, cb)
-    cb = cb or noop
-
-    local ev = ns.Raids.event(id)
-    if not ev then
-        return fail(cb, Attendance.NO_EVENT)
-    end
-
-    local marks = {}
-    for _, entry in ipairs(ev.lineup.c) do
-        if not entry.cant then
-            marks[entry.player] = "p"
+    cb=cb or noop
+    local ev=ns.Raids.event(id)
+    if not ev then return fail(cb,Attendance.NO_EVENT) end
+    local marks,hasActive={},false
+    local roster=ns.EventGroups.roster(ev)
+    for _,g in ipairs(roster.groups) do
+        if not g.reserve then
+            hasActive=true
+            for _,p in ipairs(roster.rows[g.id] or {}) do if not p.cant then marks[p.player]="p" end end
         end
     end
-
-    return Attendance.markMany(id, marks, cb)
+    if not hasActive then
+        for _,p in ipairs(ev.lineup.c or {}) do if not p.cant then marks[p.player]="p" end end
+    end
+    return Attendance.markMany(id,marks,cb)
 end
 
 --- Finalize event id: the marks derived now become its final's, every

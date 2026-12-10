@@ -596,21 +596,24 @@ function B.rename(id, name)
     end
 
     name = ns.Store.cleanGroupName(name, id)
-    local previous = g.name or ""
-    local token, ending = previous:match("#([0-9a-z]+)(%s*/%s*Grupa%s+%d+)$")
-    local reserve = not token and previous:match("#([0-9a-z]+)%s*/%s*Rezerwa$")
-    if token then
-        local prefix = name:match("^(.-)%s*/%s*Grupa%s+%d+$") or name
-        local suffix = "#" .. token .. ending
-        -- 24 visible characters in the shared store's cleanGroupName.
-        g.name = ns.Store.cleanGroupName(prefix:sub(1, math.max(1,24-#suffix)) .. suffix, id)
-    elseif reserve then
-        local prefix = name:match("^(.-)%s*/%s*Rezerwa$") or name
-        local suffix = "#" .. reserve .. " / Rezerwa"
-        g.name = ns.Store.cleanGroupName(prefix:sub(1, math.max(1,24-#suffix)) .. suffix, id)
-    else
-        g.name = name
+    local previous=g.name or ""
+    local tag=ns.EventGroups.parseName(previous)
+    if not tag then
+        -- Convert an old untagged linked group before renaming it.
+        local matches={}
+        for _,ev in ipairs(ns.Raids.events({past=false})) do
+            for _,entry in ipairs(ns.EventGroups.forEvent(ev)) do
+                if entry.id==id then matches[#matches+1]={ev=ev,entry=entry} end
+            end
+        end
+        if #matches==1 then
+            local match=matches[1]
+            local prefix=ns.EventGroups.prefix(match.ev)
+            local eventTag=prefix:match("#([0-9a-z]+)")
+            previous=ns.EventGroups.linkedName(eventTag,match.entry.number,ns.EventGroups.displayName(previous))
+        elseif #matches>1 then return false end
     end
+    g.name=ns.EventGroups.renameName(previous,name)
 
     return true
 end
@@ -1440,7 +1443,11 @@ local function drawFields(ed, g)
     end
 
     if not ed.name.focused then
-        ed.name:SetText(ns.EventGroups.displayName(g.name))
+        local tag,n=ns.EventGroups.parseName(g.name)
+        local label=ns.EventGroups.displayName(g.name)
+        local limit=tag and (24-#("#"..tag..(n==999 and "/r" or ("/g"..n)))-(n~=999 and 3 or 0)) or 24
+        ed.name:SetMaxLetters(math.max(limit,#label))
+        ed.name:SetText(label)
     end
     if not ed.size.focused then
         ed.size:SetText(("%d"):format(g.size))

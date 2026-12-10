@@ -1081,6 +1081,14 @@ local function normalize(key, raw, wire)
             end
 
             local status, role = raw.status, raw.role
+            -- Preserve the existing N wire format: OS is a reserved suffix
+            -- of the note. Older clients can still read the signup.
+            local note = clean(raw.note, Raid.SIGNUP_NOTE)
+            local tagged = note:match("%(OS:([THD])%)$")
+            if tagged then note = note:gsub("%s*%(OS:[THD]%)$", "") end
+            local offRole = raw.offRole or tagged
+            if offRole and not ROLES[offRole] then return nil end
+            if offRole and #note > Raid.SIGNUP_NOTE - 7 then return nil end
             local signed = raw.signed ~= nil and tonumber(raw.signed) or nil
             local bring = (raw.bring == nil or site) and char or raw.bring
             if not Raid.STATUS[status] or (role ~= nil and not ROLES[role]) or not (validName(bring) or bring == char)
@@ -1093,8 +1101,8 @@ local function normalize(key, raw, wire)
             end
 
             return {
-                id = which, char = char, at = at, signed = signed, status = status, role = role,
-                bring = bring, note = clean(raw.note, Raid.SIGNUP_NOTE), via = site and "site" or nil, t = t, by = raw.by,
+                id = which, char = char, at = at, signed = signed, status = status, role = role, offRole = offRole,
+                bring = bring, note = note, via = site and "site" or nil, t = t, by = raw.by,
             }
         end
 
@@ -1254,7 +1262,7 @@ function Raid.encodeRaid(kind, item, t, by, nm)
         return table.concat({ "N", item.id, t, signed, item.status,
             item.role or "-", ("%d"):format(item.at - created),
             item.signed and ("%d"):format(item.t - item.signed) or "-", item.bring == item.char and "-" or nm(item.bring),
-            item.note or "" }, ",")
+            (item.note or "") .. (item.offRole and ((item.note and item.note ~= "" and " " or "") .. "(OS:" .. item.offRole .. ")") or "") }, ",")
     end
 
     if kind == "M" then
@@ -2215,7 +2223,7 @@ local function decodeItem(text)
 
         return key, normalize(key, { t = t, by = by, role = role ~= "-" and role or nil }, true)
     elseif kind == "G" then
-        local id, t, by, tail = rest:match("^([1-9]),(%d+),([^,]+),(.+)$")
+        local id, t, by, tail = rest:match("^([1-9]%d*),(%d+),([^,]+),(.+)$")
         if not id then
             return nil
         end
@@ -3532,35 +3540,67 @@ end
 local changed
 local function revalidate()
     local Store, me = ns.Store, ns.me()
-    if #Store.members() == 0 or not me or not Store.member(me) or Store.isGM(me) then
-        return
+    if #Store.members() == 0 or not me or not Store.member(me) then
+        return false -- never cache an audit before our own roster read
     end
+    if Store.isGM(me) then return true end -- GM adoption retains its own path
 
-    local any = false
-    -- Perms first: they decide who may author the rest.
-    local keys = sortedKeys(items)
+    local source, guild = items, loadedFor
+    local auth = Store.authorizationRevision()
+    local perms = items[PERMS]
+    local keys, dirty = {}, nil
+    local started = ns.Performance.begin()
+    -- Same order as before, but only one sort; put PERMS first.
+    for key in pairs(source) do keys[#keys + 1] = key end
     table.sort(keys, function(a, b)
-        if (a == PERMS) ~= (b == PERMS) then
-            return a == PERMS
-        end
-
+        if (a == PERMS) ~= (b == PERMS) then return a == PERMS end
         return a < b
     end)
+    ns.Performance.finish("Maintenance revalidate keys", started)
 
-    for _, key in ipairs(keys) do
+    local function flush()
+        if dirty then
+            changed(dirty)
+            dirty = nil
+        end
+    end
+    local function stable()
+        return items == source and loadedFor == guild and ns.guildKey() == guild
+            and ns.me() == me and Store.authorizationRevision() == auth
+            and items[PERMS] == perms
+    end
+    local slice = ns.Performance.begin()
+    local visited = 0
+    for i, key in ipairs(keys) do
+        -- Re-read the current value, never remove a stale captured copy.
         local item = items[key]
         if item and not mayAuthor(key, item.by, item) then
             items[key] = nil
             invalidate()
             hold(key, item, "saved")
             stats.setAside = (stats.setAside or 0) + 1
-            any = true
+            dirty = dirty or {}
+            dirty[#dirty + 1] = { key = key }
+            if key == PERMS then perms = nil end
+        end
+        visited = visited + 1
+        if i < #keys and Raid.maySlice() and
+            (visited >= 16 or Raid.syncClockMs() - slice >= 0.55) then
+            -- Publish only actual changes, before yielding. The same retag
+            -- rules used for incoming records apply to removed records.
+            flush()
+            ns.Performance.finish("Maintenance revalidate slice", slice)
+            coroutine.yield()
+            if not stable() then
+                Raid.performanceFull = true
+                return false
+            end
+            slice, visited = ns.Performance.begin(), 0
         end
     end
-
-    if any then
-        changed()
-    end
+    flush()
+    ns.Performance.finish("Maintenance revalidate slice", slice)
+    return true
 end
 
 --- After items changed: the derived views, Store's tags, the window.
@@ -3609,7 +3649,10 @@ local function retryHeld()
     while again do
         again = false
 
-        for _, oldKey in ipairs(sortedKeys(held)) do
+        local sortStarted = ns.Performance.begin()
+        local heldKeys = sortedKeys(held)
+        ns.Performance.finish("Config held retry keys", sortStarted)
+        for _, oldKey in ipairs(heldKeys) do
             local h = held[oldKey]
             local key = oldKey
             if h then
@@ -3659,12 +3702,14 @@ local function retryHeld()
     end
     ns.Performance.finish("Config held retry slice", sliceStart)
 
+    local finalizeStarted = ns.Performance.begin()
     if any then
         changed(events)
     end
 
     tell(events)
     Raid.tellReset()
+    ns.Performance.finish("Config held retry finalize", finalizeStarted)
 end
 
 -- ---------------------------------------------------------------------
@@ -5184,6 +5229,14 @@ function Raid.groupChange(id, def, expected, me)
     end
 
     local current = items[key]
+    local function isReserveGroup(name)
+        return type(name) == "string" and (name:match("%s*/%s*Rezerwa$") ~= nil
+            or name:match("#[0-9a-z]+/r$") ~= nil)
+    end
+    if (isReserveGroup(current and current.name) or isReserveGroup(type(def)=="table" and def.name))
+        and ns.Raids and not ns.Raids.canManageReserve() then
+        return nil, "Tylko Opiekun lub Rada moze zmieniac rezerwe."
+    end
     if not stillAsSeen(current, expected) then
         return nil, L[expected == false and TAKEN or CHANGED]:format(id)
     end
@@ -5215,9 +5268,13 @@ function Raid.groupChange(id, def, expected, me)
             return nil, TOO_MANY
         end
 
+        local groupName = def.name
+        if ns.EventGroups and ns.EventGroups.prepareGroupName then
+            groupName = ns.EventGroups.prepareGroupName(groupName, members, current, def.raidLeader)
+        end
         item = {
             id      = id,
-            name    = ns.Store.cleanGroupName(def.name, id),
+            name    = ns.Store.cleanGroupName(groupName, id),
             size    = size,
             visible = def.visible and true or false,
             members = members,
@@ -5810,6 +5867,20 @@ end
 --- it, with what is ours to fill in (Config.putMany says what), checked
 --- as a receiver checks it; or nil and why. nil and nothing when it is
 --- what we hold already (by an author who still passes): nothing to send.
+function Raid.signupLock(e)
+    return e and type(e.note)=="string" and e.note:find("RAIDLOCK1",1,true) ~= nil or false
+end
+
+function Raid.signupBody(note)
+    return (tostring(note or ""):gsub("%s*%(SR:%d+:%d+%)", "")):match("^%s*(.-)%s*$") or ""
+end
+
+function Raid.sameSignupExceptLoot(a,b)
+    return a and b and a.status==b.status and a.role==b.role and a.offRole==b.offRole
+        and a.bring==b.bring and a.at==b.at and a.via==b.via
+        and Raid.signupBody(a.note)==Raid.signupBody(b.note)
+end
+
 function Raid.prepare(key, raw, me)
     local kind, which = keyKind(key)
     if Raid.More.KINDS[kind] then
@@ -5839,6 +5910,9 @@ function Raid.prepare(key, raw, me)
     local created = Raid.OF_EVENT[kind] and idParts(which)
     if created and t < created then
         t = created
+    end
+    if kind=="M" and raw.lane=="-" and tonumber(raw.reserveResetAt) then
+        t=math.max(t,math.floor(tonumber(raw.reserveResetAt)))
     end
     item.t, item.by = t, me
 
@@ -5883,6 +5957,16 @@ function Raid.prepare(key, raw, me)
         return nil, Raid.GONE_ITEM
     end
 
+    -- Signup lock is independent of SoftRes. Existing signups may change only loot tags.
+    if kind == "N" and Raid.signupLock(items[Raid.eventKey(which)])
+        and not Raid.sameSignupExceptLoot(current, norm) then
+        return nil, "Zapisy zamkniete przez GM."
+    end
+    if kind == "E" and not norm.removed and Raid.signupLock(current) ~= Raid.signupLock(norm)
+        and not ns.Store.isGM(me) then
+        return nil, "Tylko GM moze zmienic blokade zapisow."
+    end
+
     -- A player's own signup is never replaced by one imported
     -- for them: no client would take it (newer).
     if norm.via and current and not current.via then
@@ -5897,7 +5981,7 @@ function Raid.prepare(key, raw, me)
         local same = encodeItem(key, norm) == encodeItem(key, current)
         norm.t, norm.by = mineT, mineBy
 
-        if same then
+        if same and not (kind=="M" and raw.lane=="-" and tonumber(raw.reserveResetAt) and current.t < tonumber(raw.reserveResetAt)) then
             return nil
         end
     end
@@ -6037,6 +6121,35 @@ function Raid.putAll(list, cb, sendOpts)
     end
     cb(true)
 
+    return true
+end
+
+-- Atomically update physical reserve membership and its M records.
+-- Both are ordinary existing wire items; no new message type or timer.
+function Config.clearRaidReserve(groups,places)
+    ensureLoaded()
+    local me=ns.me()
+    if not ns.Store.member(me) then return false,NOT_ON_ROSTER end
+    local changes,seen={},{}
+    for _,w in ipairs(groups or {}) do
+        if seen[w.id] then return false,Raid.TWICE end
+        seen[w.id]=true
+        local change,why=Raid.groupChange(w.id,w.def,w.expected,me)
+        if not change then return false,why end
+        if type(change)=="table" then changes[#changes+1]=change end
+    end
+    seen={}
+    for _,entry in ipairs(places or {}) do
+        local key,raw=entry[1],entry[2]
+        if type(key)~="string" or keyKind(key)~="M" or type(raw)~="table" or raw.lane~="-" or seen[key] then
+            return false,Raid.BAD_ITEM
+        end
+        seen[key]=true
+        local item,why=Raid.prepare(key,raw,me)
+        if why then return false,why end
+        if item then changes[#changes+1]={key=key,item=item} end
+    end
+    if #changes>0 then commit(changes) end
     return true
 end
 
@@ -6525,23 +6638,38 @@ end)
 -- item's author may now check out, and on the GM's client an item's
 -- author may no longer.
 --
--- A round for item changes alone (ns.notifiedItemsOnly) skips
--- the check of every item's author when the copy, the perms and we are
--- the same as at the last check: what came since was checked as it came
--- in, and only the perms among the items decide who may author the
--- rest. The roster, the rank history and our rights notify plainly, and
--- check everything again. (It made 0.7 to 3 MB of garbage per round.)
+-- Ordinary item and proven display-only roster changes do not require
+-- another saved-item audit if identity, database, permissions and rank
+-- history revision are unchanged. Unclassified notifications remain
+-- conservative. Held retries and GM adoption still run as before.
 Raid.checkedFor = {}
+Raid.maintenanceMetrics = { full = 0, skipped = 0, incomplete = 0 }
+function Config.maintenanceDiagnostics()
+    local m = Raid.maintenanceMetrics
+    return m.full, m.skipped, m.incomplete
+end
 function Raid.performanceMaintenance(full)
+    local started = ns.Performance.begin()
     ensureLoaded()
-    local c = Raid.checkedFor
+    ns.Performance.finish("Maintenance ensure loaded", started)
+    local c, m = Raid.checkedFor, Raid.maintenanceMetrics
+    local auth = ns.Store.authorizationRevision()
     if full or c.items ~= items or c.perms ~= items[PERMS]
-        or c.loaded ~= loadedFor or c.me ~= ns.me() then
-        revalidate()
-        c.items, c.perms, c.loaded, c.me = items, items[PERMS], loadedFor, ns.me()
+        or c.loaded ~= loadedFor or c.me ~= ns.me() or c.auth ~= auth then
+        m.full = m.full + 1
+        if revalidate() then
+            c.items, c.perms, c.loaded, c.me, c.auth = items, items[PERMS], loadedFor, ns.me(), auth
+        else
+            m.incomplete = m.incomplete + 1
+        end
+    else
+        m.skipped = m.skipped + 1
     end
+    -- retryHeld already yields, so never time across the whole coroutine.
     retryHeld()
+    started = ns.Performance.begin()
     adoptOrphans()
+    ns.Performance.finish("Maintenance adopt dispatch", started)
 end
 Raid.maintenancePending = false
 Raid.maintenanceWorker = nil
@@ -6563,7 +6691,9 @@ function Raid.runMaintenanceSlice()
     if ns.Performance.inCombat() then
         Raid.combatFlow.maintenance = Raid.combatFlow.maintenance + 1
     end
+    local started = ns.Performance.begin()
     local ok, err = coroutine.resume(Raid.maintenanceWorker)
+    ns.Performance.finish("Maintenance total slice", started)
     if not ok then
         local handler = geterrorhandler and geterrorhandler()
         if handler then handler(err) end
@@ -6578,7 +6708,7 @@ function Raid.runMaintenanceSlice()
             Raid.maintenancePending = false
         end
     else
-        -- retryHeld() yields on record boundaries. Keep the coroutine in
+        -- Revalidation and held retry yield on record boundaries. Keep the coroutine in
         -- the same Smooth Sync lane, not a new always-on timer.
         Raid.scheduleSync(Raid.runMaintenanceSlice, "maintenance")
     end
@@ -6586,7 +6716,8 @@ end
 ns.onChange(function()
     -- Presence-only notifications require no Config audit.
     if ns.notifiedLightOnly and ns.notifiedLightOnly() then return end
-    Raid.performanceFull = (Raid.performanceFull == true) or not ns.notifiedItemsOnly()
+    local full = ns.notifiedAuthorizationRequired()
+    Raid.performanceFull = (Raid.performanceFull == true) or full
     -- Coalesce even outside combat; perform one maintenance pass
     -- in the existing Smooth Sync scheduler. There is no combat gate or
     -- special catch-up after combat ends.

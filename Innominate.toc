@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: INNOMINATE |cff73e285Zakon Bezimiennych|r
-## Notes: INNOMINATE 1.11.15 - Roster allocation reduction, targeted alt lookup and historical sync slice isolation.
+## Notes: INNOMINATE 1.11.46 - Manual cross-event reserve cleanup and GM signup lock.
 ## Notes-plPL: INNOMINATE. Lista czlonkow, rozbudowane Moje postacie, sprawdzanie altow w rankingach.
 ## Author: Malietho Solin
-## Version: 1.11.15
+## Version: 1.11.46
 ## X-Website: https://www.innominate.eu
 ## SavedVariables: ForeverGuildDB
 ## IconTexture: Interface\AddOns\Innominate\Assets\PhoenixIcon.tga
@@ -21,6 +21,7 @@ Core\Store.lua
 Core\Comms.lua
 Core\Config.lua
 Core\Time.lua
+Core\Json.lua
 Data\DataDungeons.lua
 Data\DataRecipes.lua
 Core\Alts.lua
@@ -46,6 +47,7 @@ Guild\Recruitment.lua
 UI\DragDrop.lua
 Guild\TabRoster.lua
 UI\UIWork.lua
+Guild\TabNews.lua
 Guild\TabStatistics.lua
 Guild\TabRules.lua
 Raids\TabBossProgress.lua
