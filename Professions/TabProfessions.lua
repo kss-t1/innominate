@@ -1523,12 +1523,9 @@ local function build(pane)
     end)
 end
 
--- Something changed: worked out again, and drawn again if on screen.
+-- The main UI redraw is deferred until all change listeners have run.
 ns.onChange(function()
-    forget()
-    if ns.UI.currentTab() == "professions" then
-        redraw()
-    end
+    if next(cache) then forget() end
 end)
 
 -- The item names the client was asked for come later, often hundreds at

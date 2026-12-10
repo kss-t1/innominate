@@ -557,6 +557,7 @@ local function build(pane)
         "Wybierz tryb LFG lub LFM u gory.",
         "Wszystkie zaznaczone trafia do jednej wiadomosci.",
         "Brak wyszukiwania, list kolejek i automatycznych ogloszen.",
+        "Wspolny cooldown ogloszen: 30 sekund.",
     })
     pane.announceGuild:SetScript("OnClick", function(self)
         if not ns.myGuild() then ns.print("Nie jestes w gildii.", ns.C.warn); return end
@@ -578,11 +579,8 @@ local function build(pane)
                 syncNeeds(pane)
                 return
             end
-            if type(SendChatMessage) == "function" then
-                SendChatMessage(msg, "GUILD")
-            else
-                ns.print("Wysylanie ogloszen jest niedostepne.", ns.C.warn)
-            end
+            local ok, reason = GF.announceGuild(msg)
+            if not ok then ns.print(reason, ns.C.warn) end
         end
         send(pane.mode)
 

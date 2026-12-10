@@ -648,12 +648,16 @@ local function readRoster(secondLook)
             ns.Performance.finish("Roster activity", activityStart)
         end
         local startHistory = ns.Performance.begin()
-        if noteRanks(byName, byGUID, rows.present) then
+        local rankChanged, authRisk = noteRanks(byName, byGUID, rows.present)
+        if rankChanged then
             changed = true
             authRevision = authRevision + 1
         end
         ns.Performance.finish("Roster rank history", startHistory)
-        if changed then rosterRevision = rosterRevision + 1; ns.notify() end
+        if changed then
+            rosterRevision = rosterRevision + 1
+            ns.notify((rankChanged or authRisk) and "authorization" or "roster-status")
+        end
         return
     end
 
@@ -815,7 +819,7 @@ local function readRoster(secondLook)
 
     if changed then
         rosterRevision = rosterRevision + 1
-        ns.notify()
+        ns.notify() -- full rebuild: preserve conservative authority audit
     end
 end
 
@@ -1806,12 +1810,15 @@ noteRanks = function(map, before, present)
     local h = history()
     local now = math.floor(ns.now())
     local told, any, doubt = {}, false, false
+    -- Rank evidence can settle without emitting a rank-change record.
+    local authRisk = next(heardOf) ~= nil
 
     -- Someone this history has no entry for, though our last read this
     -- session had them (the history began afresh since: a new saved
     -- table): that read is where their entry starts.
     for guid, was in pairs(lastNoted and before or {}) do
         if not h.members[guid] and was.rankIndex then
+            authRisk = true
             h.members[guid] = { name = ns.fullName(was.name), r = was.rankIndex, seen = lastNoted, first = lastNoted, ch = {} }
             nameIndex = nil
         end
@@ -1877,11 +1884,13 @@ noteRanks = function(map, before, present)
                 rankWireNames[m] = wire
             end
             if not e then
+                authRisk = true
                 h.members[m.guid] = { name = wire, r = m.rankIndex, seen = now, first = now, ch = {} }
                 heardOf[m.guid] = nil
                 nameIndex = nil
             else
                 if e.name ~= wire then
+                    authRisk = true
                     e.name = wire
                     nameIndex = nil
                 end
@@ -1946,7 +1955,7 @@ noteRanks = function(map, before, present)
         end)
     end
 
-    return any
+    return any, authRisk
 end
 
 --- Our place among the clients online that keep the history (their

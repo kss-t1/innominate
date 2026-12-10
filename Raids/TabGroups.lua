@@ -26,11 +26,12 @@ local S = ns.Skin
 -- the title's 280 px still hold.
 local COLUMNS = {
     S.ROLE_COLUMN,
-    { width = 164 },
+    { width = 258 },
     { width = 32, justify = "CENTER" },
-    { width = 62 },
-    { width = 54, justify = "CENTER" }, -- INNOMINATE GS
-    { width = 67, justify = "CENTER" }, -- Frekwencja (90 dni)
+    { width = 58, justify = "CENTER" },
+    { width = 96 }, -- Ranga gildyjna
+    { width = 50, justify = "CENTER" }, -- INNOMINATE GS
+    { width = 60, justify = "CENTER" }, -- Frekwencja (90 dni)
     { fill = true, justify = "RIGHT" },
 }
 
@@ -110,11 +111,29 @@ local function altLines(tip, name)
     end
 end
 
+-- Use the role selected for this raid, not the guild role, when known.
+local function displayRole(m)
+    if m.raidSignup then return m.raidRole end
+    return m.tag and m.tag.role
+end
+
+local roleOrder = { T=1, H=2, D=3 }
+local function memberOrder(a, b)
+    if not not a.raidLeader ~= not not b.raidLeader then
+        return not not a.raidLeader
+    end
+    local ar, br = roleOrder[displayRole(a)] or 4, roleOrder[displayRole(b)] or 4
+    if ar ~= br then return ar < br end
+    local an, bn = folded(a.name), folded(b.name)
+    if an ~= bn then return an < bn end
+    return a.name < b.name
+end
+
 --- { T, H, D, none } counts for a team's members.
 local function roleCounts(members)
     local n = { T = 0, H = 0, D = 0, none = 0 }
     for _, m in ipairs(members) do
-        local role = m.tag and m.tag.role
+        local role = displayRole(m)
         if role == "T" or role == "H" or role == "D" then
             n[role] = n[role] + 1
         else
@@ -123,6 +142,69 @@ local function roleCounts(members)
     end
 
     return n
+end
+
+local function raidMemberKey(name)
+    local canonical = ns.Store.canonical(name) or name
+    local player = ns.Alts.playerOf(canonical) or canonical
+    return ns.Realms.key(player)
+end
+
+local function eventRoleMaps()
+    local out,reserves,titles={},{},{}
+    if not (ns.Raids and ns.Raids.events and ns.EventGroups and ns.EventGroups.roster) then return out,reserves,titles end
+    for _,ev in ipairs(ns.Raids.events({all=true})) do
+        if ev.state~="cancelled" then
+            local roster=ns.EventGroups.roster(ev)
+            for _,group in ipairs(roster.groups) do
+                local groupId=group.id
+                if not group.reserve then
+                    out[groupId]=out[groupId] or {}
+                    titles[groupId]=ev.title.." / "..group.label
+                    for _,row in ipairs(roster.rows[groupId] or {}) do
+                        out[groupId][raidMemberKey(row.player)]={role=row.role,offRole=row.offRole,leader=row.raidLeader,eventId=ev.id,groupId=groupId}
+                    end
+                end
+            end
+            if #roster.reserve>0 then
+                local members={}
+                for _,row in ipairs(roster.reserve) do
+                    local m=ns.Store.member(row.signup and row.signup.bring or row.player) or ns.Store.member(row.player)
+                    if m then
+                        local copy={}; for k,v in pairs(m) do copy[k]=v end
+                        copy.raidRole=row.role; copy.raidOffRole=row.offRole; copy.raidSignup=true
+                        members[#members+1]=copy
+                    end
+                end
+                if #members>0 then reserves[#reserves+1]={name=ev.title.." / Rezerwa",members=members} end
+            end
+        end
+    end
+    return out,reserves,titles
+end
+
+local function applyRaidRoles(members, roleMap)
+    if not roleMap then return members end
+    local out = {}
+    for i, m in ipairs(members) do
+        local copy = {}
+        for k, v in pairs(m) do copy[k] = v end
+        local info = roleMap[raidMemberKey(m.name)]
+        if info then
+            copy.raidRole = info.role
+            copy.raidOffRole = info.offRole
+            copy.raidSignup=true; copy.raidLeader=info.leader; copy.raidEventId=info.eventId; copy.raidGroupId=info.groupId
+        end
+        out[i] = copy
+    end
+    return out
+end
+
+local function raidSpecText(mainRole, offRole)
+    local parts = {}
+    if mainRole then parts[#parts + 1] = S.roleIcon(mainRole) end
+    if offRole then parts[#parts + 1] = "OS "..S.roleIcon(offRole) end
+    return #parts > 0 and table.concat(parts, " ") or (S.hex.dim .. "—|r")
 end
 
 --- "20/20 · Tanks 2 · Healers 5 · DPS 13", the fill in red past the size,
@@ -147,7 +229,7 @@ end
 --- cell can still lose its end.
 local function headerTooltip(g, members, known, canBuild)
     return function(tip)
-        tip:AddLine(ns.EventGroups.displayName(g.name), S.colour.gold[1], S.colour.gold[2], S.colour.gold[3])
+        tip:AddLine((g.displayTitle or ns.EventGroups.displayName(g.name)), S.colour.gold[1], S.colour.gold[2], S.colour.gold[3])
         tip:AddLine((g.visible and L["%d-man"] or L["%d-man, hidden from members"]):format(g.size),
             S.colour.dim[1], S.colour.dim[2], S.colour.dim[3])
 
@@ -181,7 +263,13 @@ local function memberTooltip(m, ordered)
         if m.rankName then
             tip:AddLine(m.rankName, S.colour.dim[1], S.colour.dim[2], S.colour.dim[3])
         end
-        tip:AddLine(L["Role: %s"]:format(S.roleText(tag.role)), 1, 1, 1)
+        local mainRole = displayRole(m)
+        local offRole = m.raidOffRole
+        local roleLabel = S.roleText(mainRole)
+        if offRole then roleLabel = roleLabel .. " / " .. S.roleText(offRole) end
+        tip:AddLine("Main spec: "..S.roleText(mainRole),1,1,1)
+        if offRole then tip:AddLine("Off spec: "..S.roleText(offRole),1,1,1) end
+        if m.raidLeader then tip:AddLine("Raid Leader",1,0.3,0.3) end
         if ns.GS and ns.GS.tooltip then ns.GS.tooltip(tip, m.name) end
         tip:AddLine("Frekwencja (90 dni, zatwierdzone rajdy): " ..
             (ns.SoftRes and ns.SoftRes.attendanceText(m.name) or "—"), 0.72, 0.87, 0.68)
@@ -192,7 +280,7 @@ local function memberTooltip(m, ordered)
         local teams = {}
         for _, g in ipairs(ordered) do
             if groups[g.id] then
-                teams[#teams + 1] = ns.EventGroups.displayName(g.name)
+                teams[#teams + 1] = (g.displayTitle or ns.EventGroups.displayName(g.name))
             end
         end
         if #teams > 0 then
@@ -218,18 +306,11 @@ local function raidInvite(name)
         ns.print("Aby zapraszac do obecnej grupy/rajdu, musisz byc liderem lub asystentem.", ns.C.warn)
         return
     end
-    local target = ns.addressName and ns.addressName(name) or name
-    local fn = C_PartyInfo and C_PartyInfo.InviteUnit or InviteUnit
-    if type(fn) ~= "function" then
-        ns.print("Ten klient WoW nie udostepnia funkcji zapraszania do party/rajdu.", ns.C.warn)
-        return
-    end
-    local ok, err = pcall(fn, target)
-    if ok then
+    if ns.invitePlayer(name) then
         ns.print("Proba zaproszenia " .. (ns.shortName and ns.shortName(name) or name)
             .. " do obecnej grupy/rajdu. Gracz musi zaakceptowac zaproszenie.")
     else
-        ns.print("Nie udalo sie zaprosic " .. target .. ": " .. tostring(err), ns.C.warn)
+        ns.print("Nie udalo sie wyslac zaproszenia: " .. name, ns.C.warn)
     end
 end
 
@@ -246,10 +327,23 @@ local function raidWhisper(name)
     end
 end
 
+local RAID_RANK_COLORS = {
+    bezimienny = "ffff00", towarzysz = "44dd55",
+    zdobywca = "d87919", straznik = "d87919", ["strażnik"] = "d87919", czeladnik = "d87919",
+    rada = "bd77ed", opiekun = "b52b35",
+}
+local function rankText(m)
+    local rank = m.rankName
+    if type(rank) ~= "string" or rank == "" then return S.hex.dim .. "—|r" end
+    return "|cff" .. (RAID_RANK_COLORS[rank:lower()] or "aab7aa") .. rank .. "|r"
+end
+
 local function memberRow(m, me, ordered, position)
     local isMe = m.name == me
-    local role = m.tag and m.tag.role
+    local role = displayRole(m)
+    local offRole = m.raidOffRole
     local name = ns.UI.classColoured(m.name, m.class)
+    if m.raidLeader then name = name .. " |cffff5555[Raid Leader]|r" end
     if isMe then
         name = name .. S.hex.dim .. " " .. L["(you)"] .. "|r"
     end
@@ -259,7 +353,8 @@ local function memberRow(m, me, ordered, position)
             S.roleIcon(role),
             name,
             levelText(m.level),
-            S.roleText(role),
+            raidSpecText(role, offRole),
+            rankText(m),
             ns.GS and ns.GS.format(m.name) or "-",
             ns.SoftRes and ns.SoftRes.attendanceText(m.name) or "—",
             m.online and (S.hex.ok .. L["online"] .. "|r") or (S.hex.dim .. L["offline"] .. "|r"),
@@ -278,7 +373,7 @@ local function memberRow(m, me, ordered, position)
             if button ~= "RightButton" then return end
             local isSelf = me ~= nil and m.name == me
             local unavailable = isSelf or not m.online
-            ns.UI.actionMenu(rowFrame, ns.shortName and ns.shortName(m.name) or m.name, {
+            local items = {
                 {
                     label = "Zapros do party / rajdu",
                     disabled = unavailable,
@@ -293,13 +388,21 @@ local function memberRow(m, me, ordered, position)
                     tip = isSelf and "To Twoja postac." or "Otwiera szept do tej postaci. Niczego nie wysyla automatycznie.",
                     onClick = function() raidWhisper(m.name) end,
                 },
-            })
+            }
+            if m.raidEventId and m.raidGroupId and ns.Raids.canManage() and ns.Store.can(me,"build") then
+                items[#items+1]={label=m.raidLeader and "Usun oznaczenie Raid Leader" or "Ustaw jako Raid Leader",onClick=function()
+                    local ok,why=ns.EventGroups.setLeader(ns.Raids.event(m.raidEventId),m.raidGroupId,not m.raidLeader and m.name or nil)
+                    ns.print(why or (ok and "Zapisano Raid Leadera." or "Nie zapisano Raid Leadera."),not ok and ns.C.warn or nil)
+                    ns.UI.refresh()
+                end}
+            end
+            ns.UI.actionMenu(rowFrame,ns.shortName(m.name),items)
         end,
     }
 end
 
 local function headerRow(g, members, mine, canBuild, known)
-    local title = ns.EventGroups.displayName(g.name) .. "  ·  " .. L["%d-man"]:format(g.size)
+    local title = (g.displayTitle or ns.EventGroups.displayName(g.name)) .. "  ·  " .. L["%d-man"]:format(g.size)
     if not g.visible then
         title = title .. S.hex.dim .. "  ·  " .. L["hidden"] .. "|r"
     end
@@ -311,13 +414,13 @@ local function headerRow(g, members, mine, canBuild, known)
         -- The title spans the icon, name, level and role columns (the list
         -- runs a cell over the nil cells after it); the counts sit on the
         -- right.
-        cells    = { title, nil, nil, nil, "GS", "Frek. %", countsText(members, g.size, known) },
+        cells    = { title, nil, nil, nil, "Ranga", "GS", "Frek. %", countsText(members, g.size, known) },
         selected = mine,
         noMark   = true,
         -- Explicit header fill replaces the globally-bright header band.
         fillColor = { 0.078, 0.097, 0.050, 0.98 },
         -- Left: open it in Raid Builder. Right: invite or open.
-        onClick  = canBuild and function(_, button, rowFrame)
+        onClick  = canBuild and not g.virtual and function(_, button, rowFrame)
             local function open()
                 if ns.Builder then
                     ns.Builder.select(id)
@@ -327,7 +430,7 @@ local function headerRow(g, members, mine, canBuild, known)
 
             if button == "RightButton" then
                 local n = #ns.Invite.candidates(id)
-                ns.UI.actionMenu(rowFrame, ns.EventGroups.displayName(g.name), {
+                ns.UI.actionMenu(rowFrame, (g.displayTitle or ns.EventGroups.displayName(g.name)), {
                     { label = L["Invite online (%d)"]:format(n), disabled = n == 0,
                       tip = n == 0 and L["Nobody on this team is online, or they're with you already."] or
                         L["Invites them and says so in guild chat."],
@@ -481,6 +584,13 @@ local function refresh(pane)
 
     local canBuild = (me and Store.can(me, "build")) and true or false
     local groups   = byName(Store.groups(canBuild))
+    local raidRoleMaps, reserves, titles = eventRoleMaps()
+    for _,g in ipairs(groups) do g.displayTitle=titles[g.id] end
+    for i=#groups,1,-1 do
+        local _,number=ns.EventGroups.parseName(groups[i].name)
+        if number==999 or groups[i].name:match(" / Rezerwa$") then table.remove(groups,i) end
+    end
+    for i,r in ipairs(reserves) do groups[#groups+1]={id=-i,name=r.name,size=#r.members,visible=true,virtual=true,members=r.members} end
 
     -- A first install holds nothing until the guild answers: "no raid
     -- groups" would be a guess, not an answer.
@@ -507,11 +617,12 @@ local function refresh(pane)
     local known = Store.source() ~= "none"
 
     for i, g in ipairs(groups) do
-        local members = Store.groupMembers(g.id)
+        local members = g.virtual and g.members or applyRaidRoles(Store.groupMembers(g.id), raidRoleMaps[g.id])
+        table.sort(members, memberOrder)
         local isMine  = myGroups[g.id] == true
 
         if isMine then
-            mine[#mine + 1] = ns.EventGroups.displayName(g.name)
+            mine[#mine + 1] = (g.displayTitle or ns.EventGroups.displayName(g.name))
         end
         if not g.visible then
             hidden = hidden + 1
@@ -522,7 +633,7 @@ local function refresh(pane)
         end
 
         local block = { start = #rows + 1 }
-        rows[#rows + 1] = headerRow(g, members, isMine, canBuild, known)
+        rows[#rows + 1] = headerRow(g, members, isMine, canBuild and not g.virtual, known)
 
         if not known then
             rows[#rows + 1] = { cells = { "", S.hex.dim .. L[NOT_LOADED_TEXT] .. "|r" },

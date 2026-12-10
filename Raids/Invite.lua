@@ -41,12 +41,7 @@ local function sendChat(text, channel)
 end
 
 local function inviteName(name)
-    local target = ns.addressName(name)
-    if C_PartyInfo and C_PartyInfo.InviteUnit then
-        C_PartyInfo.InviteUnit(target)
-    elseif InviteUnit then
-        InviteUnit(target)
-    end
+    return ns.invitePlayer(name)
 end
 
 local function convertToRaid()
@@ -110,7 +105,8 @@ local function withUs(name, guids)
         return true
     end
 
-    local target = ns.addressName(name)
+    local target = ns.inviteTarget(name)
+    if not target then return false end
 
     return (UnitInRaid and UnitInRaid(target)) or (UnitInParty and UnitInParty(target)) or false
 end
@@ -231,10 +227,12 @@ local function drainQueue()
         return
     end
 
+    local submitted, failed = 0, 0
     for _, name in ipairs(queue) do
-        inviteName(name)
+        if inviteName(name) then submitted = submitted + 1 else failed = failed + 1 end
     end
-    ns.print(L["invited %d more for %s."]:format(#queue, queuedFor or L["the raid"]))
+    ns.print(L["invited %d more for %s."]:format(submitted, queuedFor or L["the raid"]))
+    if failed > 0 then ns.print("Nie wyslano zaproszen: " .. failed, ns.C.warn) end
     wipe(queue)
 end
 
@@ -274,13 +272,18 @@ local function invite(names, label)
         end
     end
 
+    local submitted, failed = 0, 0
     for _, name in ipairs(now) do
-        inviteName(name)
+        if inviteName(name) then submitted = submitted + 1 else failed = failed + 1 end
     end
+    if submitted == 0 and not inGroup() then wipe(queue) end
+    if submitted == 0 and #queue == 0 then
+        return false, "Nie wyslano zaproszen. Sprawdz komunikaty klienta WoW."
+    end
+    sendChat(L["%s going out for %s (%d online)."]:format(L["Raid invites"], label, submitted + #queue), "GUILD")
 
-    sendChat(L["%s going out for %s (%d online)."]:format(L["Raid invites"], label, #list), "GUILD")
-
-    local msg = L["invited %d for %s."]:format(#now, label)
+    local msg = L["invited %d for %s."]:format(submitted, label)
+    if failed > 0 then msg = msg .. " Nie wyslano: " .. failed .. "." end
     if #queue > 0 then
         msg = msg .. " " .. L["%d more once the party becomes a raid."]:format(#queue)
     end

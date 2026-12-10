@@ -382,6 +382,30 @@ function Alts.setMain(guid, cb)
     return true
 end
 
+-- Forget a deleted/left alt only after the existing roster has been read.
+-- Never erase a live character, the current character, or the main.
+function Alts.canForget(guid)
+    local db, gk = ns.db, ns.guildKey()
+    local c = db and db.characters and db.characters[guid]
+    if not (gk and type(c) == "table" and c.guildKey == gk and ns.Store.selfRead()) then return false end
+    if guid == ns.myGUID() or guid == ns.mainGUID(gk) then return false end
+    local _, listed = nameOf({guid=guid, name=c.name})
+    return not listed
+end
+
+function Alts.forgetCharacter(guid)
+    if not Alts.canForget(guid) then
+        return false, "Mozna usunac tylko wlasnego alta, ktorego nie ma na aktualnej liscie gildii."
+    end
+    local db = ns.db
+    db.characters[guid] = nil
+    if db.selfNames then db.selfNames[guid] = nil end
+    -- Existing notifications handle the UI and any ordinary link update.
+    -- No new scan, message type, periodic work or deletion of guild history.
+    ns.notify()
+    return true
+end
+
 -- ---------------------------------------------------------------------
 -- Publishing our own link
 -- ---------------------------------------------------------------------

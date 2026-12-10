@@ -7,7 +7,8 @@ liter, których nie ma w czcionkach klienta).
 Zawiera m.in.: listę członków, Moje postacie i alty, profesje i receptury,
 rankingi, statystyki, ogłoszenia LFG/BG, zapisy na rajdy, grupy rajdowe,
 planer rajdów, frekwencję, SoftRes, historię łupów, postępy bossów,
-GearScore, rekrutację, kodeks i drzewo rang oraz zarząd gildii.
+GearScore, rekrutację, kodeks i drzewo rang, aktualności Zakonu oraz zarząd
+gildii.
 
 ## Instalacja
 
@@ -33,6 +34,7 @@ Lista zmian każdej wersji jest w opisie jej wydania.
 | `/inno roster` | Lista członków gildii |
 | `/inno altsdiag` | Sprawdź synchronizację altów |
 | `/inno altsrepair` | Ponów publikację powiązania aktywnej postaci |
+| `/inno newsdiag` | Diagnostyka synchronizacji aktualności |
 | `/inno prof` | Profesje i receptury |
 | `/inno profrefresh` | Ręczne odświeżenie moich profesji (4 min) |
 | `/inno rankingi` | Rankingi Zakonu |

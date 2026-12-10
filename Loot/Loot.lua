@@ -1177,6 +1177,7 @@ end
 --- Send what changed (force: whatever the clock says; a lock still
 --- holds it back).
 function Loot.flush(force)
+    if LOOT_HISTORY_DISABLED then return end
     local l = store()
     if not l or not canSend() then
         return
@@ -1228,6 +1229,7 @@ end
 --- A look: the session opens or closes with the instance, a group
 --- breaking up is warned about, and what changed is sent.
 function Loot.tick()
+    if LOOT_HISTORY_DISABLED then return end
     if not ns.Access.allowed() then return end
     local l = store()
     local inside, iname, iid = inRaidInstance()
@@ -1335,6 +1337,8 @@ local function wakeLoot()
     ns.Performance.finish("Loot", start)
     scheduleLoot(lootInterval())
 end
+-- Keep read/edit helpers available, but register nothing for disabled history.
+if not LOOT_HISTORY_DISABLED then
 scheduleLoot(TICK)
 
 ns.onIfExists("PLAYER_ENTERING_WORLD", guarded(wakeLoot))
@@ -1370,6 +1374,8 @@ local function hookGive()
 end
 hookGive()
 ns.onReady(hookGive)
+
+end
 
 --- The open session as the screen shows it, or nil.
 function Loot.current()
