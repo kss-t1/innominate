@@ -116,6 +116,12 @@ local lastBuildStats = { reused = 0, created = 0, total = 0 }
 function Store.rosterBuildStats()
     return lastBuildStats.reused, lastBuildStats.created, lastBuildStats.total
 end
+-- Rank history exchange, since /reload. Local diagnostics only.
+local historyStats = { asks = 0, asksSame = 0, heard = 0, taught = 0, same = 0,
+    notWhole = 0, sent = 0, sentAfterOther = 0, toldBack = 0 }
+function Store.historyStats()
+    return historyStats
+end
 
 -- ---------------------------------------------------------------------
 -- Small helpers
@@ -2014,7 +2020,9 @@ local function onHistory(payload, sender, channel)
             return
         end
         local list, digest = entries()
+        historyStats.asks = historyStats.asks + 1
         if #list == 0 or digest == theirs then
+            if digest == theirs then historyStats.asksSame = historyStats.asksSame + 1 end
             return
         end
         if pendingHistory[sender] then
@@ -2041,6 +2049,10 @@ local function onHistory(payload, sender, channel)
             end
             local now, d = entries()
             if #now > 0 and d ~= p.theirs then
+                historyStats.sent = historyStats.sent + 1
+                if (answeredAt[sender] or -math.huge) >= p.since then
+                    historyStats.sentAfterOther = historyStats.sentAfterOther + 1
+                end
                 sendHistory("a^" .. sender .. "^" .. d .. "^" .. table.concat(now, "^"))
             end
             end }
@@ -2048,8 +2060,10 @@ local function onHistory(payload, sender, channel)
         end)
     elseif mode == "a" then
         local asker, theirs = parts[2], parts[3]
-        mergeEntries(parts, 4, sender)
+        historyStats.heard = historyStats.heard + 1
+        if mergeEntries(parts, 4, sender) then historyStats.taught = historyStats.taught + 1 end
         local _, digest = entries()
+        if digest == theirs then historyStats.same = historyStats.same + 1 end
 
         -- Someone answered as we would have (or better): we say nothing.
         -- Unless the answer has changes of its sender's own, which count
@@ -2058,6 +2072,7 @@ local function onHistory(payload, sender, channel)
         local from = Store.member(sender)
         local own = from and from.guid and history().members[from.guid]
         local whole = not (own and #own.ch > 0) or Store.isGM(sender)
+        if not whole then historyStats.notWhole = historyStats.notWhole + 1 end
         for name, p in pairs(pendingHistory) do
             if type(asker) == "string" and ns.Realms.same(name, asker) then
                 answeredAt[name] = GetTime()
@@ -2071,6 +2086,7 @@ local function onHistory(payload, sender, channel)
         local me = ns.me()
         if type(asker) == "string" and me and ns.Realms.same(asker, me) and digest ~= theirs and not toldBack[sender] then
             toldBack[sender] = true
+            historyStats.toldBack = historyStats.toldBack + 1
             local list = entries()
             sendHistory("a^" .. sender .. "^" .. digest .. "^" .. table.concat(list, "^"))
         end
