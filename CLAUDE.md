@@ -98,7 +98,7 @@ command is unfamiliar, ask instead of guessing.
   ignoring line endings, copy only the files whose content differs and the
   new ones (never delete repo-only files such as this one), run the checks
   below, and commit it as one commit. Its `## Version:` is theirs; keep it.
-- The latest release is v1.11.15. The next release bumps `## Version:` in
+- The latest release is v1.11.46. The next release bumps `## Version:` in
   `Innominate.toc`; its notes cover the changes since the previous tag.
 - Code lives in feature folders (`Core/`, `UI/`, `Data/`, `Raids/`, `Loot/`,
   `Professions/`, `Guild/`, `Finder/`), a feature's logic and its tab
