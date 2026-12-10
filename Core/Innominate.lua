@@ -945,8 +945,8 @@ function ns.Performance.report()
         local h = ns.Store.historyStats()
         reportLine(("  Historia rang (od /reload): pytania %d (digest jak nasz %d); odpowiedzi odebrane %d (z nowymi danymi %d, po scaleniu digest jak nadawcy %d, nadawca z wlasnymi zmianami %d)")
             :format(h.asks, h.asksSame, h.heard, h.taught, h.same, h.notWhole))
-        reportLine(("  Historia rang (od /reload): wyslane odpowiedzi %d (mimo odpowiedzi kogos innego %d), odeslane po odpowiedzi do nas %d")
-            :format(h.sent, h.sentAfterOther, h.toldBack))
+        reportLine(("  Historia rang (od /reload): wyslane odpowiedzi %d, odeslane po odpowiedzi do nas %d")
+            :format(h.sent, h.toldBack))
     end
     if watch.frames > 0 then
         reportLine(("  Test: %.1fs, %d klatek, >=20ms: %d, >=35ms: %d, >=50ms: %d, >=100ms: %d, max %.1fms%s")

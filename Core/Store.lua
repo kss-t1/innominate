@@ -118,7 +118,7 @@ function Store.rosterBuildStats()
 end
 -- Rank history exchange, since /reload. Local diagnostics only.
 local historyStats = { asks = 0, asksSame = 0, heard = 0, taught = 0, same = 0,
-    notWhole = 0, sent = 0, sentAfterOther = 0, toldBack = 0 }
+    notWhole = 0, sent = 0, toldBack = 0 }
 function Store.historyStats()
     return historyStats
 end
@@ -1050,7 +1050,6 @@ local GRACE         = 120           -- an item made this long before a session's
 local ASK_AFTER     = 5             -- after the session's first read, ask the guild for its history
 local ASK_TRIES     = 12            -- ...looking again this often for someone to ask
 local ANSWER_STEP   = 3             -- seconds between answerers, by their place
-local ANSWER_PLACES = 4             -- from this place on, a client answers only if nobody else has
 local MAX_ENTRIES   = 3000          -- in one message: past any guild's history
 
 -- History H messages may carry thousands of rank transitions.
@@ -2030,11 +2029,11 @@ local function onHistory(payload, sender, channel)
 
             return
         end
-        -- The first places answer unless someone answered as they would
-        -- have; a later one only if nobody has answered at all by its
-        -- turn (the first may be clients that hold nothing to say).
+        -- Each place answers only if nobody has by its turn: histories
+        -- never come out equal between clients, so waiting for an answer
+        -- "as we would have" never silenced the next ones.
         local place = placeFor(sender)
-        local p = { theirs = theirs, since = GetTime(), late = place >= ANSWER_PLACES }
+        local p = { theirs = theirs, since = GetTime() }
         pendingHistory[sender] = p
         local answerGuild = ns.guildKey()
         ns.Performance.after("Timer Store:1929", 1 + math.min(place, 20) * ANSWER_STEP + math.random(), function()
@@ -2044,15 +2043,12 @@ local function onHistory(payload, sender, channel)
                 return
             end
             pendingHistory[sender] = nil
-            if p.late and (answeredAt[sender] or -math.huge) >= p.since then
+            if (answeredAt[sender] or -math.huge) >= p.since then
                 return
             end
             local now, d = entries()
             if #now > 0 and d ~= p.theirs then
                 historyStats.sent = historyStats.sent + 1
-                if (answeredAt[sender] or -math.huge) >= p.since then
-                    historyStats.sentAfterOther = historyStats.sentAfterOther + 1
-                end
                 sendHistory("a^" .. sender .. "^" .. d .. "^" .. table.concat(now, "^"))
             end
             end }
