@@ -65,6 +65,11 @@ more code will come from them.
 
 Follow the `bugfix` skill (`.claude/skills/bugfix/SKILL.md`) for every bug fix.
 
+## Building features
+
+Follow the `feature` skill (`.claude/skills/feature/SKILL.md`) whenever
+someone asks to build something new, whether or not they say "feature".
+
 ## Reviewing PRs
 
 "review <PR>" and "review loop <PR>" mean the `review` skill
