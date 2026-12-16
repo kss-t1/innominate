@@ -277,8 +277,8 @@ local function dayText(w)
 end
 
 --- "8:00 PM" (or "20:00"): t on the realm's clock.
-function Time.clock(t)
-    return clockText(Time.realm(t), Time.military())
+function Time.clock(t, force24)
+    return clockText(Time.realm(t), force24 or Time.military())
 end
 
 --- "Fri Oct 23": t's date on the realm's clock.
@@ -294,29 +294,29 @@ function Time.shortDay(t)
 end
 
 --- "Fri Oct 23, 8:00 PM" (or "Fri Oct 23, 20:00"): t on the realm's clock.
-function Time.format(t)
+function Time.format(t, force24)
     local w = Time.realm(t)
 
-    return dayText(w) .. ", " .. clockText(w, Time.military())
+    return dayText(w) .. ", " .. clockText(w, force24 or Time.military())
 end
 
 --- The same on this computer's clock.
-function Time.localText(t)
+function Time.localText(t, force24)
     t = math.floor(tonumber(t) or ns.now())
     local w = readingOf(t + Time.localOffset(t))
 
-    return dayText(w) .. ", " .. clockText(w, Time.military())
+    return dayText(w) .. ", " .. clockText(w, force24 or Time.military())
 end
 
 --- Does this computer's clock show t otherwise than the realm's?
-function Time.differs(t)
-    return Time.localText(t) ~= Time.format(t)
+function Time.differs(t, force24)
+    return Time.localText(t, force24) ~= Time.format(t, force24)
 end
 
 --- An hour as the form's stepper shows it: "8 PM" (or "20").
-function Time.hourText(hour)
+function Time.hourText(hour, force24)
     hour = math.floor(tonumber(hour) or 0) % 24
-    if Time.military() then
+    if force24 or Time.military() then
         return ("%02d"):format(hour)
     end
 

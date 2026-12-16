@@ -70,13 +70,13 @@ local FORM_MAX_W = 560
 local CONFIRMED_SHARE = 0.6   -- of the lineup column's height, the rest the Bench's
 
 -- The form's fields, from the left of its card's body.
-local FIELD_X   = 56
+local FIELD_X   = 86
 local DAY_W     = 96
 local HOUR_W    = 48
 local MINUTE_W  = 36
 local LENGTH_W  = 70
-local WEEKS_W   = 56
-local TEAM_W    = 150
+local WEEKS_W   = 100
+local TEAM_W    = 130
 local SIZES     = { 10, 20, 25, 40 }
 local SIZE_W    = 28
 local MAX_SIZE  = 40
@@ -600,7 +600,9 @@ local function stepper(parent, valueW, less, more, onStep)
     s.value = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     S.panel(s.value, true)
     s.value.text = S.text(s.value, "", false)
-    s.value.text:SetPoint("CENTER", s.value, "CENTER", 0, 0)
+    s.value.text:SetPoint("LEFT", s.value, "LEFT", 3, 0)
+    s.value.text:SetPoint("RIGHT", s.value, "RIGHT", -3, 0)
+    s.value.text:SetWordWrap(false)
     s.value.text:SetJustifyH("CENTER")
     s.minus:SetScript("OnClick", function() onStep(-1) end)
     s.plus:SetScript("OnClick", function() onStep(1) end)
@@ -750,8 +752,8 @@ function T.formLayout(w, h)
     labelAt("lengthLabel", y)
     L.length = { x = X, y = y, valueW = LENGTH_W }
     local sx = X + stepperWidth(LENGTH_W) + 8
-    L.sizeLabel = { x = sx, y = y + 4, w = 26, h = LINE_H }
-    sx = sx + 28
+    L.sizeLabel = { x = sx, y = y + 4, w = 48, h = LINE_H }
+    sx = sx + 50
     L.sizes = {}
     for i = 1, #SIZES do
         L.sizes[i] = { x = sx, y = y, w = SIZE_W, h = BOX_H }
@@ -763,8 +765,8 @@ function T.formLayout(w, h)
     labelAt("teamLabel", y)
     L.team = { x = X, y = y, w = TEAM_W, h = BOX_H }
     local rx = X + TEAM_W + 8
-    L.weeksLabel = { x = rx, y = y + 4, w = 42, h = LINE_H }
-    L.weeks = { x = rx + 44, y = y, valueW = WEEKS_W }
+    L.weeksLabel = { x = rx, y = y + 4, w = 66, h = LINE_H }
+    L.weeks = { x = rx + 68, y = y, valueW = WEEKS_W }
 
     y = y + BOX_H + GAP
     labelAt("noteLabel", y)
@@ -3507,7 +3509,7 @@ local function drawForm(w, L)
     setBox(f.titleBox, fm.title)
     f.day.value.text:SetText(Time.day(fm.at))
     local t = Time.realm(fm.at)
-    f.hour.value.text:SetText(Time.hourText(t.hour))
+    f.hour.value.text:SetText(Time.hourText(t.hour, true))
     f.minute.value.text:SetText((":%02d"):format(t.min))
     f.length.value.text:SetText(lengthText(fm.dur))
     for _, s in ipairs(f.sizes) do
@@ -3545,15 +3547,15 @@ local function drawForm(w, L)
     if ends <= ns.now() then
         preview = ns.C.warn .. TEXT.wouldBeOver .. "|r"
     else
-        preview = ns.L["%s to %s · %s"]:format(Time.format(fm.at), Time.clock(ends), Time.fromNow(fm.at))
+        preview = ns.L["%s to %s · %s"]:format(Time.format(fm.at, true), Time.clock(ends, true), Time.fromNow(fm.at))
         if isNew and fm.weeks > 1 then
             preview = ns.L["%s · %d raids, weekly"]:format(preview, fm.weeks)
         end
     end
     f.preview:SetText(preview)
     local notes = {}
-    if Time.differs(fm.at) then
-        notes[#notes + 1] = ns.L["Your time: %s."]:format(Time.localText(fm.at))
+    if Time.differs(fm.at, true) then
+        notes[#notes + 1] = ns.L["Your time: %s."]:format(Time.localText(fm.at, true))
     end
     if fm.mode == "edit" and fm.parts then
         notes[#notes + 1] = TEXT.movesLimited
