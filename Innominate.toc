@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: INNOMINATE |cff73e285Zakon Bezimiennych|r
-## Notes: INNOMINATE 1.11.46 - Manual cross-event reserve cleanup and GM signup lock.
+## Notes: INNOMINATE 1.11.47 - Raid event form layout and 24-hour clock fix.
 ## Notes-plPL: INNOMINATE. Lista czlonkow, rozbudowane Moje postacie, sprawdzanie altow w rankingach.
 ## Author: Malietho Solin
-## Version: 1.11.46
+## Version: 1.11.47
 ## X-Website: https://www.innominate.eu
 ## SavedVariables: ForeverGuildDB
 ## IconTexture: Interface\AddOns\Innominate\Assets\PhoenixIcon.tga
