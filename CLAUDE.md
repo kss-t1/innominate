@@ -17,6 +17,8 @@ more code will come from them.
 - After each task you are asked to do, create a commit and push it to `main`.
 - Only when explicitly asked for a pull request: create a branch and open a PR
   instead of pushing to `main`.
+- New features always go on a new feature branch with a PR (the `feature`
+  skill), never straight to `main`.
 
 ## Shared instructions
 
@@ -69,6 +71,8 @@ Follow the `bugfix` skill (`.claude/skills/bugfix/SKILL.md`) for every bug fix.
 
 Follow the `feature` skill (`.claude/skills/feature/SKILL.md`) whenever
 someone asks to build something new, whether or not they say "feature".
+Design comes first, in plan mode: ask the user design questions, present the
+design, and build only after an explicit go-ahead.
 
 ## Reviewing PRs
 

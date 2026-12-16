@@ -1,6 +1,6 @@
 ---
 name: feature
-description: Build a new feature in the INNOMINATE addon end to end - state it, read the code it touches, plan, get approval, build, check, commit and push to main, and say what to check in game. Use whenever the user asks to build, add or extend something new (a tab, command, option, sync, UI element, behaviour), whether or not they say "feature" or run /feature.
+description: Build a new feature in the INNOMINATE addon end to end - in plan mode, ask design questions, present the design and get the go-ahead before any code; then build on a new feature branch, check, push and open a PR, and say what to check in game. Use whenever the user asks to build, add or extend something new (a tab, command, option, sync, UI element, behaviour), whether or not they say "feature" or run /feature.
 ---
 
 # Feature
@@ -8,17 +8,11 @@ description: Build a new feature in the INNOMINATE addon end to end - state it, 
 Takes a request for something new (from the user's message) and builds it.
 Not for bugs: those follow the `bugfix` skill.
 
-## 1. State the feature
+No code is written before step 5. Steps 1-4 happen in plan mode.
 
-Write it in two lines and show them to the user:
+## 1. Enter plan mode
 
-```
-Feature: <what players or officers can now do>
-Where: <tab, command or moment in game where it shows>
-```
-
-If the request has more than one reading, list the readings and ask which.
-If something else is unclear, ask ONE focused question.
+Enter plan mode (`EnterPlanMode`) before reading code or designing.
 
 ## 2. Read the code it touches
 
@@ -29,20 +23,32 @@ If something else is unclear, ask ONE focused question.
   not break them or their data.
 - If something that already exists does what was asked, say so and stop.
 
-## 3. Plan and get approval
+## 3. Ask design questions
 
-Show the user a short plan:
+Ask the user the design questions whose answers change what gets built
+(`AskUserQuestion`): who can use it (ranks), where it shows, what it does
+in edge cases, whether it syncs between players, and any choice between
+readings of the request. Offer concrete options, a recommended one first.
+Don't ask what the code or CLAUDE.md already answers. Wait for the answers.
 
-- **What it does:** as the user will see it.
+## 4. Present the design and get the go-ahead
+
+Present the plan (`ExitPlanMode`):
+
+- **Feature:** what players or officers can now do, and where in game.
+- **Design:** the decisions, including the user's answers.
 - **Changes:** which files, and any new file (with its `.toc` entry).
 - **Shared data:** new or changed messages or saved data, and how older
   clients cope; or "none".
 - **Not doing:** what stays out of scope.
 
-Wait for the user's go-ahead. If they comment, revise and show it again.
+Ask for the go-ahead to build. If the user comments, revise and present
+it again. Don't start building without an explicit go-ahead.
 
-## 4. Build
+## 5. Build on a new feature branch
 
+- Always create a new branch from an up-to-date `origin/main`
+  (`feature-<short-name>`); never build a feature on `main`.
 - Build only what the plan says; follow the coding principles in
   `CLAUDE.md`. Nothing for "later", no options nobody asked for.
 - New file: in its feature's folder and in `Innominate.toc`, in load order.
@@ -51,7 +57,7 @@ Wait for the user's go-ahead. If they comment, revise and show it again.
 - Full edition: raid features stay; don't add LITE-only paths.
 - Update README.md if commands or user-facing features change.
 
-## 5. Check
+## 6. Check
 
 - Syntax-check every changed Lua file with a Lua parser (no Lua interpreter
   is installed).
@@ -60,11 +66,11 @@ Wait for the user's go-ahead. If they comment, revise and show it again.
   definition.
 - Every new `L[...]` key has its Polish entry.
 
-## 6. Commit and report
+## 7. Push, open a PR and report
 
-- Commit with a message that says what the feature is and why, then push to
-  `main` (a branch and PR only if the user asked for one).
-- Report: what was built (commit hash), any deviation from the plan, and
-  **what to check in game**, step by step: where to find it, what to click,
-  what should happen, including with an older client in the group if shared
-  data changed. It can't be tested from here, so say so.
+- Commit with a message that says what the feature is and why, push the
+  branch and open a PR to `main`. Don't merge it.
+- Report: the PR link, any deviation from the plan, and **what to check in
+  game**, step by step: where to find it, what to click, what should
+  happen, including with an older client in the group if shared data
+  changed. It can't be tested from here, so say so.
