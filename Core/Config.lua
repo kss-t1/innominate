@@ -289,6 +289,7 @@ local ANSWER_SLOTS  = 10        -- past the tenth, everyone waits the same
 local ANSWER_SPREAD = 2         -- plus up to this much, at random
 local ANSWER_POLL   = 1.25       -- a bucket on its way: look again this often
 local ANSWER_GIVEUP = 60        -- ...and stop waiting for it after this long
+local BUSY_WAIT     = 120       -- our queue backed up: hold an answer this long, then leave it to others
 local ASK_WINDOW    = 90        -- answers to our Y, and our sends back, this long after it
 local SYNCED_AFTER  = 12        -- with nothing heard by now, there was nothing to hear
 local ASK_IGNORE    = 20        -- another Y from the same player this soon is not answered again
@@ -318,6 +319,7 @@ Config.stats = {
     accepted = 0, rejected = 0, lastFrom = nil, lastAt = nil,
     stale = 0, malformed = 0, forged = 0, asked = 0, answers = 0, suppressed = 0,
     sentBack = 0, sent = 0, held = 0, sameDigest = 0, sameRecords = 0,
+    busyHeld = 0, busyDropped = 0,
 }
 
 local stats = Config.stats
@@ -4568,6 +4570,24 @@ function Raid.answerNow(asker)
         return
     end
 
+    -- Queued behind a backlog, a bucket would leave minutes late. Answers
+    -- heard meanwhile take buckets off p; the Guild Master's held copies
+    -- are ours alone to tell, so those never wait.
+    if not p.gm and ns.Comms.busy and ns.Comms.busy() then
+        if not p.busySince then
+            p.busySince = GetTime()
+            stats.busyHeld = stats.busyHeld + 1
+        end
+        if GetTime() - p.busySince < BUSY_WAIT then
+            C_Timer.After(5, function() answer(asker) end)
+        else
+            pending[asker] = nil
+            stats.busyDropped = stats.busyDropped + 1
+        end
+        return
+    end
+    p.busySince = nil
+
     ensureLoaded()
 
     local b
@@ -5062,6 +5082,22 @@ local function onAnswer(payload, sender, channel)
         local stage = ns.Performance.begin()
         adoptOrphans()
         ns.Performance.finish("Config adopt orphans", stage)
+    end
+end
+
+-- An answer is ~30 pieces, half a minute at our send rate: a bucket someone
+-- has begun sending as we hold it needs no answer of ours. Only with the
+-- digests already built: this runs in the chat event.
+function Raid.answerStarted(first, sender)
+    if type(first) ~= "string" or not digests or (nextPrune and ns.now() >= nextPrune) then
+        return
+    end
+    local asker, bucketText, digestText = first:match("^([^%^]+)%^(%x)%^(%x%x%x%x%x%x%x%x)")
+    local p = asker and pending[ns.Store.canonical(asker)]
+    local bucket = p and tonumber(bucketText, 16)
+    if bucket and p.buckets[bucket] and digests[bucket] == unhex8(digestText) and not heldIn(bucket) then
+        p.buckets[bucket] = nil
+        stats.suppressed = stats.suppressed + 1
     end
 end
 
@@ -6870,6 +6906,7 @@ ns.onReady(function()
         ns.Comms.on("C", onChange)
         ns.Comms.on("Y", onAsk)
         ns.Comms.on("A", Raid.onAnswerSliced)
+        if ns.Comms.onStart then ns.Comms.onStart("A", Raid.answerStarted) end
     end
 
     ensureLoaded()

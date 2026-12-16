@@ -118,7 +118,7 @@ function Store.rosterBuildStats()
 end
 -- Rank history exchange, since /reload. Local diagnostics only.
 local historyStats = { asks = 0, asksSame = 0, heard = 0, taught = 0, same = 0,
-    notWhole = 0, sent = 0, toldBack = 0 }
+    notWhole = 0, sent = 0, toldBack = 0, busyDropped = 0 }
 function Store.historyStats()
     return historyStats
 end
@@ -1050,6 +1050,7 @@ local GRACE         = 120           -- an item made this long before a session's
 local ASK_AFTER     = 5             -- after the session's first read, ask the guild for its history
 local ASK_TRIES     = 12            -- ...looking again this often for someone to ask
 local ANSWER_STEP   = 3             -- seconds between answerers, by their place
+local BUSY_WAIT     = 120           -- our queue backed up: hold an answer this long, then pass the turn
 local MAX_ENTRIES   = 3000          -- in one message: past any guild's history
 
 -- History H messages may carry thousands of rank transitions.
@@ -2057,8 +2058,19 @@ local function onHistory(payload, sender, channel)
         local p = { theirs = theirs, since = GetTime() }
         pendingHistory[sender] = p
         local answerGuild = ns.guildKey()
-        ns.Performance.after("Timer Store:1929", 1 + math.min(place, 20) * ANSWER_STEP + math.random(), function()
+        local function turn()
             if answerGuild ~= ns.guildKey() or pendingHistory[sender] ~= p then return end
+            -- Behind a backlog our ~250 pieces would leave minutes late:
+            -- wait, and stay silent once someone else begins answering.
+            if ns.Comms.busy and ns.Comms.busy() and (answeredAt[sender] or -math.huge) < p.since then
+                if GetTime() - p.since < BUSY_WAIT then
+                    ns.Performance.after("Timer Store history busy", 5, turn)
+                else
+                    pendingHistory[sender] = nil
+                    historyStats.busyDropped = historyStats.busyDropped + 1
+                end
+                return
+            end
             historyAsync.jobs[#historyAsync.jobs + 1] = { guild = answerGuild, work = function()
             if pendingHistory[sender] ~= p then
                 return
@@ -2074,7 +2086,8 @@ local function onHistory(payload, sender, channel)
             end
             end }
             historyAsync.schedule()
-        end)
+        end
+        ns.Performance.after("Timer Store:1929", 1 + math.min(place, 20) * ANSWER_STEP + math.random(), turn)
     elseif mode == "a" then
         local asker, theirs = parts[2], parts[3]
         historyStats.heard = historyStats.heard + 1
