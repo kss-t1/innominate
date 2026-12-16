@@ -72,7 +72,9 @@ Follow the `bugfix` skill (`.claude/skills/bugfix/SKILL.md`) for every bug fix.
 Follow the `feature` skill (`.claude/skills/feature/SKILL.md`) whenever
 someone asks to build something new, whether or not they say "feature".
 Design comes first, in plan mode: ask the user design questions, present the
-design, and build only after an explicit go-ahead.
+design, and build only after an explicit go-ahead. Golden rule: a feature
+must not make the game run slower, above all while the addon window is
+closed; the `review` skill checks it too.
 
 ## Reviewing PRs
 

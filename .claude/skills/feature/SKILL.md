@@ -8,6 +8,17 @@ description: Build a new feature in the INNOMINATE addon end to end - in plan mo
 Takes a request for something new (from the user's message) and builds it.
 Not for bugs: those follow the `bugfix` skill.
 
+## Golden rule: don't make the game slower
+
+A feature must NOT worsen the addon's performance: the game must not run
+slower for players, above all while the addon window is closed. With the
+window closed a feature may do no work beyond what it strictly needs: no
+new `OnUpdate`, ticker or polling timer, no handler on a frequent event
+(combat log, `UNIT_*`, bag or loot updates) doing more than a cheap check,
+no roster or saved-data scans, no extra addon-message traffic, no work in
+combat. Work for a tab happens when that tab is shown. If a feature cannot
+be built within this rule, say so in the design and let the user decide.
+
 No code is written before step 5. Steps 1-4 happen in plan mode.
 
 ## 1. Enter plan mode
@@ -40,6 +51,8 @@ Present the plan (`ExitPlanMode`):
 - **Changes:** which files, and any new file (with its `.toc` entry).
 - **Shared data:** new or changed messages or saved data, and how older
   clients cope; or "none".
+- **Performance:** what runs when, and what it costs with the window
+  closed and in combat (should be nothing or a cheap check).
 - **Not doing:** what stays out of scope.
 
 Ask for the go-ahead to build. If the user comments, revise and present
@@ -65,6 +78,10 @@ it again. Don't start building without an explicit go-ahead.
   with `scope: true`): an unexpected new global is a typo or a missing
   definition.
 - Every new `L[...]` key has its Polish entry.
+- Check the golden rule in the diff: list every new event handler, timer,
+  `OnUpdate`, hook and addon message, and what each does with the window
+  closed. Anything beyond a cheap check is a fix before the PR, or a
+  question to the user.
 
 ## 7. Push, open a PR and report
 
@@ -73,4 +90,5 @@ it again. Don't start building without an explicit go-ahead.
 - Report: the PR link, any deviation from the plan, and **what to check in
   game**, step by step: where to find it, what to click, what should
   happen, including with an older client in the group if shared data
-  changed. It can't be tested from here, so say so.
+  changed, and how to measure it with `/inno perf` if it does any work
+  outside its tab. It can't be tested from here, so say so.
