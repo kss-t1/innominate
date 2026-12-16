@@ -57,6 +57,9 @@ more code will come from them.
 - **Verify before trusting.** Don't take bug reports or "potential issues"
   at face value: read the code and confirm or refute them. Never guess root
   causes; back each hypothesis with evidence before proposing a fix.
+- **Fetch before stating repo state.** Before reporting versions, releases
+  or what is merged, `git fetch` and read `origin/main`: local `main` may
+  be behind.
 
 ## Fixing bugs
 
