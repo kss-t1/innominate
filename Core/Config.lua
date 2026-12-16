@@ -317,7 +317,7 @@ local ROLES = { T = true, H = true, D = true }
 Config.stats = {
     accepted = 0, rejected = 0, lastFrom = nil, lastAt = nil,
     stale = 0, malformed = 0, forged = 0, asked = 0, answers = 0, suppressed = 0,
-    sentBack = 0, sent = 0, held = 0, sameDigest = 0,
+    sentBack = 0, sent = 0, held = 0, sameDigest = 0, sameRecords = 0,
 }
 
 local stats = Config.stats
@@ -348,7 +348,7 @@ local takenHooks = {}       -- Config.onTaken listeners
 
 -- Derived, rebuilt when items change.
 local digests               -- bucket -> number; nil when stale
-local digestCounts          -- bucket -> how many items digests[bucket] covers
+local digestKeys            -- bucket -> the keys digests[bucket] covers
 local nextPrune             -- ns.now() at which an item next crosses a horizon
 local groupsOf              -- full name -> { [id] = true }; nil when stale
 
@@ -2751,9 +2751,7 @@ local function buildDigests()
     -- Expiry was already checked once for this revision and held epoch.
     -- Reuse its deadline instead of rescanning the entire configuration.
     if (Raid.performanceRevision or 0) ~= revision then return false end
-    local counts = {}
-    for b = 0, BUCKETS - 1 do counts[b] = #lists[b] end
-    digests, digestCounts, nextPrune = calculated, counts, Raid.readCache.nextExpiry
+    digests, digestKeys, nextPrune = calculated, lists, Raid.readCache.nextExpiry
     return true
 end
 
@@ -3553,12 +3551,12 @@ local function revalidate()
     local perms = items[PERMS]
     local keys, dirty = {}, nil
     local started = ns.Performance.begin()
-    -- Same order as before, but only one sort; put PERMS first.
-    for key in pairs(source) do keys[#keys + 1] = key end
-    table.sort(keys, function(a, b)
-        if (a == PERMS) ~= (b == PERMS) then return a == PERMS end
-        return a < b
-    end)
+    -- PERMS first: they decide who may author the rest. Every other check
+    -- reads only the perms and the roster, so their order doesn't matter.
+    if source[PERMS] then keys[1] = PERMS end
+    for key in pairs(source) do
+        if key ~= PERMS then keys[#keys + 1] = key end
+    end
     ns.Performance.finish("Maintenance revalidate keys", started)
 
     local function flush()
@@ -4900,6 +4898,41 @@ function Config.askQueueStats()
         q.coalesced, q.completed, q.errors, q.slices, q.maxWait
 end
 
+-- Our wire text of each item in bucket b, as a set, kept for one revision.
+-- nil if the items changed while it was being built.
+Raid.ownTexts = {}
+function Raid.ownTextsOf(b)
+    local revision = Raid.performanceRevision or 0
+    local cached = Raid.ownTexts[b]
+    if cached and cached.revision == revision then
+        return cached.set
+    end
+
+    digestOf(b)
+    if (Raid.performanceRevision or 0) ~= revision then
+        return nil
+    end
+    local set, started = {}, ns.Performance.begin()
+    for i, key in ipairs(digestKeys[b]) do
+        local item = items[key]
+        if item then
+            set[encodeItem(key, item)] = true
+        end
+        if Raid.maySlice() and (i % 8 == 0 or ns.Performance.begin() - started >= 0.30) then
+            ns.Performance.finish("Config own texts", started)
+            coroutine.yield()
+            if (Raid.performanceRevision or 0) ~= revision then
+                return nil
+            end
+            started = ns.Performance.begin()
+        end
+    end
+    ns.Performance.finish("Config own texts", started)
+    Raid.ownTexts[b] = { revision = revision, set = set }
+
+    return set
+end
+
 local function onAnswer(payload, sender, channel)
     if not usableText(payload, sender, channel) then
         return
@@ -4961,7 +4994,7 @@ local function onAnswer(payload, sender, channel)
             at = payload:find("^", at + 1, true)
         end
     end
-    if digestOf(bucket) == digest and records == digestCounts[bucket] then
+    if digestOf(bucket) == digest and records == #digestKeys[bucket] then
         stats.sameDigest = stats.sameDigest + 1
         local p = pending[asker]
         if p and p.buckets[bucket] and not heldIn(bucket) then
@@ -4974,6 +5007,17 @@ local function onAnswer(payload, sender, channel)
     parseStarted = ns.Performance.begin()
     local parts = splitList(payload, "^", third and third + 1 or #payload + 1)
     ns.Performance.finish("Config parse", parseStarted)
+
+    -- A record spelt exactly as ours is one we hold: taking it changes nothing.
+    local own = Raid.ownTextsOf(bucket)
+    if own then
+        local kept = {}
+        for _, text in ipairs(parts) do
+            if not own[text] then kept[#kept + 1] = text end
+        end
+        stats.sameRecords = stats.sameRecords + #parts - #kept
+        parts = kept
+    end
 
     local seq = stats.held
     local list = decodeAll(parts, sender, false)
@@ -6675,6 +6719,72 @@ Raid.maintenanceMetrics = { full = 0, skipped = 0, incomplete = 0 }
 function Config.maintenanceDiagnostics()
     local m = Raid.maintenanceMetrics
     return m.full, m.skipped, m.incomplete
+end
+
+--- /inno selftest, read-only: every item survives its wire form, the
+--- digest buckets hold exactly the items, and each bucket's own texts
+--- are its items'. checkpoint() may yield between steps.
+function Config.selfTest(out, checkpoint)
+    ensureLoaded()
+    local function line(ok, text)
+        out[#out + 1] = (ok and "  OK    " or "  BLAD  ") .. text
+    end
+
+    local started = GetTime()
+    local keys = {}
+    for key in pairs(items) do keys[#keys + 1] = key end
+    local tested, bad, examples = 0, 0, {}
+    for _, key in ipairs(keys) do
+        local item = items[key]
+        if item then
+            tested = tested + 1
+            local text = encodeItem(key, item)
+            local back, decoded = decodeItem(text)
+            if back ~= key or not decoded or encodeItem(back, decoded) ~= text then
+                bad = bad + 1
+                if #examples < 5 then examples[#examples + 1] = key end
+            end
+        end
+        checkpoint()
+    end
+    line(bad == 0, ("Config: %d z %d elementow wraca z formatu wiadomosci bez zmian%s (%.1fs)")
+        :format(tested - bad, tested, bad > 0 and ("; np. " .. table.concat(examples, ", ")) or "", GetTime() - started))
+
+    -- Counted in one step, with no yield between the digests and the items.
+    digestOf(0)
+    local count, covered, wrong = 0, 0, 0
+    for _ in pairs(items) do count = count + 1 end
+    for b = 0, BUCKETS - 1 do
+        for _, key in ipairs(digestKeys[b]) do
+            covered = covered + 1
+            if bucketOf(key) ~= b or items[key] == nil then wrong = wrong + 1 end
+        end
+    end
+    line(covered == count and wrong == 0, ("Config: kubelki digestow obejmuja %d z %d elementow, %d w zlym kubelku")
+        :format(covered, count, wrong))
+
+    local checked, mismatched = 0, 0
+    for b = 0, BUCKETS - 1 do
+        local set = Raid.ownTextsOf(b)
+        local cached = Raid.ownTexts[b]
+        if set and cached and cached.revision == (Raid.performanceRevision or 0) and digests then
+            checked = checked + 1
+            local n = 0
+            for _ in pairs(set) do n = n + 1 end
+            local expected = 0
+            for _, key in ipairs(digestKeys[b]) do
+                local item = items[key]
+                if item then
+                    expected = expected + 1
+                    if not set[encodeItem(key, item)] then mismatched = mismatched + 1 end
+                end
+            end
+            if n ~= expected then mismatched = mismatched + 1 end
+        end
+        checkpoint()
+    end
+    line(mismatched == 0, ("Config: teksty naszych elementow sprawdzone w %d z %d kubelkow (reszta zmienila sie w trakcie), niezgodnosci %d")
+        :format(checked, BUCKETS, mismatched))
 end
 function Raid.performanceMaintenance(full)
     local started = ns.Performance.begin()

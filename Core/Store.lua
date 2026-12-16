@@ -1562,6 +1562,27 @@ local function entries()
     return list, ("%04x%04x"):format(math.floor(d / 65536), math.floor(d % 65536))
 end
 
+--- /inno selftest, read-only: the rank history's digest is the same when
+--- taken twice, and every entry reads back as mergeEntries reads it.
+function Store.selfTest(out, checkpoint)
+    local started = GetTime()
+    local list, digest = entries()
+    local _, again = entries()
+    local bad, example = 0, nil
+    for i, text in ipairs(list) do
+        if not (text:match("^m,Player%-%d+%-%x+,%-?%d+,%-?%d+,%d+,%d+") or text:match("^l,%d+,%d+,[%d:/]+$")) then
+            bad = bad + 1
+            example = example or text
+        end
+        if i % 200 == 0 then checkpoint() end
+    end
+    out[#out + 1] = (digest == again and "  OK    " or "  BLAD  ")
+        .. ("Historia rang: digest %s policzony dwa razy jest taki sam"):format(digest)
+    out[#out + 1] = (bad == 0 and "  OK    " or "  BLAD  ")
+        .. ("Historia rang: %d z %d wpisow czytelnych dla odbiorcy%s (%.1fs)")
+        :format(#list - bad, #list, example and ("; np. " .. example) or "", GetTime() - started)
+end
+
 local function sendHistory(payload, urgent)
     local comms = ns.Comms
     if not (comms and comms.sendLarge) or (IsInGuild and not IsInGuild()) then
@@ -2146,6 +2167,18 @@ function historyAsync.run()
     if historyAsync.active or #historyAsync.jobs > 0 then historyAsync.schedule() end
 end
 
+-- An answer takes minutes to arrive whole (about 250 pieces at one a
+-- second): count it as given from its first piece, or every place answers.
+local function historyStarted(first, sender)
+    local asker = type(first) == "string" and first:match("^a%^([^%^]+)%^")
+    if not asker then return end
+    for name in pairs(pendingHistory) do
+        if ns.Realms.same(name, asker) then
+            answeredAt[name] = GetTime()
+        end
+    end
+end
+
 local function queuedHistory(payload, sender, channel)
     if channel ~= "GUILD" or type(payload) ~= "string" or type(sender) ~= "string" then return end
     -- Short changes affecting permissions have no background delay.
@@ -2422,6 +2455,7 @@ ns.onReady(function()
     if not historyRegistered and ns.Comms and ns.Comms.on then
         historyRegistered = true
         ns.Comms.on("H", queuedHistory)
+        if ns.Comms.onStart then ns.Comms.onStart("H", historyStarted) end
     end
 
     Store.requestRoster()

@@ -377,6 +377,14 @@ local function dropPartial(key)
     end
 end
 
+local starts = {}           -- tag -> fn(first piece, sender): a long message has begun
+
+--- Call fn(first piece, sender) as the first piece of a long message with
+--- this tag arrives, minutes before the whole of it at our send rate.
+function C.onStart(tag, fn)
+    starts[tag] = fn
+end
+
 local function onChunk(sender, rest, channel)
     local id, i, n, tag, chunk = rest:match("^(%d+);(%d+);(%d+);(%u);(.*)$")
     i, n = tonumber(i), tonumber(n)
@@ -433,6 +441,9 @@ local function onChunk(sender, rest, channel)
 
     p.parts[i] = chunk
     p.got = p.got + 1
+    if i == 1 and starts[tag] then
+        safeCall(starts[tag], chunk, sender)
+    end
 
     if p.got < n then
         return
