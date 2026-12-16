@@ -116,6 +116,12 @@ local lastBuildStats = { reused = 0, created = 0, total = 0 }
 function Store.rosterBuildStats()
     return lastBuildStats.reused, lastBuildStats.created, lastBuildStats.total
 end
+-- Rank history exchange, since /reload. Local diagnostics only.
+local historyStats = { asks = 0, asksSame = 0, heard = 0, taught = 0, same = 0,
+    notWhole = 0, sent = 0, toldBack = 0, busyDropped = 0 }
+function Store.historyStats()
+    return historyStats
+end
 
 -- ---------------------------------------------------------------------
 -- Small helpers
@@ -1044,7 +1050,7 @@ local GRACE         = 120           -- an item made this long before a session's
 local ASK_AFTER     = 5             -- after the session's first read, ask the guild for its history
 local ASK_TRIES     = 12            -- ...looking again this often for someone to ask
 local ANSWER_STEP   = 3             -- seconds between answerers, by their place
-local ANSWER_PLACES = 4             -- from this place on, a client answers only if nobody else has
+local BUSY_WAIT     = 120           -- our queue backed up: hold an answer this long, then pass the turn
 local MAX_ENTRIES   = 3000          -- in one message: past any guild's history
 
 -- History H messages may carry thousands of rank transitions.
@@ -1067,7 +1073,7 @@ local nameIndex, nameIndexOf        -- members by name without server, and for w
 local asked     = false             -- this session has asked the guild for its history
 local pendingHistory = {}           -- asker (our spelling) -> { theirs = digest, since }
 local answeredAt = {}               -- asker -> GetTime() an answer to them was last heard
-local toldBack  = {}                -- answerers we sent what we knew beyond their answer
+local toldBack  = false             -- this session sent what we knew beyond an answer to us
 local lastNoted                     -- server time of this session's last read
 local watching  = false             -- this session's reads have a span in h.watch
 local heardOf   = {}                -- GUID -> a change a guildmate saw since our last read (never saved)
@@ -1557,6 +1563,27 @@ local function entries()
     return list, ("%04x%04x"):format(math.floor(d / 65536), math.floor(d % 65536))
 end
 
+--- /inno selftest, read-only: the rank history's digest is the same when
+--- taken twice, and every entry reads back as mergeEntries reads it.
+function Store.selfTest(out, checkpoint)
+    local started = GetTime()
+    local list, digest = entries()
+    local _, again = entries()
+    local bad, example = 0, nil
+    for i, text in ipairs(list) do
+        if not (text:match("^m,Player%-%d+%-%x+,%-?%d+,%-?%d+,%d+,%d+") or text:match("^l,%d+,%d+,[%d:/]+$")) then
+            bad = bad + 1
+            example = example or text
+        end
+        if i % 200 == 0 then checkpoint() end
+    end
+    out[#out + 1] = (digest == again and "  OK    " or "  BLAD  ")
+        .. ("Historia rang: digest %s policzony dwa razy jest taki sam"):format(digest)
+    out[#out + 1] = (bad == 0 and "  OK    " or "  BLAD  ")
+        .. ("Historia rang: %d z %d wpisow czytelnych dla odbiorcy%s (%.1fs)")
+        :format(#list - bad, #list, example and ("; np. " .. example) or "", GetTime() - started)
+end
+
 local function sendHistory(payload, urgent)
     local comms = ns.Comms
     if not (comms and comms.sendLarge) or (IsInGuild and not IsInGuild()) then
@@ -2014,7 +2041,9 @@ local function onHistory(payload, sender, channel)
             return
         end
         local list, digest = entries()
+        historyStats.asks = historyStats.asks + 1
         if #list == 0 or digest == theirs then
+            if digest == theirs then historyStats.asksSame = historyStats.asksSame + 1 end
             return
         end
         if pendingHistory[sender] then
@@ -2022,34 +2051,49 @@ local function onHistory(payload, sender, channel)
 
             return
         end
-        -- The first places answer unless someone answered as they would
-        -- have; a later one only if nobody has answered at all by its
-        -- turn (the first may be clients that hold nothing to say).
+        -- Each place answers only if nobody has by its turn: histories
+        -- never come out equal between clients, so waiting for an answer
+        -- "as we would have" never silenced the next ones.
         local place = placeFor(sender)
-        local p = { theirs = theirs, since = GetTime(), late = place >= ANSWER_PLACES }
+        local p = { theirs = theirs, since = GetTime() }
         pendingHistory[sender] = p
         local answerGuild = ns.guildKey()
-        ns.Performance.after("Timer Store:1929", 1 + math.min(place, 20) * ANSWER_STEP + math.random(), function()
+        local function turn()
             if answerGuild ~= ns.guildKey() or pendingHistory[sender] ~= p then return end
+            -- Behind a backlog our ~250 pieces would leave minutes late:
+            -- wait, and stay silent once someone else begins answering.
+            if ns.Comms.busy and ns.Comms.busy() and (answeredAt[sender] or -math.huge) < p.since then
+                if GetTime() - p.since < BUSY_WAIT then
+                    ns.Performance.after("Timer Store history busy", 5, turn)
+                else
+                    pendingHistory[sender] = nil
+                    historyStats.busyDropped = historyStats.busyDropped + 1
+                end
+                return
+            end
             historyAsync.jobs[#historyAsync.jobs + 1] = { guild = answerGuild, work = function()
             if pendingHistory[sender] ~= p then
                 return
             end
             pendingHistory[sender] = nil
-            if p.late and (answeredAt[sender] or -math.huge) >= p.since then
+            if (answeredAt[sender] or -math.huge) >= p.since then
                 return
             end
             local now, d = entries()
             if #now > 0 and d ~= p.theirs then
+                historyStats.sent = historyStats.sent + 1
                 sendHistory("a^" .. sender .. "^" .. d .. "^" .. table.concat(now, "^"))
             end
             end }
             historyAsync.schedule()
-        end)
+        end
+        ns.Performance.after("Timer Store:1929", 1 + math.min(place, 20) * ANSWER_STEP + math.random(), turn)
     elseif mode == "a" then
         local asker, theirs = parts[2], parts[3]
-        mergeEntries(parts, 4, sender)
+        historyStats.heard = historyStats.heard + 1
+        if mergeEntries(parts, 4, sender) then historyStats.taught = historyStats.taught + 1 end
         local _, digest = entries()
+        if digest == theirs then historyStats.same = historyStats.same + 1 end
 
         -- Someone answered as we would have (or better): we say nothing.
         -- Unless the answer has changes of its sender's own, which count
@@ -2058,6 +2102,7 @@ local function onHistory(payload, sender, channel)
         local from = Store.member(sender)
         local own = from and from.guid and history().members[from.guid]
         local whole = not (own and #own.ch > 0) or Store.isGM(sender)
+        if not whole then historyStats.notWhole = historyStats.notWhole + 1 end
         for name, p in pairs(pendingHistory) do
             if type(asker) == "string" and ns.Realms.same(name, asker) then
                 answeredAt[name] = GetTime()
@@ -2067,10 +2112,12 @@ local function onHistory(payload, sender, channel)
             end
         end
 
-        -- An answer to us, and we knew something it lacks: told back, once.
+        -- An answer to us, and we knew something it lacks: told back once a
+        -- session, not per answerer, since every answerer hears it on GUILD.
         local me = ns.me()
-        if type(asker) == "string" and me and ns.Realms.same(asker, me) and digest ~= theirs and not toldBack[sender] then
-            toldBack[sender] = true
+        if type(asker) == "string" and me and ns.Realms.same(asker, me) and digest ~= theirs and not toldBack then
+            toldBack = true
+            historyStats.toldBack = historyStats.toldBack + 1
             local list = entries()
             sendHistory("a^" .. sender .. "^" .. digest .. "^" .. table.concat(list, "^"))
         end
@@ -2131,6 +2178,18 @@ function historyAsync.run()
         historyAsync.active = nil
     end
     if historyAsync.active or #historyAsync.jobs > 0 then historyAsync.schedule() end
+end
+
+-- An answer takes minutes to arrive whole (about 250 pieces at one a
+-- second): count it as given from its first piece, or every place answers.
+local function historyStarted(first, sender)
+    local asker = type(first) == "string" and first:match("^a%^([^%^]+)%^")
+    if not asker then return end
+    for name in pairs(pendingHistory) do
+        if ns.Realms.same(name, asker) then
+            answeredAt[name] = GetTime()
+        end
+    end
 end
 
 local function queuedHistory(payload, sender, channel)
@@ -2397,7 +2456,7 @@ ns.on("ADDON_LOADED", function(name)
         selfRead = false
         -- Nor asked the guild for its rank history; and the saved table
         -- is read afresh.
-        asked, pendingHistory, toldBack, answeredAt = false, {}, {}, {}
+        asked, pendingHistory, toldBack, answeredAt = false, {}, false, {}
         loose, nameIndex, watching, heardOf = nil, nil, false, {}
         historyAsync.jobs, historyAsync.active = {}, nil
     end
@@ -2409,6 +2468,7 @@ ns.onReady(function()
     if not historyRegistered and ns.Comms and ns.Comms.on then
         historyRegistered = true
         ns.Comms.on("H", queuedHistory)
+        if ns.Comms.onStart then ns.Comms.onStart("H", historyStarted) end
     end
 
     Store.requestRoster()

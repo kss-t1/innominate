@@ -29,6 +29,7 @@ local CHUNK_SIZE      = 200
 local MAX_CHUNKS      = 400         -- 80 KB: past any guild's data, so anything longer is junk
 local MAX_PARTIALS    = 24          -- unfinished long messages kept per sender (one per bucket, and some)
 local CHUNK_TTL       = 120         -- since the last piece arrived
+local BUSY            = 40          -- queued messages: about 40 s of sending at our rate
 local STATUS_EVERY    = 20 * 60     -- operational presence for guild synchronization
 local PEER_TTL        = 28 * 60     -- keep compatibility with older clients
 local ROSTER_GRACE    = 60          -- the roster can lag a fresh login by this much
@@ -255,6 +256,11 @@ local function send(text, urgent, slot, newsGroup)
     return item
 end
 
+--- Is our queue backed up, so that an answer queued now would leave stale?
+function C.busy()
+    return #queue > BUSY
+end
+
 -- Activity traffic never blocks the existing queue. It may also be sent
 -- during combat when WoW permits it; ChatMessagingLockdown is respected.
 -- A single bounded packet spends an existing token only when sent immediately.
@@ -377,6 +383,14 @@ local function dropPartial(key)
     end
 end
 
+local starts = {}           -- tag -> fn(first piece, sender): a long message has begun
+
+--- Call fn(first piece, sender) as the first piece of a long message with
+--- this tag arrives, minutes before the whole of it at our send rate.
+function C.onStart(tag, fn)
+    starts[tag] = fn
+end
+
 local function onChunk(sender, rest, channel)
     local id, i, n, tag, chunk = rest:match("^(%d+);(%d+);(%d+);(%u);(.*)$")
     i, n = tonumber(i), tonumber(n)
@@ -433,6 +447,9 @@ local function onChunk(sender, rest, channel)
 
     p.parts[i] = chunk
     p.got = p.got + 1
+    if i == 1 and starts[tag] then
+        safeCall(starts[tag], chunk, sender)
+    end
 
     if p.got < n then
         return

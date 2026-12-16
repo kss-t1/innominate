@@ -744,6 +744,12 @@ function ns.Performance.watch(seconds)
     if not watchFrame then watchFrame = CreateFrame("Frame") end
     watchFrame:SetScript("OnUpdate", function(_, elapsed)
         if type(elapsed) ~= "number" or elapsed < 0 then return end
+        -- The first frame holds the start's own UpdateAddOnMemoryUsage.
+        if not watch.warm then
+            watch.warm = true
+            watch.frameClock = ns.Performance.begin()
+            return
+        end
         watch.seconds = watch.seconds + elapsed
         watch.frames = watch.frames + 1
         local ms = elapsed * 1000
@@ -820,7 +826,11 @@ function ns.Performance.watch(seconds)
         end
         if watch.seconds >= watch.duration then
             stopWatch()
-            print("INNOMINATE: test zakonczony. /inno perf export = skrocony raport; /inno perf exportfull = pelny.")
+            if watch.autoExport then
+                ns.Performance.export(false)
+            else
+                print("INNOMINATE: test zakonczony. /inno perf export = skrocony raport; /inno perf exportfull = pelny.")
+            end
         end
     end)
     print(("INNOMINATE: test uruchomiony na %d s; lokalnie, bez wymuszonego GC. /inno perf stop = stop."):format(seconds))
@@ -941,6 +951,13 @@ function ns.Performance.report()
         reportLine(("  Roster Lite: snapshoty %d, ostatnio %d, max czlonkow %d, pominiete odczyty wieku offline %d")
             :format(reads, lastCount, peakCount, ages))
     end
+    if ns.Store and ns.Store.historyStats then
+        local h = ns.Store.historyStats()
+        reportLine(("  Historia rang (od /reload): pytania %d (digest jak nasz %d); odpowiedzi odebrane %d (z nowymi danymi %d, po scaleniu digest jak nadawcy %d, nadawca z wlasnymi zmianami %d)")
+            :format(h.asks, h.asksSame, h.heard, h.taught, h.same, h.notWhole))
+        reportLine(("  Historia rang (od /reload): wyslane odpowiedzi %d, odeslane po odpowiedzi do nas %d, oddane innym przy zatorze %d")
+            :format(h.sent, h.toldBack, h.busyDropped))
+    end
     if watch.frames > 0 then
         reportLine(("  Test: %.1fs, %d klatek, >=20ms: %d, >=35ms: %d, >=50ms: %d, >=100ms: %d, max %.1fms%s")
             :format(watch.seconds, watch.frames, watch.over20, watch.hitches,
@@ -1014,6 +1031,10 @@ function ns.Performance.report()
             ticks, budgetStops, maxTickMs, maxSliceMs, peakSteps, longSlices, completed = ns.Config.answerQueueStats()
         reportLine(("  Sync Config: %d w kolejce, szczyt %d, duplikaty %d, przetworzone %d, bledy %d")
             :format(waiting, peak, duplicates, processed or 0, errors or 0))
+        reportLine(("  Sync Config: pominiete odpowiedzi z tym samym digestem %d, pominiete rekordy identyczne z naszymi %d (od /reload)")
+            :format(ns.Config.stats.sameDigest or 0, ns.Config.stats.sameRecords or 0))
+        reportLine(("  Sync Config: odpowiedzi wstrzymane przy zatorze %d, oddane innym %d (od /reload)")
+            :format(ns.Config.stats.busyHeld or 0, ns.Config.stats.busyDropped or 0))
         if bytes then
             reportLine(("  Sync Config payload: teraz %.1fKB, szczyt %.1fKB, najstarszy %.1fs, max czas oczekiwania %.1fs")
                 :format(bytes/1024, (peakBytes or 0)/1024, oldest or 0, maxAge or 0))
@@ -1091,6 +1112,17 @@ function ns.Performance.reportSummary()
     end
 end
 local perfExportWindow
+local showReport
+-- What /inno comms prints, as report lines: Comms.report only prints.
+local function commsLines(lines)
+    if not (ns.Comms and ns.Comms.report) then return end
+    lines[#lines + 1] = "  /inno comms:"
+    local print = ns.print
+    ns.print = function(msg) lines[#lines + 1] = "    " .. tostring(msg) end
+    local ok, err = pcall(ns.Comms.report)
+    ns.print = print
+    if not ok then lines[#lines + 1] = "    blad: " .. tostring(err) end
+end
 function ns.Performance.export(full)
     if watch.frames==0 then print("INNOMINATE: brak testu."); return end
     if watch.running then print("INNOMINATE: zakoncz test przed eksportem (/inno perf stop)."); return end
@@ -1101,6 +1133,10 @@ function ns.Performance.export(full)
     reportSink=nil
     compactExport=nil
     if not ok then print("INNOMINATE: blad raportu: "..tostring(err)); return end
+    commsLines(lines)
+    showReport(lines)
+end
+showReport = function(lines)
     if not perfExportWindow then
         local f=CreateFrame("Frame","InnominatePerfExport",UIParent,"BackdropTemplate")
         f:SetSize(850,550); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG"); f:EnableMouse(true)
@@ -1116,6 +1152,52 @@ function ns.Performance.export(full)
         f.edit=edit; f.scroll=scroll; perfExportWindow=f
     end
     local f=perfExportWindow; f:Show(); f.edit:SetText(table.concat(lines,"\n")); f.edit:SetCursorPosition(0); f.scroll:SetVerticalScroll(0); f.edit:SetFocus(); f.edit:HighlightText()
+end
+
+-- /inno perf test: reset, measure and export in one command. With reload,
+-- the plan waits in SavedVariables for the next login (ns.onReady below).
+function ns.Performance.test(seconds, reload)
+    seconds = tonumber(seconds) or 300
+    if reload and ns.db and type(ReloadUI) == "function" then
+        ns.db.perfTest = { seconds = seconds }
+        ReloadUI()
+        return
+    end
+    ns.Performance.reset()
+    ns.Performance.watch(seconds)
+    watch.autoExport = true
+end
+
+-- /inno selftest: read-only checks, sliced over frames. Nothing is saved or sent.
+local selfTestRunning = false
+function ns.Performance.selfTest()
+    if selfTestRunning then
+        print("INNOMINATE: autotest juz trwa.")
+        return
+    end
+    local lines = { ("INNOMINATE %s - autotest (tylko odczyt: nic nie zapisuje i nie wysyla)"):format(ns.VERSION or "?") }
+    local sliceAt = 0
+    local function checkpoint()
+        if ns.Performance.begin() - sliceAt >= 4 then coroutine.yield() end
+    end
+    local co = coroutine.create(function()
+        if ns.Config and ns.Config.selfTest then ns.Config.selfTest(lines, checkpoint) end
+        if ns.Store and ns.Store.selfTest then ns.Store.selfTest(lines, checkpoint) end
+    end)
+    local function step()
+        sliceAt = ns.Performance.begin()
+        local ok, err = coroutine.resume(co)
+        if ok and coroutine.status(co) ~= "dead" then
+            C_Timer.After(0, step)
+            return
+        end
+        if not ok then lines[#lines + 1] = "BLAD autotestu: " .. tostring(err) end
+        selfTestRunning = false
+        showReport(lines)
+    end
+    selfTestRunning = true
+    print("INNOMINATE: autotest uruchomiony, wynik pojawi sie w oknie.")
+    step()
 end
 
 do
@@ -1244,6 +1326,24 @@ local readyFns = {}
 function ns.onReady(fn)
     table.insert(readyFns, fn)
 end
+
+-- A test planned by /inno perf test before its /reload: started once our
+-- roster row is read, and after the client's own post-load stalls.
+ns.onReady(function()
+    local plan = ns.db and ns.db.perfTest
+    if type(plan) ~= "table" then return end
+    ns.db.perfTest = nil
+    local tries = 0
+    local function begin()
+        tries = tries + 1
+        if ns.Store and not ns.Store.selfRead() and tries < 60 then
+            C_Timer.After(1, begin)
+            return
+        end
+        C_Timer.After(15, function() ns.Performance.test(plan.seconds, false) end)
+    end
+    C_Timer.After(1, begin)
+end)
 
 -- Low-bandwidth control. Local and account-wide; never changes other members.
 ns.NetworkControl = {}

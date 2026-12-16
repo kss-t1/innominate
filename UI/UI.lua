@@ -2207,6 +2207,8 @@ local function help()
     print("  /innominate refresh       Odswiez roster i synchronizacje")
     print("  /innominate comms         Diagnostyka komunikacji")
     print("  /inno perf [watch 300|summary|details|export|reset|stop]  Wydajnosc")
+    print("  /inno perf test [300] [noreload]  Pelny test: /reload, pomiar, raport")
+    print("  /inno selftest            Sprawdzenie danych (tylko odczyt)")
     print("  /innominate minimap       Pokaz/ukryj przycisk mapy")
     print("  /innominate raids         Zapisy na rajdy")
     print("  /innominate attendance    Frekwencja")
@@ -2272,9 +2274,14 @@ SlashCmdList["FOREVERGUILD"] = function(msg)
             ns.Performance.reportDetails()
         elseif sub == "reset" then
             ns.Performance.reset()
+        elseif sub == "test" then
+            local duration = tonumber(msg:match("^%s*%S+%s+%S+%s+(%d+)"))
+            ns.Performance.test(duration or 300, not msg:lower():find("noreload", 1, true))
         else
             ns.Performance.report()
         end
+    elseif cmd == "selftest" then
+        ns.Performance.selfTest()
     elseif cmd == "profrefresh" then
         if ns.Professions and ns.Professions.refreshMine then
             ns.Professions.refreshMine()

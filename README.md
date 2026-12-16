@@ -55,6 +55,8 @@ Lista zmian każdej wersji jest w opisie jej wydania.
 | `/inno comms` | Diagnostyka komunikacji |
 | `/inno perf [watch 300\|summary\|details\|reset\|stop]` | Wydajność: pomiar i podsumowanie |
 | `/inno perf export` / `exportfull` | Raport wydajności do skopiowania (skrócony / pełny) |
+| `/inno perf test [300] [noreload]` | Cały test jedną komendą: `/reload`, pomiar, raport z `/inno comms` |
+| `/inno selftest` | Sprawdzenie danych synchronizacji, tylko odczyt |
 | `/inno minimap` | Pokaż/ukryj przycisk przy minimapie |
 
 ## Dla deweloperów
