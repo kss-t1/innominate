@@ -78,7 +78,7 @@ Lista zmian każdej wersji jest w opisie jej wydania.
 2. Utwórz tag z opisem zmian i wypchnij go:
 
    ```sh
-   git tag -a v1.12.0 -F notes.md   # treść tagu = lista zmian
+   git tag -a --cleanup=verbatim v1.12.0 -F notes.md   # treść tagu = lista zmian
    git push origin v1.12.0
    ```
 

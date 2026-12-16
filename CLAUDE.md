@@ -17,6 +17,8 @@ more code will come from them.
 - After each task you are asked to do, create a commit and push it to `main`.
 - Only when explicitly asked for a pull request: create a branch and open a PR
   instead of pushing to `main`.
+- New features always go on a new feature branch with a PR (the `feature`
+  skill), never straight to `main`.
 
 ## Shared instructions
 
@@ -57,10 +59,22 @@ more code will come from them.
 - **Verify before trusting.** Don't take bug reports or "potential issues"
   at face value: read the code and confirm or refute them. Never guess root
   causes; back each hypothesis with evidence before proposing a fix.
+- **Fetch before stating repo state.** Before reporting versions, releases
+  or what is merged, `git fetch` and read `origin/main`: local `main` may
+  be behind.
 
 ## Fixing bugs
 
 Follow the `bugfix` skill (`.claude/skills/bugfix/SKILL.md`) for every bug fix.
+
+## Building features
+
+Follow the `feature` skill (`.claude/skills/feature/SKILL.md`) whenever
+someone asks to build something new, whether or not they say "feature".
+Design comes first, in plan mode: ask the user design questions, present the
+design, and build only after an explicit go-ahead. Golden rule: a feature
+must not make the game run slower, above all while the addon window is
+closed; the `review` skill checks it too.
 
 ## Reviewing PRs
 
@@ -93,12 +107,15 @@ command is unfamiliar, ask instead of guessing.
   significant changes they will notice, plus brief install steps. No
   technical details, no internal or removed-unused parts, no list of
   features players already know.
+- Create the tag with `git tag -a --cleanup=verbatim -F notes.md`: by
+  default git drops every line starting with `#`, so `## ` headings vanish
+  from the release notes.
 - A developer without GitHub sends the addon as a zip (a copy of our
   release plus their changes). To merge it: diff each file against the repo
   ignoring line endings, copy only the files whose content differs and the
   new ones (never delete repo-only files such as this one), run the checks
   below, and commit it as one commit. Its `## Version:` is theirs; keep it.
-- The latest release is v1.11.46. The next release bumps `## Version:` in
+- The latest release is v1.11.47. The next release bumps `## Version:` in
   `Innominate.toc`; its notes cover the changes since the previous tag.
 - Code lives in feature folders (`Core/`, `UI/`, `Data/`, `Raids/`, `Loot/`,
   `Professions/`, `Guild/`, `Finder/`), a feature's logic and its tab

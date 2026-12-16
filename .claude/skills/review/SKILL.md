@@ -27,7 +27,14 @@ number, use the current branch's PR: `gh pr view --json number --jq .number`.
      (luaparse with `scope: true`): a new one is usually a call to
      something deleted or renamed;
    - every file in `Innominate.toc` exists and every `.lua` file is in it;
-   - visible text added goes through `L[...]` with a Polish entry.
+   - visible text added goes through `L[...]` with a Polish entry;
+   - **performance rule** (the golden rule in
+     `.claude/skills/feature/SKILL.md`): the PR must not make the game run
+     slower, above all while the addon window is closed. List every new or
+     changed event handler, timer, ticker, `OnUpdate`, hook, scan and addon
+     message, and what each costs with the window closed and in combat.
+     Any work there beyond a cheap check is a finding of at least High
+     severity.
 4. Grade three axes, A+ to F:
    - **Correctness:** logic, load order (`Innominate.toc`), nil access,
      secret values (`ns.usable`), combat and messaging lockdown, and the
@@ -57,6 +64,9 @@ Format:
 
 ### What's good
 ### CLAUDE.md compliance
+### Performance
+<each new or changed handler, timer, hook or message and its cost with the
+window closed; "no background work added" if none>
 ### Checks run
 <what was run and its result; "Not tested in game.">
 
