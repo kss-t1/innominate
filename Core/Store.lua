@@ -1072,7 +1072,7 @@ local nameIndex, nameIndexOf        -- members by name without server, and for w
 local asked     = false             -- this session has asked the guild for its history
 local pendingHistory = {}           -- asker (our spelling) -> { theirs = digest, since }
 local answeredAt = {}               -- asker -> GetTime() an answer to them was last heard
-local toldBack  = {}                -- answerers we sent what we knew beyond their answer
+local toldBack  = false             -- this session sent what we knew beyond an answer to us
 local lastNoted                     -- server time of this session's last read
 local watching  = false             -- this session's reads have a span in h.watch
 local heardOf   = {}                -- GUID -> a change a guildmate saw since our last read (never saved)
@@ -2078,10 +2078,11 @@ local function onHistory(payload, sender, channel)
             end
         end
 
-        -- An answer to us, and we knew something it lacks: told back, once.
+        -- An answer to us, and we knew something it lacks: told back once a
+        -- session, not per answerer, since every answerer hears it on GUILD.
         local me = ns.me()
-        if type(asker) == "string" and me and ns.Realms.same(asker, me) and digest ~= theirs and not toldBack[sender] then
-            toldBack[sender] = true
+        if type(asker) == "string" and me and ns.Realms.same(asker, me) and digest ~= theirs and not toldBack then
+            toldBack = true
             historyStats.toldBack = historyStats.toldBack + 1
             local list = entries()
             sendHistory("a^" .. sender .. "^" .. digest .. "^" .. table.concat(list, "^"))
@@ -2409,7 +2410,7 @@ ns.on("ADDON_LOADED", function(name)
         selfRead = false
         -- Nor asked the guild for its rank history; and the saved table
         -- is read afresh.
-        asked, pendingHistory, toldBack, answeredAt = false, {}, {}, {}
+        asked, pendingHistory, toldBack, answeredAt = false, {}, false, {}
         loose, nameIndex, watching, heardOf = nil, nil, false, {}
         historyAsync.jobs, historyAsync.active = {}, nil
     end
