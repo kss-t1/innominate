@@ -2266,6 +2266,7 @@ function Store.rankAtLeastAt(fullName, rankName, t)
     for _, r in ipairs(Store.ranks()) do
         if Store.fold(r.name) == Store.fold(rankName) then
             limit = r.index
+            break
         end
     end
     if not limit then

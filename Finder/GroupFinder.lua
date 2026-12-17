@@ -29,6 +29,7 @@ local TEXT = GF.TEXT
 
 local function data() return ns.DungeonData or { dungeons = {}, battlegrounds = {} } end
 
+-- A zone's place in this list is its id in saved listings: add at the end only.
 local ZONES = {
     {"Dun Morogh",1,14},{"Durotar",1,14},{"Elwynn Forest",1,14},{"Mulgore",1,14},{"Teldrassil",1,14},{"Tirisfal Glades",1,14},{"Zephras Isle",1,14},
     {"Darkshore",8,24},{"Loch Modan",8,24},{"Silverpine Forest",8,24},{"Westfall",8,24},{"The Barrens",8,30},{"Redridge Mountains",13,30},{"Stonetalon Mountains",13,32},
@@ -80,9 +81,7 @@ local function fail(cb, why)
     return false, why
 end
 
-local function shown(item)
-    return not item.cancelled and item.start + LIM.shown > ns.now()
-end
+local shown = Config.finderShown
 
 -- A player fills their role's slot while it has room, else a free place.
 local function count(v)
@@ -235,7 +234,7 @@ function GF.announcement(v)
         if n > 0 then wanted[#wanted + 1] = n .. " " .. ROLE_WORD[role] end
     end
     local free = v.any - v.anyUsed
-    if free > 0 then wanted[#wanted + 1] = L["%d any role"]:format(free) end
+    if free > 0 then wanted[#wanted + 1] = L["any role: %d"]:format(free) end
     if #wanted == 0 then return nil, L[TEXT.FULL] end
     local function line(short)
         return ("[INNOMINATE] LFM: %s, %s - %s%s"):format(GF.activityNames(v.section, v.acts, short),

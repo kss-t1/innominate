@@ -3396,7 +3396,7 @@ function Raid.More.mayAuthor(kind, which, who, by, item, rights)
         if bare(by) ~= own then
             return false, kind == "C" and More.NOT_LISTER or More.NOT_JOINER
         end
-        if not (Store.atLeast or ns.Store.rankAtLeast)(by, More.FIND_RANK) then
+        if not Store.atLeast(by, More.FIND_RANK) then
             return false, More.LOW_RANK
         end
 
@@ -6028,9 +6028,10 @@ end
 --- gone is dropped first. The items are the live ones: read them, never
 --- change them, and copy what is kept. fn may put: the keys are taken
 --- before the first call. Returns how many there were.
---- The loot and craft kinds too ("D", "U", "Z", "Q", "S", "O", "I"): with id a
---- loot session's id, its session (D), its edits (U) or its audit
---- entries (Z); a request's id, the request (O) or its claims (I); a
+--- The loot, craft and finder kinds too ("D", "U", "Z", "Q", "S", "O",
+--- "I", "C", "Y"): with id a loot session's id, its session (D), its
+--- edits (U) or its audit entries (Z); a request's id, the request (O) or
+--- its claims (I); a listing's id, the listing (C) or its places (Y); a
 --- character's name without realm, its professions (S).
 --- which and who are keyKind's (Config.keyKind).
 -- Keep a sorted key index per kind, like ForeverGuild's
@@ -6569,7 +6570,6 @@ function Config.newLootSession()
     return s and Config.lootId(s, me)
 end
 
---- A new craft request's id for ns.me(), as newLootSession.
 function Config.finderKey(lid)
     return Raid.More.keyIf("C", "C:" .. tostring(lid))
 end
@@ -6592,12 +6592,16 @@ function Config.newFinderListing()
     return s and Config.requestId(s, me)
 end
 
+--- Is a group listing still shown (not cancelled, nor an hour past its start)?
+Config.finderShown = Raid.More.shown
+
 --- The finder's limits, for its form.
 Config.finderLimits = {
-    ahead = Raid.More.FIND_AHEAD, shown = Raid.More.FIND_SHOWN, size = Raid.More.FIND_SIZE,
+    ahead = Raid.More.FIND_AHEAD, size = Raid.More.FIND_SIZE,
     acts = Raid.More.FIND_ACTS, note = Raid.More.FIND_NOTE, open = Raid.More.FIND_OPEN, rank = Raid.More.FIND_RANK,
 }
 
+--- A new craft request's id for ns.me(), as newLootSession.
 function Config.newRequest()
     ensureLoaded()
     local me = ns.me()
