@@ -1,157 +1,42 @@
 --[=[---------------------------------------------------------------------
-  TabGroupFinder — the Group Finder tab: compose an LFG/LFM announcement
-  for dungeons (ticked dungeons, your roles, roles needed) and send it to
-  guild chat only on "OGLOS /g". No queues, matching or addon messages.
-  Its pages are dungeons (here), leveling (TabLevelFinder) and PvP
-  (TabBGFinder); ns.GroupFinderTab (T) holds the layout helpers they
-  share.
+  TabGroupFinder — the Group Finder tab: listed groups for dungeons (here),
+  leveling (TabLevelFinder) and PvP (TabBGFinder). Each section is one
+  page: the shown listings on the left, the chosen one (or the form for a
+  new one) on the right. ns.GroupFinderTab (T) holds the sections.
 -----------------------------------------------------------------------]=]
 
 local _, ns = ...
+local L = ns.L
 
 local S  = ns.Skin
 local UI = ns.UI
 local GF = ns.GroupFinder
+local Time = ns.Time
 
 local T = {}
 ns.GroupFinderTab = T
 
-local CARD_H   = 150
-local TOP      = CARD_H + 6         -- where the lists start
-local BOTTOM_H = 24                 -- the notice row
+-- d, l, b: { strict, size, slots, levels(a) }. strict: the size is the
+-- role slots' sum (dungeons).
+T.sections = {
+    d = {
+        strict = true, size = 5, slots = { T = 1, H = 1, D = 3 },
+        levels = function(d) return ("%d-%d%s"):format(d.min, d.max, d.live == false and "?" or "") end,
+    },
+}
+
+local LIST_W   = 360
+local TOP      = 30
 local GAP      = 6
-local LEFT_W   = 322
+local MAX_DAYS = 13
 
--- English keys (ns.Lkey), translated where they are shown: the pane's
--- message, a dim row, the status line (ns.L[text]).
-local NOT_IN_GUILD = ns.Lkey("You're not in a guild.")
-local READING      = ns.Lkey("Reading the guild roster…")
+local LIST_COLUMNS   = { { width = 92 }, { fill = true }, { width = 84 }, { width = 40, justify = "RIGHT" } }
+local ACT_COLUMNS    = { { width = 22 }, { fill = true }, { width = 50, justify = "RIGHT" } }
+local PLAYER_COLUMNS = { S.ROLE_COLUMN, { fill = true }, { width = 30, justify = "RIGHT" } }
 
-T.TEXT = {
-    nothingAtLevel = ns.Lkey("No dungeons at your level: tick Show all levels."),
-}
-
--- A box, the dungeon, its levels, the guildmates looking for it.
-local LIST_COLUMNS = {
-    { width = 22 },
-    { fill = true },
-    { width = 46, justify = "RIGHT" },
-    { width = 44, justify = "RIGHT" },
-}
-
--- Roles (up to three icons), the guildmate, level, class.
-local MATCH_COLUMNS = {
-    { width = 50 },
-    { fill = true },
-    { width = 30, justify = "RIGHT" },
-    { width = 58 },
-}
-
-T.LIST_COLUMNS, T.MATCH_COLUMNS = LIST_COLUMNS, MATCH_COLUMNS
-
--- The last action's outcome, already coloured; kept across refreshes.
-local status
-
--- Recruitment needs are separate from the player's own queued roles.
--- They are local to this pane/session: no new comms or saved data.
-local NEED_ORDER = { "T", "H", "D" }
-local NEED_LABEL = { T = "Tank", H = "Healer", D = "DPS" }
-
-local function needCount(needs)
-    local n = 0
-    for _, role in ipairs(NEED_ORDER) do
-        n = n + (needs[role] or 0)
-    end
-    return n
-end
-
---- One plain guild-chat message; artwork is added only on the receiving client.
---- Selecting several dungeons means alternatives, not several separate groups.
-local function selectedDungeons()
-    local out = {}
-    for _, d in ipairs(GF.dungeons()) do
-        if GF.isTicked("d", d.n) then out[#out + 1] = d end
-    end
-    return out
-end
-
-local function roleList(roles)
-    local out = {}
-    for _, role in ipairs(NEED_ORDER) do
-        if (roles or ""):find(role, 1, true) then out[#out + 1] = NEED_LABEL[role] end
-    end
-    return table.concat(out, " / ")
-end
-
-function T.announcement(dungeons, count, needs, mode, roles)
-    -- Retain the old single-dungeon call shape for local callers.
-    if dungeons.name then dungeons = { dungeons } end
-    count = math.max(1, tonumber(count) or 1)
-    needs = needs or {}
-    mode = mode == "LFG" and "LFG" or "LFM"
-    if #dungeons == 0 then return nil, "Najpierw zaznacz dungeon na liscie." end
-    if mode == "LFG" and count ~= 1 then return nil, "LFG jest dostepne tylko podczas gry solo." end
-
-    local smallest, largest, capacity = math.huge, 0, dungeons[1].size or 5
-    local sameSize = true
-    for _, d in ipairs(dungeons) do
-        local size = d.size or 5
-        local free = size - count
-        if free <= 0 then return nil, "Grupa jest juz pelna dla: " .. ns.L[d.name] end
-        smallest, largest = math.min(smallest, free), math.max(largest, free)
-        if size ~= capacity then sameSize = false end
-    end
-
-    local detail
-    if mode == "LFG" then
-        local text = roleList(roles)
-        if text == "" then return nil, "Wybierz przynajmniej jedna swoja role." end
-        detail = " - Rola: " .. text
-    else
-        local total = needCount(needs)
-        if total > smallest then
-            return nil, ("Wybrano %d graczy, ale najmniejszy dungeon ma %d wolnych miejsc."):format(total, smallest)
-        end
-        local wanted = {}
-        for _, role in ipairs(NEED_ORDER) do
-            local n = needs[role] or 0
-            if n > 0 then wanted[#wanted + 1] = n .. " " .. NEED_LABEL[role] end
-        end
-        if total == 0 then
-            wanted[1] = (sameSize and tostring(smallest) or (smallest .. "-" .. largest)) .. " dowolne role"
-        elseif total < largest then
-            local extra = sameSize and tostring(smallest-total) or ((smallest-total) .. "-" .. (largest-total))
-            wanted[#wanted + 1] = extra .. " dowolne"
-        end
-        detail = " - Szukamy: " .. table.concat(wanted, ", ")
-    end
-
-    local function line(short)
-        local names = {}
-        for _, d in ipairs(dungeons) do
-            local name = short and (d.short or ns.L[d.name]) or ns.L[d.name]
-            if mode == "LFM" and not sameSize then
-                name = name .. (" (%d/%d)"):format(count, d.size or 5)
-            end
-            names[#names + 1] = name
-        end
-        local progress = mode == "LFM" and sameSize and (" (%d/%d)"):format(count, capacity) or ""
-        return ("[INNOMINATE] %s: %s%s%s"):format(mode, table.concat(names, " / "), progress, detail)
-    end
-    local msg = line(false)
-    if #msg > 255 then msg = line(true) end
-    if #msg > 255 then return nil, "Ogloszenie jest za dlugie. Zaznacz mniej dungeonow." end
-    return msg
-end
-
--- The same roles apply to each alternative; the smallest group sets the limit.
-local function availableForSelection()
-    local capacity = math.huge
-    local selected = selectedDungeons()
-    for _, d in ipairs(selected) do capacity = math.min(capacity, d.size or 5) end
-    if #selected == 0 then capacity = 5 end
-    return math.max(0, capacity - GF.groupSize()), #selected > 0
-end
+-- ---------------------------------------------------------------------
+-- Guild chat: the announcements, coloured where they are read
+-- ---------------------------------------------------------------------
 
 -- Do not transmit WoW texture/colour escape sequences in public chat.
 -- The plain text is readable by older clients and by players without the addon.
@@ -202,120 +87,13 @@ do
     if addFilter then pcall(addFilter, "CHAT_MSG_GUILD", finderChatFilter) end
 end
 
-local function syncNeeds(pane)
-    local free = availableForSelection()
-    local total = needCount(pane.needs)
-    for _, role in ipairs(NEED_ORDER) do
-        local control = pane.needControls[role]
-        control.value:SetText(tostring(pane.needs[role]))
-        control.minus:SetEnabled(pane.needs[role] > 0)
-        control.plus:SetEnabled(total < free)
-    end
-    pane.resetNeeds:SetEnabled(total > 0)
-    local caption
-    if total > free then
-        caption = "Za duzo rol!"
-    elseif total == 0 then
-        caption = "0 = dowolne role (LFM)"
-    elseif total < free then
-        caption = ("Nieprzypisane miejsca: %d"):format(free - total)
-    else
-        caption = "Wybrano wszystkie miejsca"
-    end
-    pane.needHint:SetText(caption)
-end
-
 -- ---------------------------------------------------------------------
--- Shared with the Battleground Finder
+-- A page
 -- ---------------------------------------------------------------------
 
---- Pin a frame where a layout entry { x, r, y, b, w, h } says: pixels in
---- from the pane's left, right, top and bottom edges, and the size where
---- one side alone is pinned.
-function T.put(pane, frame, at)
-    frame:ClearAllPoints()
+local refresh
 
-    local x, r, y, b = at.x, at.r, at.y, at.b
-    local top, bottom = y ~= nil, b ~= nil
-    local vy = top and -y or b
-
-    if x and r then
-        if top and bottom then
-            frame:SetPoint("TOPLEFT", pane, "TOPLEFT", x, -y)
-            frame:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -r, b)
-        else
-            local edge = top and "TOP" or "BOTTOM"
-            frame:SetPoint(edge .. "LEFT", pane, edge .. "LEFT", x, vy)
-            frame:SetPoint(edge .. "RIGHT", pane, edge .. "RIGHT", -r, vy)
-        end
-    else
-        local side = x and "LEFT" or "RIGHT"
-        local dx = x or -r
-        if top and bottom then
-            frame:SetPoint("TOP" .. side, pane, "TOP" .. side, dx, -y)
-            frame:SetPoint("BOTTOM" .. side, pane, "BOTTOM" .. side, dx, b)
-        else
-            local edge = top and "TOP" or "BOTTOM"
-            frame:SetPoint(edge .. side, pane, edge .. side, dx, vy)
-        end
-    end
-
-    if at.w then
-        frame:SetWidth(at.w)
-    end
-    if at.h then
-        frame:SetHeight(at.h)
-    end
-end
-
---- Every part of a pane at its place in layout L, the rest hidden.
---- Placed again only when the layout's shape changed; pane.layout is
---- what was placed last.
-function T.apply(pane, L, shape)
-    if pane.shape ~= shape then
-        pane.shape = shape
-        for key, frame in pairs(pane.parts) do
-            if L[key] then
-                T.put(pane, frame, L[key])
-            end
-        end
-        pane.layout = L
-    end
-
-    for key, frame in pairs(pane.parts) do
-        frame:SetShown(pane.layout[key] ~= nil)
-    end
-end
-
---- The whole pane is one message (not in a guild, roster not read): an
---- English key, translated here.
-function T.showMessage(pane, text)
-    for _, frame in pairs(pane.parts) do
-        frame:Hide()
-    end
-    pane.shape = nil
-    pane.layout = nil
-    pane.message:SetText(ns.L[text])
-    pane.message:Show()
-end
-
---- A dim row: text is an English key (translated here) or a line
---- already in the player's language.
-function T.dimRow(text)
-    return { cells = { S.hex.dim .. ns.L[text] .. "|r" } }
-end
-
---- The message a pane shows in place of its parts, centred.
-function T.messageText(pane)
-    pane.message = S.text(pane, "", true, "GameFontHighlight")
-    pane.message:SetPoint("LEFT", pane, "LEFT", 30, 20)
-    pane.message:SetPoint("RIGHT", pane, "RIGHT", -30, 20)
-    pane.message:SetJustifyH("CENTER")
-    pane.message:Hide()
-end
-
---- A tooltip on a frame: title, then lines.
-function T.tooltip(frame, title, lines)
+local function tooltip(frame, title, lines)
     frame:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(title, 1, 1, 1, 1, true)
@@ -324,15 +102,250 @@ function T.tooltip(frame, title, lines)
         end
         GameTooltip:Show()
     end)
-    frame:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-    end)
+    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
---- A list's rows that carry data.check get a box on the row, painted by
---- the skin's checkbox and left to the row's click: a row without it
---- hides the box. Call after the list's SetRows.
-function T.paintBoxes(list)
+local function say(pane, ok, text)
+    pane.statusText = (ok and ns.C.ok or ns.C.warn) .. (text or "") .. "|r"
+    refresh(pane)
+end
+
+local function reply(pane, done)
+    return function(ok, why)
+        if ok and done then done() end
+        say(pane, ok, ok and L["Saved."] or why)
+    end
+end
+
+local function dimRow(text)
+    return { cells = { S.hex.dim .. text .. "|r" } }
+end
+
+local function placesText(v)
+    local filled = #v.players
+    return ("%d/%d"):format(filled, v.size)
+end
+
+local function slotsText(v)
+    local bits = {}
+    for _, role in ipairs(GF.ROLES) do
+        if v.slots[role] > 0 then
+            bits[#bits + 1] = ("%s %d/%d"):format(S.roleIcon(role), v.counts[role], v.slots[role])
+        end
+    end
+    if v.any > 0 then bits[#bits + 1] = L["Any role %d/%d"]:format(v.anyUsed, v.any) end
+    return table.concat(bits, "   ")
+end
+
+-- The form's start from its day (0 today) and clock.
+local function draftStart(d)
+    return Time.atClock(Time.addDays(ns.now(), d.day), d.hour, d.min)
+end
+
+local function newDraft(section)
+    local def = T.sections[section]
+    local w = Time.realm(ns.now() + 3600)
+    return {
+        acts = {}, day = Time.dayNumber(ns.now() + 3600) - Time.dayNumber(ns.now()), hour = w.hour, min = 0,
+        size = def.size, slots = { T = def.slots.T, H = def.slots.H, D = def.slots.D }, note = "",
+    }
+end
+
+local function editDraft(v)
+    local w = Time.realm(v.start)
+    local d = {
+        id = v.id, acts = {}, day = math.max(0, Time.dayNumber(v.start) - Time.dayNumber(ns.now())),
+        hour = w.hour, min = w.min, size = v.size, slots = { T = v.slots.T, H = v.slots.H, D = v.slots.D }, note = v.note,
+    }
+    for _, n in ipairs(v.acts) do d.acts[n] = true end
+    return d
+end
+
+local function draftDef(pane)
+    local d, def = pane.draft, T.sections[pane.section]
+    local acts = {}
+    for n in pairs(d.acts) do acts[#acts + 1] = n end
+    table.sort(acts)
+    local size = def.strict and (d.slots.T + d.slots.H + d.slots.D) or d.size
+    return { section = pane.section, acts = acts, start = draftStart(d), size = size, slots = d.slots,
+        note = pane.note:GetText() or "" }
+end
+
+local function stepper(parent, pane, x, y, label, width, step)
+    local s = {}
+    s.label = S.text(parent, label, true)
+    s.label:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y - 4)
+    s.minus = S.button(parent, "-", 22, 20)
+    s.minus:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 74, -y)
+    s.value = S.text(parent, "", false)
+    s.value:SetPoint("LEFT", s.minus, "RIGHT", 3, 0)
+    s.value:SetWidth(width)
+    s.value:SetJustifyH("CENTER")
+    s.plus = S.button(parent, "+", 22, 20)
+    s.plus:SetPoint("LEFT", s.value, "RIGHT", 3, 0)
+    s.minus:SetScript("OnClick", function() step(-1); refresh(pane) end)
+    s.plus:SetScript("OnClick", function() step(1); refresh(pane) end)
+    function s:SetShown(on)
+        for _, part in ipairs({ self.label, self.minus, self.value, self.plus }) do part:SetShown(on) end
+    end
+    return s
+end
+
+local function buildDetail(pane)
+    local d = CreateFrame("Frame", nil, pane)
+    d:SetPoint("TOPLEFT", pane, "TOPLEFT", LIST_W + GAP, -TOP)
+    d:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, 0)
+    pane.detail = d
+
+    d.empty = S.text(d, L["Pick a group on the left, or list a new one."], true)
+    d.empty:SetPoint("TOPLEFT", d, "TOPLEFT", 4, -8)
+    d.empty:SetPoint("RIGHT", d, "RIGHT", -4, 0)
+    d.empty:SetJustifyH("LEFT")
+
+    d.title = S.heading(d, "", 15)
+    d.title:SetPoint("TOPLEFT", d, "TOPLEFT", 4, -2)
+    d.title:SetPoint("RIGHT", d, "RIGHT", -4, 0)
+    d.title:SetJustifyH("LEFT")
+    d.info = S.text(d, "", false)
+    d.info:SetPoint("TOPLEFT", d.title, "BOTTOMLEFT", 0, -6)
+    d.info:SetPoint("RIGHT", d, "RIGHT", -4, 0)
+    d.info:SetJustifyH("LEFT")
+    d.info:SetWordWrap(true)
+
+    d.players = UI.newList(d)
+    d.players:SetColumns(PLAYER_COLUMNS)
+    d.players.frame:SetPoint("TOPLEFT", d, "TOPLEFT", 0, -92)
+    d.players.frame:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", 0, 64)
+
+    d.join = {}
+    for i, role in ipairs(GF.ROLES) do
+        local b = S.button(d, "", 96, 26)
+        b:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", (i - 1) * 100, 32)
+        b:SetScript("OnClick", function() GF.join(pane.selected, role, reply(pane)) end)
+        d.join[role] = b
+    end
+    d.leave = S.button(d, L["Leave"], 96, 26, "danger")
+    d.leave:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 300, 32)
+    d.leave:SetScript("OnClick", function() GF.leave(pane.selected, reply(pane)) end)
+
+    d.edit = S.button(d, L["Edit"], 96, 26)
+    d.edit:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 0, 0)
+    d.edit:SetScript("OnClick", function()
+        local v = GF.listing(pane.selected)
+        if v then pane.draft = editDraft(v); pane.note:SetText(v.note); refresh(pane) end
+    end)
+    d.cancel = S.button(d, L["Cancel group"], 96, 26, "danger")
+    d.cancel:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 100, 0)
+    d.cancel:SetScript("OnClick", function()
+        local id = pane.selected
+        UI.confirm(L["Cancel this group? It disappears for everyone."], function() GF.cancel(id, reply(pane)) end)
+    end)
+    d.announce = S.button(d, L["Announce /g"], 96, 26, "primary")
+    d.announce:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 200, 0)
+    d.announce:SetScript("OnClick", function()
+        local ok, why = GF.announce(pane.selected)
+        say(pane, ok, ok and L["Announced in guild chat."] or why)
+    end)
+    tooltip(d.announce, L["Announce /g"], { L["Posts this group once to guild chat. Shared cooldown: 30 seconds."] })
+end
+
+local function buildForm(pane)
+    local f = CreateFrame("Frame", nil, pane)
+    f:SetPoint("TOPLEFT", pane, "TOPLEFT", LIST_W + GAP, -TOP)
+    f:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, 0)
+    pane.form = f
+    local function draft() return pane.draft end
+
+    f.title = S.heading(f, "", 15)
+    f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -2)
+    f.hint = S.text(f, L["Tick up to 5 places on the left."], true)
+    f.hint:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -24)
+
+    f.day = stepper(f, pane, 4, 48, L["Day"], 110, function(n)
+        draft().day = math.max(0, math.min(MAX_DAYS, draft().day + n))
+    end)
+    f.hour = stepper(f, pane, 4, 76, L["Hour"], 40, function(n) draft().hour = (draft().hour + n) % 24 end)
+    f.min = stepper(f, pane, 190, 76, L["Minute"], 40, function(n) draft().min = (draft().min + 15 * n) % 60 end)
+    f.size = stepper(f, pane, 4, 104, L["Group size"], 40, function(n)
+        local d = draft()
+        d.size = math.max(math.max(2, d.slots.T + d.slots.H + d.slots.D), math.min(ns.Config.finderLimits.size, d.size + n))
+    end)
+    f.slots = {}
+    for i, role in ipairs(GF.ROLES) do
+        f.slots[role] = stepper(f, pane, 4, 104 + i * 28, S.roleText(role), 40, function(n)
+            local d, def = draft(), T.sections[pane.section]
+            local others = d.slots.T + d.slots.H + d.slots.D - d.slots[role]
+            local room = def.strict and ns.Config.finderLimits.size or d.size
+            local low = def.strict and math.max(0, 2 - others) or 0
+            d.slots[role] = math.max(low, math.min(room - others, d.slots[role] + n))
+        end)
+    end
+
+    f.roleLabel = S.text(f, L["Your role"], true)
+    f.roleLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -224)
+    f.role = {}
+    for i, role in ipairs(GF.ROLES) do
+        local b = S.button(f, S.roleText(role), 80, 22)
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", 78 + (i - 1) * 84, -220)
+        b:SetScript("OnClick", function()
+            draft().role = draft().role ~= role and role or nil
+            refresh(pane)
+        end)
+        f.role[role] = b
+    end
+
+    f.noteLabel = S.text(f, L["Note"], true)
+    f.noteLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -256)
+    pane.note = S.editBox(f, 300, 22)
+    pane.note:SetPoint("TOPLEFT", f, "TOPLEFT", 78, -252)
+    pane.note:SetMaxLetters(ns.Config.finderLimits.note)
+
+    f.save = S.button(f, L["Save"], 110, 26, "primary")
+    f.save:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+    f.save:SetScript("OnClick", function()
+        local d, def = pane.draft, draftDef(pane)
+        local function done() pane.draft = nil end
+        if d.id then
+            GF.edit(d.id, def, reply(pane, done))
+        else
+            GF.create(def, d.role, reply(pane, done))
+        end
+    end)
+    f.back = S.button(f, L["Back"], 110, 26)
+    f.back:SetPoint("LEFT", f.save, "RIGHT", 8, 0)
+    f.back:SetScript("OnClick", function() pane.draft = nil; pane.statusText = nil; refresh(pane) end)
+end
+
+local function build(pane)
+    pane.new = S.button(pane, L["New listing"], 150, 24, "primary")
+    pane.new:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, 0)
+    pane.new:SetScript("OnClick", function()
+        pane.draft = newDraft(pane.section)
+        pane.note:SetText("")
+        pane.statusText = nil
+        refresh(pane)
+    end)
+    pane.status = S.text(pane, "", true)
+    pane.status:SetPoint("LEFT", pane.new, "RIGHT", 10, 0)
+    pane.status:SetPoint("RIGHT", pane, "RIGHT", -4, 0)
+    pane.status:SetJustifyH("RIGHT")
+    pane.status:SetWordWrap(false)
+
+    pane.list = UI.newList(pane)
+    pane.list.frame:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -TOP)
+    pane.list.frame:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 0, 0)
+    pane.list.frame:SetWidth(LIST_W)
+
+    pane.message = S.text(pane, "", true, "GameFontHighlight")
+    pane.message:SetPoint("LEFT", pane, "LEFT", 30, 20)
+    pane.message:SetPoint("RIGHT", pane, "RIGHT", -30, 20)
+    pane.message:SetJustifyH("CENTER")
+
+    buildDetail(pane)
+    buildForm(pane)
+end
+
+local function paintBoxes(list)
     for _, data in ipairs(list.rows or {}) do
         local r = data.frame
         if r then
@@ -352,324 +365,135 @@ function T.paintBoxes(list)
     end
 end
 
--- ---------------------------------------------------------------------
--- Words
--- ---------------------------------------------------------------------
+local function drawForm(pane)
+    local d, def, f = pane.draft, T.sections[pane.section], pane.form
+    local level = GF.level()
 
---- "13-19", with a question mark where the range is an estimate.
-function T.levels(d)
-    return ("%d-%d%s"):format(d.min, d.max, d.live == false and "?" or "")
-end
-
--- ---------------------------------------------------------------------
--- Layout
--- ---------------------------------------------------------------------
-
---- Where each part of the pane goes: key -> { x, r, y, b, w, h }, pixels
---- in from the pane's left, right, top and bottom edges.
-function T.layout()
-    return {
-        card   = { x = 0,           r = 0, y = 0,   h = CARD_H },
-        list   = { x = 0,           w = LEFT_W, y = TOP, b = BOTTOM_H + GAP },
-        match  = { x = LEFT_W + GAP, r = 0, y = TOP, b = BOTTOM_H + GAP },
-        status = { x = 340,         r = 166, b = 0, h = BOTTOM_H },
-        announce = { r = 6, b = 1, w = 152, h = 29 },
-    }
-end
-
--- ---------------------------------------------------------------------
--- The tab
--- ---------------------------------------------------------------------
-
-local refresh
-
---- The status line's reporter: text is an English key (a reason
---- GroupFinder gives) or a line already in the player's language.
-local function reporter(pane)
-    return function(ok, text)
-        status = (ok and ns.C.ok or ns.C.warn) .. (text and ns.L[text] or "") .. "|r"
-        refresh(pane)
-    end
-end
-
-local function dungeonTooltip(d, others)
-    return function(tip)
-        local gold, dim, text = S.colour.gold, S.colour.dim, S.colour.text
-        tip:AddLine(ns.L[d.name], gold[1], gold[2], gold[3])
-        tip:AddLine(ns.L["Levels %d-%d, %d players"]:format(d.min, d.max, d.size or 5), text[1], text[2], text[3])
-        if d.side then
-            tip:AddLine(d.side == "Horde" and ns.L["Horde only."] or ns.L["Alliance only."], dim[1], dim[2], dim[3])
-        end
-        if d.live == false then
-            tip:AddLine(ns.L["Not on the beta dungeon list yet: its levels are an estimate."], dim[1], dim[2], dim[3], true)
-        end
-        tip:AddLine("Zaznacz dungeon, aby przygotowac ogloszenie /g.", text[1], text[2], text[3], true)
-    end
-end
-
-local function showAll()
-    return ns.settings and ns.settings.finderShowAll == true
-end
-
-local function checklistRows(pane)
-    local rows = { { header = true, cells = { "", ns.L["Dungeon"], ns.L["Levels"], "" } } }
-    local say = pane.say
-    local shown = GF.visibleDungeons(showAll())
-    -- No scanning for players or other group-finder broadcasts.
-
-    for _, d in ipairs(shown) do
-        local on = GF.isTicked("d", d.n)
-        local others = 0
-        local name = on and (S.hex.gold .. ns.L[d.name] .. "|r") or ns.L[d.name]
-
+    local rows = { { header = true, cells = { "", L["Place"], L["Levels"] } } }
+    local ticked = 0
+    for _ in pairs(d.acts) do ticked = ticked + 1 end
+    for _, a in ipairs(GF.activities(pane.section)) do
+        local on = d.acts[a.n] == true
+        local fits = not (level and a.min and a.max) or (level >= a.min - 2 and level <= a.max + 2)
         rows[#rows + 1] = {
-            id = d.n,
             check = on,
-            cells = {
-                "", name, T.levels(d),
-                "",
-            },
-            tooltip = dungeonTooltip(d, others),
+            cells = { "", (on and S.hex.gold or (fits and "" or S.hex.dim)) .. L[a.name] .. ((on or not fits) and "|r" or ""),
+                def.levels(a) },
             onClick = function()
-                local ok, why = GF.tick("d", d.n, not GF.isTicked("d", d.n))
-                if ok then
-                    status = nil
-                    refresh(pane)
-                else
-                    say(false, why)
+                if on then
+                    d.acts[a.n] = nil
+                elseif ticked < ns.Config.finderLimits.acts then
+                    d.acts[a.n] = true
                 end
+                refresh(pane)
             end,
         }
     end
+    pane.list:SetColumns(ACT_COLUMNS)
+    pane.list:SetRows(rows)
+    paintBoxes(pane.list)
 
-    if #shown == 0 then
-        rows[#rows + 1] = T.dimRow(T.TEXT.nothingAtLevel)
+    f.title:SetText(d.id and L["Edit listing"] or L["New listing"])
+    f.day.value:SetText(d.day == 0 and L["Today"] or (d.day == 1 and L["Tomorrow"] or Time.day(Time.addDays(ns.now(), d.day))))
+    f.hour.value:SetText(("%02d"):format(d.hour))
+    f.min.value:SetText(("%02d"):format(d.min))
+    f.size:SetShown(not def.strict)
+    f.size.value:SetText(tostring(d.size))
+    for _, role in ipairs(GF.ROLES) do f.slots[role].value:SetText(tostring(d.slots[role])) end
+    for _, role in ipairs(GF.ROLES) do
+        f.role[role]:SetShown(not d.id)
+        S.setSelected(f.role[role], d.role == role)
     end
+    f.roleLabel:SetShown(not d.id)
+    f.save:SetEnabled(ticked > 0)
+end
 
+local function playerRows(pane, v)
+    local rows = {}
+    local me = ns.me()
+    for _, p in ipairs(v.players) do
+        local m = ns.Store.member(p.player)
+        local row = { cells = { S.roleIcon(p.role), UI.classColoured(p.player, m and m.class), m and m.level or "" } }
+        if v.mine and not ns.Realms.same(p.player, me) then
+            row.onClick = function(data)
+                UI.actionMenu(data.frame, ns.shortName(p.player), { {
+                    label = L["Remove from the group"],
+                    onClick = function() GF.remove(v.id, p.player, reply(pane)) end,
+                } })
+            end
+        end
+        rows[#rows + 1] = row
+    end
+    if #rows == 0 then rows[1] = dimRow(L["Nobody has joined yet."]) end
     return rows
 end
 
-local function previewText(pane)
-    local selected=selectedDungeons()
-    if #selected==0 then
-        return "|cffffd58cPODGLAD OGLOSZENIA /g|r\n\nWybierz dungeon na liscie po lewej.\n\nTylko reczne ogloszenia. Brak kolejek i powiadomien."
+local function drawDetail(pane, v, why)
+    local d = pane.detail
+    local shown = v ~= nil
+    d.empty:SetShown(not shown)
+    for _, part in ipairs({ d.title, d.info, d.players.frame, d.leave }) do part:SetShown(shown) end
+    for _, b in pairs(d.join) do b:SetShown(shown) end
+    for _, b in ipairs({ d.edit, d.cancel, d.announce }) do b:SetShown(shown and v.mine) end
+    if not shown then return end
+
+    d.title:SetText(GF.activityNames(v.section, v.acts))
+    local lines = {
+        Time.format(v.start, true) .. "   " .. S.hex.dim .. L["Listed by %s"]:format(ns.shortName(v.lister)) .. "|r",
+        L["Places %s"]:format(placesText(v)) .. "   " .. slotsText(v),
+    }
+    if v.note ~= "" then lines[#lines + 1] = S.hex.dim .. v.note .. "|r" end
+    d.info:SetText(table.concat(lines, "\n"))
+    d.players:SetRows(playerRows(pane, v))
+
+    for _, role in ipairs(GF.ROLES) do
+        local b = d.join[role]
+        b:SetText(v.myRole == role and (S.roleIcon(role) .. " " .. L["Joined"]) or (S.roleIcon(role) .. " " .. L["Join"]))
+        b:SetEnabled(why == nil and not v.removedMe and v.myRole ~= role and GF.roleOpen(v, role))
     end
-    local msg,why=T.announcement(selected,GF.groupSize(),pane.needs,pane.mode,GF.roles())
-    return "|cffffd58cPODGLAD OGLOSZENIA /g|r\n\n"..(msg or why or "Uzupelnij role.")
-        .."\n\nWiadomosc wysylana tylko przyciskiem OGLOS /g.\nBrak automatycznego szukania graczy."
+    d.leave:SetEnabled(v.myRole ~= nil)
 end
 
-local function build(pane)
-    local parts = {}
-    pane.parts = parts
-    pane.say = reporter(pane)
-
-    pane.card = S.card(pane, "Dungeony - wybierz tryb i role")
-    parts.card = pane.card
-    local body = pane.card.body
-
-    pane.mode = GF.groupSize() > 1 and "LFM" or "LFG"
-    pane.lfg = S.button(body, "LFG - szukam grupy", 166, 24)
-    pane.lfg:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-    pane.lfg:SetScript("OnClick", function() pane.mode="LFG"; refresh(pane) end)
-    pane.lfm = S.button(body, "LFM - szukam graczy", 166, 24)
-    pane.lfm:SetPoint("LEFT",pane.lfg,"RIGHT",8,0)
-    pane.lfm:SetScript("OnClick", function() pane.mode="LFM"; refresh(pane) end)
-    local ownLabel=S.text(body,"Twoja rola:",false)
-    ownLabel:SetPoint("TOPLEFT",body,"TOPLEFT",0,-35)
-    pane.roleBoxes = {}
-    for i, role in ipairs(S.roleOrder) do
-        local box = S.checkbox(body, S.roleText(role),
-            function() return GF.hasRole(role) end,
-            function(v)
-                local ok, why = GF.setRole(role, v)
-                if not ok then
-                    pane.say(false, why)
-                end
-            end,
-            function() refresh(pane) end)
-        box:SetPoint("TOPLEFT", body, "TOPLEFT", 102 + (i - 1) * 92, -32)
-        T.tooltip(box, ns.L[S.roleLabel[role]], { ns.L["Tick every role you can play; guildmates see them next to your name."] })
-        pane.roleBoxes[role] = box
+local function drawList(pane, why)
+    local listings = GF.listings(pane.section)
+    local rows = { { header = true, cells = { L["When"], L["Place"], L["Lister"], L["Places"] } } }
+    local selected
+    for _, v in ipairs(listings) do
+        if v.id == pane.selected then selected = v end
+        rows[#rows + 1] = {
+            selected = v.id == pane.selected,
+            cells = { Time.shortDay(v.start) .. " " .. Time.clock(v.start, true), GF.activityNames(v.section, v.acts, true),
+                ns.shortName(v.lister), placesText(v) },
+            onClick = function() pane.selected = v.id; pane.statusText = nil; refresh(pane) end,
+        }
     end
-
-    pane.showAll = S.checkbox(body, ns.L["Show all levels"],
-        function() return showAll() end,
-        function(v) if ns.settings then ns.settings.finderShowAll = v end end,
-        function() refresh(pane) end)
-    pane.showAll:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -87)
-    T.tooltip(pane.showAll, ns.L["Show all levels"],
-        { ns.L["List every dungeon, whatever your level. The ones you ticked are always shown."] })
-
-    -- A separate row: who is missing, not what roles I can play.
-    pane.needs = { T = 0, H = 0, D = 0 }
-    pane.needControls = {}
-    pane.needLabels = {}
-    local needLabel = S.text(body, "Brakujace role:", false)
-    pane.needLabels[#pane.needLabels+1]=needLabel
-    needLabel:SetPoint("TOPLEFT", body, "TOPLEFT", 2, -62)
-    for i, roleKey in ipairs(NEED_ORDER) do
-        local role = roleKey
-        local x = 125 + (i - 1) * 103
-        local label = S.text(body, S.roleText(role), false)
-        pane.needLabels[#pane.needLabels+1]=label
-        label:SetPoint("TOPLEFT", body, "TOPLEFT", x, -54)
-        local minus = S.button(body, "-", 22, 19)
-        minus:SetPoint("TOPLEFT", body, "TOPLEFT", x, -69)
-        local value = S.text(body, "0", false)
-        value:SetPoint("LEFT", minus, "RIGHT", 3, 0)
-        value:SetWidth(22)
-        value:SetJustifyH("CENTER")
-        local plus = S.button(body, "+", 22, 19)
-        plus:SetPoint("LEFT", value, "RIGHT", 3, 0)
-        pane.needControls[role] = { value = value, minus = minus, plus = plus }
-        minus:SetScript("OnClick", function()
-            pane.needs[role] = math.max(0, pane.needs[role] - 1)
-            syncNeeds(pane)
-        end)
-        plus:SetScript("OnClick", function()
-            if needCount(pane.needs) < availableForSelection() then
-                pane.needs[role] = pane.needs[role] + 1
-            end
-            syncNeeds(pane)
-        end)
-    end
-    pane.resetNeeds = S.button(body, "Wyzeruj", 68, 20)
-    pane.resetNeeds:SetPoint("TOPLEFT", body, "TOPLEFT", 438, -69)
-    pane.resetNeeds:SetScript("OnClick", function()
-        for _, role in ipairs(NEED_ORDER) do pane.needs[role] = 0 end
-        syncNeeds(pane)
-    end)
-    pane.needHint = S.text(body, "", true)
-    pane.needHint:SetPoint("TOPLEFT", body, "TOPLEFT", 222, -91)
-    pane.needHint:SetPoint("RIGHT", body, "RIGHT", -4, 0)
-    pane.needHint:SetWordWrap(false)
-    syncNeeds(pane)
-    -- The current party size affects only the local announcement form.
-    ns.on("GROUP_ROSTER_UPDATE", function()
-        if pane:IsVisible() then syncNeeds(pane) end
-    end)
-
-    pane.announceGuild = S.button(pane, "OGLOS /g", 152, 29, "primary")
-    parts.announce = pane.announceGuild
-    T.tooltip(pane.announceGuild, "Ogloszenie na /g", {
-        "Zaznacz jeden lub kilka dungeonow po lewej.",
-        "Wybierz tryb LFG lub LFM u gory.",
-        "Wszystkie zaznaczone trafia do jednej wiadomosci.",
-        "Brak wyszukiwania, list kolejek i automatycznych ogloszen.",
-        "Wspolny cooldown ogloszen: 30 sekund.",
-    })
-    pane.announceGuild:SetScript("OnClick", function(self)
-        if not ns.myGuild() then ns.print("Nie jestes w gildii.", ns.C.warn); return end
-        local function send(mode, only)
-            if not ns.myGuild() then ns.print("Nie jestes w gildii.", ns.C.warn); return end
-            if type(InCombatLockdown) == "function" and InCombatLockdown() then
-                ns.print("Wyslij ogloszenie poza walka.", ns.C.warn); return
-            end
-            local targets = selectedDungeons()
-            if only then
-                if not GF.isTicked("d", only.n) then
-                    ns.print("Ten dungeon nie jest juz zaznaczony.", ns.C.warn); return
-                end
-                targets = { only }
-            end
-            local msg, why = T.announcement(targets, GF.groupSize(), pane.needs, mode, GF.roles())
-            if not msg then
-                ns.print(why, ns.C.warn)
-                syncNeeds(pane)
-                return
-            end
-            local ok, reason = GF.announceGuild(msg)
-            if not ok then ns.print(reason, ns.C.warn) end
-        end
-        send(pane.mode)
-
-    end)
-
-    pane.leave = S.button(body, "Wyczysc dungeony", 122, 24)
-    pane.leave:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
-    pane.leave:SetScript("OnClick", function()
-        for n in pairs(GF.ticked("d")) do GF.tick("d", n, false) end
-        status = nil
-        refresh(pane)
-    end)
-
-    pane.list = UI.newList(pane)
+    if #listings == 0 then rows[2] = dimRow(L["No groups listed yet."]) end
     pane.list:SetColumns(LIST_COLUMNS)
-    parts.list = pane.list.frame
-
-    pane.preview = S.text(pane, "", true)
-    pane.preview:SetWordWrap(true)
-    pane.preview:SetJustifyH("LEFT")
-    pane.preview:SetJustifyV("TOP")
-    parts.match = pane.preview
-
-    pane.status = S.text(pane, "", true)
-    pane.status:SetWordWrap(false)
-    pane.status:SetJustifyH("RIGHT")
-    parts.status = pane.status
-
-    T.messageText(pane)
+    pane.list:SetRows(rows)
+    if not selected then pane.selected = nil end
+    drawDetail(pane, selected, why)
 end
 
 refresh = function(pane)
-    if not ns.myGuild() then
-        return T.showMessage(pane, NOT_IN_GUILD)
-    end
+    local why = GF.block()
+    local reading = not ns.myGuild() or why == GF.TEXT.READING
+    pane.message:SetShown(reading)
+    pane.message:SetText(not ns.myGuild() and L["You're not in a guild."] or L[GF.TEXT.READING])
+    for _, part in ipairs({ pane.new, pane.status, pane.list.frame }) do part:SetShown(not reading) end
+    pane.detail:SetShown(not reading and not pane.draft)
+    pane.form:SetShown(not reading and pane.draft ~= nil)
+    if reading then return end
 
-    local me = ns.me()
-    if not (me and ns.Store.member(me)) then
-        return T.showMessage(pane, READING)
-    end
-    pane.message:Hide()
-
-    T.apply(pane, T.layout(), "main")
-    pane.status:ClearAllPoints()
-    pane.status:SetPoint("BOTTOMLEFT",pane,"BOTTOMLEFT",350,4)
-    pane.status:SetPoint("RIGHT",pane.announceGuild,"LEFT",-8,0)
-    pane.status:SetHeight(19)
-
-    for _, box in pairs(pane.roleBoxes) do
-        box:Sync()
-    end
-    pane.showAll:Sync()
-    if GF.groupSize()>1 and pane.mode=="LFG" then pane.mode="LFM" end
-    pane.lfg:SetEnabled(GF.groupSize()==1)
-    S.setSelected(pane.lfg,pane.mode=="LFG")
-    S.setSelected(pane.lfm,pane.mode=="LFM")
-    -- Recruitment controls are live only in LFM; own roles remain visible.
-    for _,control in pairs(pane.needControls) do
-        control.minus:SetShown(pane.mode=="LFM")
-        control.plus:SetShown(pane.mode=="LFM")
-        control.value:SetShown(pane.mode=="LFM")
-    end
-    for _,label in ipairs(pane.needLabels or {}) do label:SetShown(pane.mode=="LFM") end
-    pane.resetNeeds:SetShown(pane.mode=="LFM")
-    pane.needHint:SetShown(pane.mode=="LFM")
-    pane.leave:SetEnabled(next(GF.ticked("d"))~=nil)
-
-    pane.list:SetRows(checklistRows(pane))
-    T.paintBoxes(pane.list)
-    pane.preview:SetText(previewText(pane))
-
-    pane.status:SetText(status or (S.hex.dim .. "Tylko reczne ogloszenia /g" .. "|r"))
-    local _, selected = availableForSelection()
-    pane.announceGuild:SetEnabled(selected)
-    local n = #selectedDungeons()
-    pane.announceGuild:SetText(n > 0 and ("OGLOS /g (" .. n .. ")") or "OGLOS /g")
-    syncNeeds(pane)
+    pane.new:SetEnabled(why == nil and not pane.draft)
+    pane.status:SetText(pane.statusText or (why and (S.hex.dim .. L[why] .. "|r") or ""))
+    if pane.draft then drawForm(pane) else drawList(pane, why) end
 end
 
---- For the tests: the tab's own build and refresh, and its status line.
-T.build, T.refresh = build, function(pane) return refresh(pane) end
+-- ---------------------------------------------------------------------
+-- The tab: one page per section
+-- ---------------------------------------------------------------------
 
-function T.status()
-    return status
-end
-
-function T.clearStatus()
-    status = nil
-end
+local SECTION_NAMES = { d = ns.Lkey("DUNGEONS"), l = ns.Lkey("LEVELING"), b = ns.Lkey("PvP / BG") }
 
 T.tab = {
     id      = "groupfinder",
@@ -678,40 +502,36 @@ T.tab = {
     group   = "guild",
     icon    = "Interface\\Icons\\INV_Misc_GroupLooking",
     order   = 6,
-    build   = build,
-    refresh = refresh,
 }
 local activeFinderPane
-local function buildFinder(pane)
+function T.tab.build(pane)
     activeFinderPane=pane
     pane.finderPage=T.requestedPage or "d"
     T.requestedPage=nil
     pane.finderButtons={}
     for i,key in ipairs({"d","l","b"}) do
-        local names={d="DUNGEONY",l="LEVELOWANIE",b="PvP / BG"}
-        local b=S.button(pane,names[key],150,28)
+        local b=S.button(pane,L[SECTION_NAMES[key]],150,28)
         b:SetPoint("TOPLEFT",pane,"TOPLEFT",(i-1)*158,0)
         b:SetScript("OnClick",function() pane.finderPage=key; UI.showTab("groupfinder") end)
         pane.finderButtons[key]=b
     end
     pane.finderChildren={}
 end
-local function refreshFinder(pane)
+function T.tab.refresh(pane)
     local key=pane.finderPage or "d"
     for k,b in pairs(pane.finderButtons) do S.setSelected(b,k==key) end
     for k,child in pairs(pane.finderChildren) do if k~=key then child:Hide() end end
-    local def=key=="d" and T or (key=="l" and ns.LevelFinderTab or ns.BGFinderTab)
     local child=pane.finderChildren[key]
     if not child then
         child=CreateFrame("Frame",nil,pane)
         child:SetPoint("TOPLEFT",pane,"TOPLEFT",0,-35)
         child:SetPoint("BOTTOMRIGHT",pane,"BOTTOMRIGHT",0,0)
+        child.section=key
         pane.finderChildren[key]=child
-        def.build(child)
+        build(child)
     end
-    child:Show(); def.refresh(child)
+    child:Show(); refresh(child)
 end
-T.tab.build=buildFinder; T.tab.refresh=refreshFinder
 UI.registerTab(T.tab)
 UI.command("bg", function()
     T.requestedPage="b"

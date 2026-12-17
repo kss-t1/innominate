@@ -2259,6 +2259,32 @@ function Store.isGM(fullName)
     return Store.rankOf(fullName) == 0
 end
 
+--- Did this name hold rankName or a higher rank (a lower index) at server
+--- time t? False when the guild has no rank of that name.
+function Store.rankAtLeastAt(fullName, rankName, t)
+    local limit
+    for _, r in ipairs(Store.ranks()) do
+        if Store.fold(r.name) == Store.fold(rankName) then
+            limit = r.index
+        end
+    end
+    if not limit then
+        return false
+    end
+
+    for _, rank in ipairs(ranksAt(fullName, t) or {}) do
+        if rank ~= LEFT and rank <= limit then
+            return true
+        end
+    end
+
+    return false
+end
+
+function Store.rankAtLeast(fullName, rankName)
+    return Store.rankAtLeastAt(fullName, rankName, ns.now())
+end
+
 --- Does the perms' rank set hold this rank (as laid out now)? None does
 --- while there are no perms. A set saved before a rank moved holds the
 --- rank where it was then.
