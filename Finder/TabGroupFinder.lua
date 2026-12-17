@@ -122,8 +122,7 @@ local function dimRow(text)
 end
 
 local function placesText(v)
-    local filled = #v.players
-    return ("%d/%d"):format(filled, v.size)
+    return ("%d/%d"):format(#v.players, v.size)
 end
 
 local function slotsText(v)
@@ -154,7 +153,7 @@ end
 local function editDraft(v)
     local w = Time.realm(v.start)
     local d = {
-        id = v.id, acts = {}, day = math.max(0, Time.dayNumber(v.start) - Time.dayNumber(ns.now())),
+        id = v.id, acts = {}, day = Time.dayNumber(v.start) - Time.dayNumber(ns.now()),
         hour = w.hour, min = w.min, size = v.size, slots = { T = v.slots.T, H = v.slots.H, D = v.slots.D }, note = v.note,
     }
     for _, n in ipairs(v.acts) do d.acts[n] = true end
@@ -443,6 +442,7 @@ local function drawDetail(pane, v, why)
         L["Places %s"]:format(placesText(v)) .. "   " .. slotsText(v),
     }
     if v.note ~= "" then lines[#lines + 1] = S.hex.dim .. v.note .. "|r" end
+    if v.removedMe then lines[#lines + 1] = ns.C.warn .. L[GF.TEXT.REMOVED] .. "|r" end
     d.info:SetText(table.concat(lines, "\n"))
     d.players:SetRows(playerRows(pane, v))
 
@@ -470,6 +470,7 @@ local function drawList(pane, why)
     if #listings == 0 then rows[2] = dimRow(L["No groups listed yet."]) end
     pane.list:SetColumns(LIST_COLUMNS)
     pane.list:SetRows(rows)
+    paintBoxes(pane.list)
     if not selected then pane.selected = nil end
     drawDetail(pane, selected, why)
 end

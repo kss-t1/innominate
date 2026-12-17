@@ -150,10 +150,10 @@ function GF.roleOpen(v, role)
 end
 
 -- def: section, acts (list), start, size, slots { T, H, D }, note.
--- created: the listing's, for an edit.
-local function checked(def, created)
+-- An edit (created, was: the listing's) may keep a start already past.
+local function checked(def, created, was)
     if #def.acts == 0 then return TEXT.NO_ACTS end
-    if def.start <= ns.now() then return TEXT.PAST end
+    if def.start ~= was and def.start <= ns.now() then return TEXT.PAST end
     if def.start > (created or ns.now()) + LIM.ahead then return TEXT.TOO_FAR end
 end
 
@@ -186,7 +186,7 @@ function GF.edit(id, def, cb)
     if why then return fail(cb, why) end
     local key, item = own(id, cb)
     if not key then return false end
-    why = checked(def, item.created)
+    why = checked(def, item.created, item.start)
     if why then return fail(cb, why) end
     item.acts, item.start, item.size, item.slots, item.note = def.acts, def.start, def.size, def.slots, def.note
     return Config.put(key, item, cb)
