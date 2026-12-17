@@ -261,7 +261,7 @@ local function buildForm(pane)
     f.hint:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -24)
 
     f.day = stepper(f, pane, 4, 48, L["Day"], 110, function(n)
-        draft().day = math.max(0, math.min(MAX_DAYS, draft().day + n))
+        draft().day = math.max(math.min(0, draft().day), math.min(MAX_DAYS, draft().day + n))
     end)
     f.hour = stepper(f, pane, 4, 76, L["Hour"], 40, function(n) draft().hour = (draft().hour + n) % 24 end)
     f.min = stepper(f, pane, 190, 76, L["Minute"], 40, function(n) draft().min = (draft().min + 15 * n) % 60 end)

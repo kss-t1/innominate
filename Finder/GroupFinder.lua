@@ -256,7 +256,7 @@ end
 -- Shared account-wide 30s cooldown for all three manual guild announcements.
 -- Checked only on a click; no timers, OnUpdate, packets or chat listeners.
 local lastLocal
-function GF.announceGuild(message, allowPlainFallback)
+function GF.announceGuild(message)
     local now = ns.now()
     local last = ns.db and tonumber(ns.db.finderLastGuildAnnouncement) or lastLocal
     if last and now >= last and now-last < 30 then
@@ -264,9 +264,6 @@ function GF.announceGuild(message, allowPlainFallback)
     end
     if type(SendChatMessage) ~= "function" then return false,"Czat gildyjny jest niedostepny." end
     local ok, err = pcall(SendChatMessage, message, "GUILD")
-    if not ok and allowPlainFallback then
-        ok, err = pcall(SendChatMessage, message:gsub("|T.-|t", ""), "GUILD")
-    end
     if not ok then return false,"Nie udalo sie wyslac ogloszenia: " .. tostring(err) end
     lastLocal = now
     if ns.db then ns.db.finderLastGuildAnnouncement = now end

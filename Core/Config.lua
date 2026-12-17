@@ -6598,7 +6598,7 @@ Config.finderShown = Raid.More.shown
 --- The finder's limits, for its form.
 Config.finderLimits = {
     ahead = Raid.More.FIND_AHEAD, size = Raid.More.FIND_SIZE,
-    acts = Raid.More.FIND_ACTS, note = Raid.More.FIND_NOTE, open = Raid.More.FIND_OPEN, rank = Raid.More.FIND_RANK,
+    acts = Raid.More.FIND_ACTS, note = Raid.More.FIND_NOTE, rank = Raid.More.FIND_RANK,
 }
 
 --- A new craft request's id for ns.me(), as newLootSession.
