@@ -211,7 +211,7 @@ local function cardTooltip(v)
             local m = ns.Store.member(p.player)
             t:AddLine(S.roleIcon(p.role) .. " " .. UI.classColoured(p.player, m and m.class))
         end
-        t:AddLine(L["Listed by %s"]:format(ns.shortName(v.lister)), dimC[1], dimC[2], dimC[3])
+        t:AddLine(L["Leader: %s"]:format(ns.shortName(v.lister)), dimC[1], dimC[2], dimC[3])
     end
 end
 
@@ -307,7 +307,7 @@ local function paintCard(c, v, selected)
     end
     c.title:SetPoint("RIGHT", c, "RIGHT", -((pill and c.pill:GetWidth() or 0) + 16), 0)
     c.when:SetText(Time.clock(v.start, true) .. "  " .. dim(Time.fromNow(v.start) .. "  ·  "
-        .. L["Listed by %s"]:format(ns.shortName(v.lister))))
+        .. L["Leader: %s"]:format(ns.shortName(v.lister))))
     paintStrip(c, v)
 
     local open = freeCount(v) > 0
@@ -498,7 +498,7 @@ local function drawDetail(pane, v, why)
     d.title:SetWidth(math.max(1, math.min(math.ceil(tonumber(tw) or 0), room)))
 
     local parts = { S.hex.gold .. dayName(v.start) .. ", " .. Time.clock(v.start, true) .. "|r",
-        Time.fromNow(v.start), L["%d-man"]:format(v.size), L["Listed by %s"]:format(ns.shortName(v.lister)) }
+        Time.fromNow(v.start), L["%d-man"]:format(v.size), L["Leader: %s"]:format(ns.shortName(v.lister)) }
     local lines = { table.concat(parts, "  ·  ") }
     if v.note ~= "" then lines[#lines + 1] = dim(v.note) end
     if v.removedMe then lines[#lines + 1] = ns.C.warn .. L[GF.TEXT.REMOVED] .. "|r" end
