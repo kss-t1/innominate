@@ -74,7 +74,8 @@ someone asks to build something new, whether or not they say "feature".
 Design comes first, in plan mode: ask the user design questions, present the
 design, and build only after an explicit go-ahead. Golden rule: a feature
 must not make the game run slower, above all while the addon window is
-closed; the `review` skill checks it too.
+closed; the `review` skill checks it too. New screens follow the look of the
+closest existing tab (Raid Signups for signups), not plain text lists.
 
 ## Reviewing PRs
 
