@@ -67,6 +67,10 @@ it again. Don't start building without an explicit go-ahead.
 - New file: in its feature's folder and in `Innominate.toc`, in load order.
 - Visible text goes through `L[...]` with the Polish (no diacritics) in
   `Locales/pl/Polski.lua`.
+- New UI looks like the closest existing tab and reuses its widgets
+  (cards, pills, role icons, coloured states: Raid Signups for anything
+  with signups), so players see the state at a glance. A plain list of
+  text is not a finished screen.
 - Full edition: raid features stay; don't add LITE-only paths.
 - Update README.md if commands or user-facing features change.
 

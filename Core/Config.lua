@@ -24,6 +24,7 @@
     Q                  the loot threshold
     S:<char>:<prof>    a character's profession (recipes as bits)
     O:<rid>            a craft request I:<rid>:<crafter> a claim on it
+    C:<lid>            a group listing Y:<lid>:<player>  a place in it
 
   Names inside keys and lists are without realm (Realms.key / bare), so
   every client keys them alike. Retired kinds (B H V X bounties and
@@ -41,7 +42,8 @@
   alone: an event Raid.HORIZON after its id's created; its signups,
   lineup and records SIGNUP_KEEP after its start, and with the event; a
   final FINAL_KEEP after its start; loot LOOT_KEEP and craft requests
-  CRAFT_KEEP after their created. Professions, roles and links never by
+  CRAFT_KEEP after their created, group listings and their places
+  FIND_KEEP. Professions, roles and links never by
   age.
 
   WHO MAY CHANGE WHAT (mayAuthor), checked by every client for its own
@@ -49,7 +51,8 @@
   (while ownRole) or a role editor; E M F a Raid leader; W its recorder
   while a Raid leader; N L S the character itself (a site signup: a Raid
   leader); D Z their author while a Raid leader; U Q any Raid leader; O I
-  the requester / crafter. An author is judged by the rank they held at
+  the requester / crafter; C Y the lister / player, ranked Towarzysz or
+  above. An author is judged by the rank they held at
   the item's stamp (Store's rank history) under the perms in force now.
   A refused item is held aside and retried when the roster, the rank
   history or the perms change. The GM's client makes over in its own
@@ -90,6 +93,8 @@
     S,<t>,<by>,<prof>,<skill>,<max>,<known|->,<extra>,<cooldowns>
     O,<created>,<t>,<by>,<o|d|c>,<prof|->,<recipe|->,<item|->,<qty>,<h|n>,<tip>,<note>
     I,<created>,<requester>,<t>,<by>,<c|w>
+    C,<created>,<t>,<by>,<o|x>,<d|l|b>,<acts>,<start>,<size>,<T>,<H>,<D>,<out>,<note>
+    Y,<created>,<lister>,<t>,<by>,<T|H|D|w>
 
   Times inside an item are written relative to its created or start to
   keep them short. Every writer builds its item exactly as a receiver
@@ -170,7 +175,7 @@ local Raid = {
     MARK_KEEP  = { p = 1, l = 2, e = 3, a = 4, n = 5, x = 6 },
     -- Kinds whose key names their only author: never made over by the
     -- Guild Master's client.
-    FIXED    = { N = true, W = true, L = true, D = true, Z = true, S = true, O = true, I = true },
+    FIXED    = { N = true, W = true, L = true, D = true, Z = true, S = true, O = true, I = true, C = true, Y = true },
     -- Of those, the loot history's: a session and an audit entry whose
     -- author left or lost Raid leader are vouched for by the Guild
     -- Master's client instead, signed in its name with the key still
@@ -235,6 +240,15 @@ Raid.More = {
     TIP          = 999999,      -- gold
     CRAFT_NOTE   = 60,
     OPEN         = 5,           -- craft requests one member may have open (put's own rule)
+    FIND_KEEP    = 15 * DAY,    -- a group listing and its places, past its created
+    FIND_AHEAD   = 14 * DAY,    -- a listing's start, at most this after its created
+    FIND_SHOWN   = 60 * 60,     -- a listing is shown this long past its start
+    FIND_SIZE    = 40,
+    FIND_ACTS    = 5,           -- dungeons, zones or battlegrounds one listing names
+    FIND_NOTE    = 60,
+    FIND_OPEN    = 5,           -- listings one player may have shown (put's own rule)
+    FIND_RANK    = "Towarzysz", -- the lowest rank that may list or join
+    SECTIONS     = { d = true, l = true, b = true },
 
     -- The 64 digits of a bitset (a recipe catalogue): six
     -- bits each, the first digit holding bits 1 to 6; "0" is none set.
@@ -243,10 +257,11 @@ Raid.More = {
     -- Every kind here; those whose key names their only author; the loot
     -- family and the craft family (wiped and dropped by the created
     -- stamp their key holds); those Config.each finds by a whole key.
-    KINDS = { D = true, U = true, Z = true, Q = true, S = true, O = true, I = true },
+    KINDS = { D = true, U = true, Z = true, Q = true, S = true, O = true, I = true, C = true, Y = true },
     LOOT  = { D = true, U = true, Z = true },
     CRAFT = { O = true, I = true },
-    EXACT = { D = true, O = true, Q = true },
+    FIND  = { C = true, Y = true },
+    EXACT = { D = true, O = true, Q = true, C = true },
 
     -- A drop's state: undistributed, assigned (master loot), traded
     -- inside the instance, given (a Raid leader's choice), disenchanted,
@@ -269,6 +284,11 @@ Raid.More = {
     GONE_CRAFT    = ns.Lkey("That craft request has expired, so it can't be changed any more."),
     WRITTEN       = ns.Lkey("An audit entry is written once and never changed."),
     TOO_MANY_OPEN = ns.Lkey("You have 5 craft requests open already. Mark one Done or Cancel it first."),
+    NOT_LISTER    = ns.Lkey("Only the member who listed it can change a group listing."),
+    NOT_JOINER    = ns.Lkey("Only that character can change its own place in a group."),
+    LOW_RANK      = ns.Lkey("Group listings are for the rank Towarzysz and above."),
+    GONE_FIND     = ns.Lkey("That group listing is over, so it can't be changed any more."),
+    TOO_MANY_FIND = ns.Lkey("You have 5 group listings already. Cancel one first."),
 
     -- Keys handed out this session (Config.freshStamp), so the calls
     -- before a commit never clash.
@@ -785,18 +805,20 @@ end
 ---   S: which = the character, who = the profession (its skill line id)
 ---   O: which = the request id, who = the requester
 ---   I: which = the request id, who = the crafter
+---   C: which = the listing id, who = the lister
+---   Y: which = the listing id, who = the player
 function Raid.More.keyKind(key)
     local More = Raid.More
     if key == "Q" then
         return key
     end
 
-    local letter, rest = key:match("^([DUZOIS]):(.+)$")
+    local letter, rest = key:match("^([DUZOISCY]):(.+)$")
     if not letter then
         return nil
     end
 
-    if letter == "D" or letter == "O" then
+    if letter == "D" or letter == "O" or letter == "C" then
         local _, name = More.idParts(rest)
         if not name then
             return nil
@@ -805,12 +827,12 @@ function Raid.More.keyKind(key)
         return letter, rest, name
     end
 
-    if letter == "U" or letter == "I" then
+    if letter == "U" or letter == "I" or letter == "Y" then
         local id, tail = rest:match("^([^:]+:[^:]+):([^:]+)$")
         if not id or not More.idParts(id) then
             return nil
         end
-        if (letter == "U" and not More.refOk(tail)) or (letter == "I" and not Raid.validBare(tail)) then
+        if (letter == "U" and not More.refOk(tail)) or (letter ~= "U" and not Raid.validBare(tail)) then
             return nil
         end
 
@@ -1852,6 +1874,49 @@ function Raid.More.normalize(key, kind, which, who, raw, t)
         }
     end
 
+    if kind == "C" then
+        local created = More.idParts(which)
+        if created > t or bare(raw.by) ~= who then
+            return nil
+        end
+        local size, start = tonumber(raw.size), tonumber(raw.start)
+        local slots = type(raw.slots) == "table" and raw.slots or {}
+        local need = {}
+        local total = 0
+        for _, r in ipairs({ "T", "H", "D" }) do
+            need[r] = tonumber(slots[r] or 0)
+            if not need[r] or not isInt(need[r], 0, More.FIND_SIZE) then
+                return nil
+            end
+            total = total + need[r]
+        end
+        local acts = More.idList(raw.acts, More.FIND_ACTS)
+        if not More.SECTIONS[raw.section] or #acts == 0 or type(raw.acts) ~= "table" or #acts ~= #raw.acts
+            or not size or not isInt(size, 2, More.FIND_SIZE) or total > size
+            or not start or not isInt(start, created, created + More.FIND_AHEAD) then
+            return nil
+        end
+
+        return {
+            created = created, lister = raw.by, section = raw.section, acts = acts, start = start, size = size,
+            slots = need, out = Raid.bareList(raw.out, nil, More.FIND_SIZE), cancelled = raw.cancelled and true or false,
+            note = clean(raw.note, More.FIND_NOTE), t = t, by = raw.by,
+        }
+    end
+
+    if kind == "Y" then
+        local created, lister = More.idParts(which)
+        if created > t or bare(raw.by) ~= who then
+            return nil
+        end
+        if not raw.withdrawn and not ROLES[raw.role] then
+            return nil
+        end
+
+        return { created = created, lister = lister, player = raw.by, role = not raw.withdrawn and raw.role or nil,
+            withdrawn = raw.withdrawn and true or false, t = t, by = raw.by }
+    end
+
     if kind == "O" then
         -- The key holds the requester, and only they change it.
         local created = More.idParts(which)
@@ -1966,6 +2031,23 @@ function Raid.More.encode(kind, item, t, by)
         return table.concat({ "Z", ("%d"):format(item.created), item.looter, item.ref,
             ("%d"):format(item.at - item.created), ("%d"):format(item.t - item.at), More.signer(by, item.author), item.flag or "-",
             item.before and More.stateText(item.before) or "-", More.stateText(item.after), item.reason or "" }, ",")
+    end
+
+    if kind == "C" then
+        local acts = {}
+        for i, n in ipairs(item.acts) do
+            acts[i] = ("%d"):format(n)
+        end
+
+        return table.concat({ "C", ("%d"):format(item.created), ("%d"):format(item.t - item.created), by,
+            item.cancelled and "x" or "o", item.section, table.concat(acts, "~"), ("%d"):format(item.start - item.created),
+            ("%d"):format(item.size), ("%d"):format(item.slots.T), ("%d"):format(item.slots.H), ("%d"):format(item.slots.D),
+            table.concat(item.out, "~"), item.note or "" }, ",")
+    end
+
+    if kind == "Y" then
+        return table.concat({ "Y", ("%d"):format(item.created), item.lister, ("%d"):format(item.t - item.created), by,
+            item.withdrawn and "w" or item.role }, ",")
     end
 
     if kind == "O" then
@@ -2103,6 +2185,35 @@ function Raid.More.decode(kind, rest)
         }, true)
     end
 
+    if kind == "C" then
+        local created, after, by, state, section, acts, start, size, tanks, heals, dps, out, note =
+            rest:match("^([1-9]%d*),(%d+),([^,]+),([ox]),([dlb]),([^,]+),(%d+),(%d+),(%d+),(%d+),(%d+),([^,]*),(.*)$")
+        local list = created and listOf(acts, More.FIND_ACTS, function(n) return n:match("^[1-9]%d*$") and tonumber(n) end)
+        local names = list and listOf(out, More.FIND_SIZE, function(n) return n end)
+        if not names then
+            return nil
+        end
+        local key = "C:" .. created .. ":" .. bare(by)
+
+        return key, normalize(key, {
+            t = tonumber(created) + tonumber(after), by = by, cancelled = state == "x", section = section, acts = list,
+            start = tonumber(created) + tonumber(start), size = size, slots = { T = tanks, H = heals, D = dps },
+            out = names, note = note,
+        }, true)
+    end
+
+    if kind == "Y" then
+        local created, lister, after, by, role = rest:match("^([1-9]%d*),([^,]+),(%d+),([^,]+),([THDw])$")
+        if not created then
+            return nil
+        end
+        local key = "Y:" .. created .. ":" .. lister .. ":" .. bare(by)
+
+        return key, normalize(key, {
+            t = tonumber(created) + tonumber(after), by = by, withdrawn = role == "w", role = role ~= "w" and role or nil,
+        }, true)
+    end
+
     if kind == "O" then
         local created, after, by, state, prof, recipe, item, qty, mats, tip, note =
             rest:match("^([1-9]%d*),(%d+),([^,]+),(%a),([^,]+),([^,]+),([^,]+),(%d+),(%a),(%d+),(.*)$")
@@ -2152,6 +2263,10 @@ function Raid.More.canon(kind, item)
         item.requester = item.by
     elseif kind == "I" then
         item.crafter = item.by
+    elseif kind == "C" then
+        item.lister = item.by
+    elseif kind == "Y" then
+        item.player = item.by
     end
 end
 
@@ -2159,7 +2274,7 @@ end
 --- craft request's), or nil for those that go by their own stamp.
 function Raid.More.familyOf(kind, which)
     local More = Raid.More
-    if More.LOOT[kind] or More.CRAFT[kind] then
+    if More.LOOT[kind] or More.CRAFT[kind] or More.FIND[kind] then
         return (More.idParts(which))
     end
 
@@ -2177,7 +2292,7 @@ function Raid.More.pruned(kind, which, now)
         return false
     end
 
-    return made < now - (More.LOOT[kind] and More.LOOT_KEEP or More.CRAFT_KEEP)
+    return made < now - More.keepOf(kind)
 end
 
 --- When an item of this key crosses its horizon, or nil.
@@ -2185,12 +2300,23 @@ function Raid.More.crossing(kind, which)
     local More = Raid.More
     local made = More.familyOf(kind, which)
 
-    return made and made + (More.LOOT[kind] and More.LOOT_KEEP or More.CRAFT_KEEP) + 1 or nil
+    return made and made + More.keepOf(kind) + 1 or nil
+end
+
+--- Is a listing still shown: not cancelled, and not an hour past its start?
+function Raid.More.shown(item)
+    return not item.cancelled and item.start + Raid.More.FIND_SHOWN > ns.now()
+end
+
+function Raid.More.keepOf(kind)
+    local More = Raid.More
+
+    return (More.LOOT[kind] and More.LOOT_KEEP) or (More.FIND[kind] and More.FIND_KEEP) or More.CRAFT_KEEP
 end
 
 --- key, item from one item's wire form, or nil.
 local function decodeItem(text)
-    local kind, rest = text:match("^([PGRENMWFLDUZQSOI]),(.*)$")
+    local kind, rest = text:match("^([PGRENMWFLDUZQSOICY]),(.*)$")
 
     if kind == "P" then
         local t, by, e, b, _, _, _, rr, o, r, _, grants =
@@ -3027,6 +3153,7 @@ function Raid.rightsAt(at)
         isGM   = function(name) return S.isGMAt(name, at) end,
         can    = function(name, action) return S.canAt(name, action, at) end,
         member = function(name) return S.memberAt(name, at) end,
+        atLeast = function(name, rank) return S.rankAtLeastAt(name, rank, at) end,
     }
 end
 
@@ -3265,6 +3392,15 @@ function Raid.More.mayAuthor(kind, which, who, by, item, rights)
         end
 
         return false, (kind == "O" and More.NOT_REQUESTER) or (kind == "I" and More.NOT_CRAFTER) or More.NOT_OWN_SHEET
+    elseif kind == "C" or kind == "Y" then
+        if bare(by) ~= own then
+            return false, kind == "C" and More.NOT_LISTER or More.NOT_JOINER
+        end
+        if not Store.atLeast(by, More.FIND_RANK) then
+            return false, More.LOW_RANK
+        end
+
+        return true
     end
 
     if Store.can(by, "raids") then
@@ -5892,9 +6028,10 @@ end
 --- gone is dropped first. The items are the live ones: read them, never
 --- change them, and copy what is kept. fn may put: the keys are taken
 --- before the first call. Returns how many there were.
---- The loot and craft kinds too ("D", "U", "Z", "Q", "S", "O", "I"): with id a
---- loot session's id, its session (D), its edits (U) or its audit
---- entries (Z); a request's id, the request (O) or its claims (I); a
+--- The loot, craft and finder kinds too ("D", "U", "Z", "Q", "S", "O",
+--- "I", "C", "Y"): with id a loot session's id, its session (D), its
+--- edits (U) or its audit entries (Z); a request's id, the request (O) or
+--- its claims (I); a listing's id, the listing (C) or its places (Y); a
 --- character's name without realm, its professions (S).
 --- which and who are keyKind's (Config.keyKind).
 -- Keep a sorted key index per kind, like ForeverGuild's
@@ -6136,7 +6273,21 @@ function Raid.More.prepare(key, kind, which, raw, me)
     end
 
     if gone(key, norm) then
-        return nil, More.CRAFT[kind] and More.GONE_CRAFT or More.GONE_LOOT
+        return nil, (More.CRAFT[kind] and More.GONE_CRAFT) or (More.FIND[kind] and More.GONE_FIND) or More.GONE_LOOT
+    end
+
+    -- Listings shown: this player's (main and alts), counted as for O.
+    if kind == "C" and More.shown(norm) and not (current and More.shown(current)) then
+        local mine, n = ns.Alts.playerOf(me), More.batchListed or 0
+        for k, it in pairs(items) do
+            if keyKind(k) == "C" and More.shown(it) and not gone(k, it) and ns.Alts.playerOf(it.lister) == mine then
+                n = n + 1
+            end
+        end
+        if n >= More.FIND_OPEN then
+            return nil, More.TOO_MANY_FIND
+        end
+        More.batchListed = (More.batchListed or 0) + 1
     end
 
     -- Open requests: those held for us, not gone, and this save's own.
@@ -6205,6 +6356,7 @@ function Raid.putAll(list, cb, sendOpts)
 
     local changes, seen = {}, {}
     Raid.More.batchOpen = 0
+    Raid.More.batchListed = 0
     for _, entry in ipairs(list) do
         local key = type(entry) == "table" and (entry.key or entry[1]) or nil
         local raw = type(entry) == "table" and (entry.item or entry[2]) or nil
@@ -6417,6 +6569,37 @@ function Config.newLootSession()
 
     return s and Config.lootId(s, me)
 end
+
+function Config.finderKey(lid)
+    return Raid.More.keyIf("C", "C:" .. tostring(lid))
+end
+
+function Config.finderJoinKey(lid, player)
+    return type(player) == "string" and Raid.More.keyIf("Y", ("Y:%s:%s"):format(tostring(lid), bare(player))) or nil
+end
+
+--- A new group listing's id for ns.me(), as a craft request's; nil while
+--- our own full name isn't known.
+function Config.newFinderListing()
+    ensureLoaded()
+    local me = ns.me()
+    if not ns.Store.member(me) then
+        return nil
+    end
+
+    local s = Raid.More.fresh(function(stamp) return Config.finderKey(Config.requestId(stamp, me)) end)
+
+    return s and Config.requestId(s, me)
+end
+
+--- Is a group listing still shown (not cancelled, nor an hour past its start)?
+Config.finderShown = Raid.More.shown
+
+--- The finder's limits, for its form.
+Config.finderLimits = {
+    ahead = Raid.More.FIND_AHEAD, size = Raid.More.FIND_SIZE,
+    acts = Raid.More.FIND_ACTS, note = Raid.More.FIND_NOTE, rank = Raid.More.FIND_RANK,
+}
 
 --- A new craft request's id for ns.me(), as newLootSession.
 function Config.newRequest()
