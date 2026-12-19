@@ -3,7 +3,7 @@
 ## Notes: INNOMINATE 1.12.0 - Lighter guild synchronization and new test commands.
 ## Notes-plPL: INNOMINATE. Lista czlonkow, rozbudowane Moje postacie, sprawdzanie altow w rankingach.
 ## Author: Malietho Solin
-## Version: 1.12.0
+## Version: 1.13.0
 ## X-Website: https://www.innominate.eu
 ## SavedVariables: ForeverGuildDB
 ## IconTexture: Interface\AddOns\Innominate\Assets\PhoenixIcon.tga
