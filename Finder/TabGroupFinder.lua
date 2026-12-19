@@ -174,7 +174,7 @@ local function onlineCount(v)
     return n
 end
 
--- "Teraz (od 20:05)" once started, else "20:00  za 3 godz.".
+-- "Teraz od 20:05" once started, else "20:00  za 3 godz.".
 local function whenText(v)
     if v.start <= ns.now() then
         return S.hex.ok .. L["Now"] .. "|r " .. dim(L["since %s"]:format(Time.clock(v.start, true)))
@@ -652,7 +652,12 @@ local function buildForm(pane)
     end)
     y = y + ROW
     f.hour = stepper(b, pane, FIELD_X, y, L["Time"], 36, function(n) draft().hour = (draft().hour + n) % 24 end)
-    f.min = stepper(b, pane, f.hour.right + 10, y, nil, 36, function(n) draft().min = (draft().min + 15 * n) % 60 end)
+    f.min = stepper(b, pane, f.hour.right + 10, y, nil, 36, function(n)
+        -- Back onto the quarter hours from a Teraz group's odd minute.
+        local m = draft().min
+        local q = n > 0 and math.floor(m / 15) + 1 or math.ceil(m / 15) - 1
+        draft().min = (q * 15) % 60
+    end)
     if not def.strict then
         y = y + ROW
         f.size = stepper(b, pane, FIELD_X, y, L["Group size"], 36, function(n)
@@ -723,6 +728,7 @@ local function buildForm(pane)
 
     function pane.openForm(v)
         pane.draft = v and editDraft(v) or newDraft(pane.section)
+        if not v then pane.selected = nil end
         pane.note:SetText(v and v.note or "")
         pane.statusText = nil
         refresh(pane)

@@ -149,10 +149,12 @@ function GF.roleOpen(v, role)
     return others.counts[role] < v.slots[role] or others.anyUsed < others.any
 end
 
--- def: section, acts (list), start, size, slots { T, H, D }, note.
--- An edit (created, was: the listing's) may keep a start already past.
+-- def: section, acts (list), start, size, slots { T, H, D }, note, now (it's
+-- listed to start at once: no time to check). An edit (created, was: the
+-- listing's) may keep a start already past.
 local function checked(def, created, was)
     if #def.acts == 0 then return TEXT.NO_ACTS end
+    if def.now then return end
     if def.start ~= was and def.start <= ns.now() then return TEXT.PAST end
     if def.start > (created or ns.now()) + LIM.ahead then return TEXT.TOO_FAR end
 end
@@ -160,7 +162,7 @@ end
 --- List a new group; role (optional): our own place in it. def.now:
 --- it starts at once. cb(ok, why, id).
 function GF.create(def, role, cb)
-    local why = GF.block() or (not def.now and checked(def)) or (def.now and #def.acts == 0 and TEXT.NO_ACTS)
+    local why = GF.block() or checked(def)
     if why then return fail(cb, why) end
     if role and def.slots[role] == 0 and def.size == def.slots.T + def.slots.H + def.slots.D then
         return fail(cb, TEXT.NO_PLACE)
