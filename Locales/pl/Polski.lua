@@ -1125,6 +1125,7 @@ PL["The lister removed you from this group."] = "Wystawiajacy usunal Cie z tej g
 PL["There's no free place for that role."] = "Brak wolnego miejsca dla tej roli."
 PL["%d/%d online"] = "%d/%d online"
 PL["%d free"] = "%d wolne"
+PL["Discard this listing?"] = "Porzucic ogloszenie?"
 PL["Free place"] = "Wolne miejsce"
 PL["Free place, any role"] = "Wolne miejsce, dowolna rola"
 PL["Join as"] = "Dolacz jako"

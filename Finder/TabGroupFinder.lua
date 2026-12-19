@@ -278,8 +278,16 @@ local function newCard(parent, pane)
     c.hit.band:SetAllPoints(c.hit)
     c.hit.band:SetColorTexture(S.colour.gold[1], S.colour.gold[2], S.colour.gold[3], 0.07)
     c.hit:SetScript("OnClick", function(self)
-        pane.selected, pane.statusText, pane.draft = self.id, nil, nil
-        refresh(pane)
+        local id, d = self.id, pane.draft
+        local function pick()
+            pane.selected, pane.statusText, pane.draft = id, nil, nil
+            refresh(pane)
+        end
+        if d and (d.changed or (pane.note:GetText() or "") ~= d.note) then
+            UI.confirm(L["Discard this listing?"], pick)
+        else
+            pick()
+        end
     end)
     c.hit:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -615,8 +623,8 @@ local function stepper(parent, pane, x, y, label, width, step)
     s.value:SetPoint("CENTER", s.box, "CENTER", 0, 0)
     s.plus = S.button(parent, "+", BOX_H, BOX_H)
     s.plus:SetPoint("LEFT", s.box, "RIGHT", 2, 0)
-    s.minus:SetScript("OnClick", function() step(-1); refresh(pane) end)
-    s.plus:SetScript("OnClick", function() step(1); refresh(pane) end)
+    s.minus:SetScript("OnClick", function() step(-1); pane.draft.changed = true; refresh(pane) end)
+    s.plus:SetScript("OnClick", function() step(1); pane.draft.changed = true; refresh(pane) end)
     s.right = x + 2 * BOX_H + width + 4
     function s:SetShown(on)
         if self.label then self.label:SetShown(on) end
@@ -639,10 +647,10 @@ local function buildForm(pane)
     f.whenLabel:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -y - 5)
     f.now = S.button(b, L["Now"], 80, BOX_H)
     f.now:SetPoint("TOPLEFT", b, "TOPLEFT", FIELD_X, -y)
-    f.now:SetScript("OnClick", function() draft().now = true; refresh(pane) end)
+    f.now:SetScript("OnClick", function() draft().now, draft().changed = true, true; refresh(pane) end)
     f.later = S.button(b, L["Later"], 80, BOX_H)
     f.later:SetPoint("LEFT", f.now, "RIGHT", 4, 0)
-    f.later:SetScript("OnClick", function() draft().now = false; refresh(pane) end)
+    f.later:SetScript("OnClick", function() draft().now, draft().changed = false, true; refresh(pane) end)
     y = y + ROW
     f.nowHint = S.text(b, L["The group starts as soon as you save it."], true)
     f.nowHint:SetPoint("TOPLEFT", b, "TOPLEFT", FIELD_X, -y - 5)
@@ -690,7 +698,7 @@ local function buildForm(pane)
         r:SetPoint("TOPLEFT", b, "TOPLEFT", FIELD_X + (i - 1) * 44, -y)
         tooltip(r, S.roleLabel[role], {})
         r:SetScript("OnClick", function()
-            draft().role = draft().role ~= role and role or nil
+            draft().role, draft().changed = draft().role ~= role and role or nil, true
             refresh(pane)
         end)
         f.role[role] = r
@@ -775,6 +783,7 @@ local function drawForm(pane)
                 elseif ticked < ns.Config.finderLimits.acts then
                     d.acts[a.n] = true
                 end
+                d.changed = true
                 refresh(pane)
             end,
         }
