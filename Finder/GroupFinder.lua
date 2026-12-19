@@ -157,21 +157,26 @@ local function checked(def, created, was)
     if def.start > (created or ns.now()) + LIM.ahead then return TEXT.TOO_FAR end
 end
 
---- List a new group; role (optional): our own place in it.
+--- List a new group; role (optional): our own place in it. def.now:
+--- it starts at once. cb(ok, why, id).
 function GF.create(def, role, cb)
-    local why = GF.block() or checked(def)
+    local why = GF.block() or (not def.now and checked(def)) or (def.now and #def.acts == 0 and TEXT.NO_ACTS)
     if why then return fail(cb, why) end
     if role and def.slots[role] == 0 and def.size == def.slots.T + def.slots.H + def.slots.D then
         return fail(cb, TEXT.NO_PLACE)
     end
     local lid = Config.newFinderListing()
     if not lid then return fail(cb, TEXT.READING) end
+    -- Receivers refuse a start before the created stamp, which may be ahead of now.
+    if def.now then def.start = Config.splitId(lid) end
     local list = { { Config.finderKey(lid), {
         section = def.section, acts = def.acts, start = def.start, size = def.size, slots = def.slots,
         note = def.note, out = {},
     } } }
     if role then list[2] = { Config.finderJoinKey(lid, ns.me()), { role = role } } end
-    return Config.putMany(list, cb)
+    return Config.putMany(list, function(ok, err)
+        if cb then cb(ok, err, lid) end
+    end)
 end
 
 local function own(id, cb)

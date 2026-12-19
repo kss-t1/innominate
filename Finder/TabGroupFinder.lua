@@ -97,6 +97,7 @@ local MAX_ICONS = 10
 local FIELD_X   = 96
 local ROW       = 28
 local MAX_DAYS  = 13
+local FIELDS_W  = 330   -- the form's fields; the places list fills the rest
 
 local ACT_COLUMNS    = { { width = 22 }, { fill = true }, { width = 50, justify = "RIGHT" } }
 local PLAYER_COLUMNS = { S.ROLE_COLUMN, { fill = true }, { width = 30, justify = "RIGHT" } }
@@ -141,14 +142,44 @@ local function say(pane, ok, text)
 end
 
 local function reply(pane, done)
-    return function(ok, why)
-        if ok and done then done() end
+    return function(ok, why, id)
+        if ok and done then done(id) end
         say(pane, ok, ok and L["Saved."] or why)
     end
 end
 
 local function dim(text)
     return S.hex.dim .. text .. "|r"
+end
+
+local ONLINE_DOT = "|TInterface\\FriendsFrame\\StatusIcon-Online:12:12|t"
+
+local function isOnline(name)
+    local m = ns.Store.member(name)
+    return m ~= nil and m.online == true
+end
+
+-- Class-coloured after a green dot while online; greyed while offline.
+local function nameOnline(name)
+    local m = ns.Store.member(name)
+    if m and m.online then return ONLINE_DOT .. " " .. UI.classColoured(name, m.class) end
+    return dim(ns.shortName(name))
+end
+
+local function onlineCount(v)
+    local n = 0
+    for _, p in ipairs(v.players) do
+        if isOnline(p.player) then n = n + 1 end
+    end
+    return n
+end
+
+-- "Teraz (od 20:05)" once started, else "20:00  za 3 godz.".
+local function whenText(v)
+    if v.start <= ns.now() then
+        return S.hex.ok .. L["Now"] .. "|r " .. dim(L["since %s"]:format(Time.clock(v.start, true)))
+    end
+    return Time.clock(v.start, true) .. "  " .. dim(Time.fromNow(v.start))
 end
 
 local function dayName(t)
@@ -208,10 +239,9 @@ local function cardTooltip(v)
         t:AddLine(Time.format(v.start, true) .. ", " .. Time.fromNow(v.start), 1, 1, 1)
         if v.note ~= "" then t:AddLine(v.note, text[1], text[2], text[3], true) end
         for _, p in ipairs(v.players) do
-            local m = ns.Store.member(p.player)
-            t:AddLine(S.roleIcon(p.role) .. " " .. UI.classColoured(p.player, m and m.class))
+            t:AddLine(S.roleIcon(p.role) .. " " .. nameOnline(p.player))
         end
-        t:AddLine(L["Leader: %s"]:format(ns.shortName(v.lister)), dimC[1], dimC[2], dimC[3])
+        t:AddLine(L["Leader: %s"]:format(nameOnline(v.lister)), dimC[1], dimC[2], dimC[3])
     end
 end
 
@@ -248,7 +278,7 @@ local function newCard(parent, pane)
     c.hit.band:SetAllPoints(c.hit)
     c.hit.band:SetColorTexture(S.colour.gold[1], S.colour.gold[2], S.colour.gold[3], 0.07)
     c.hit:SetScript("OnClick", function(self)
-        pane.selected, pane.statusText = self.id, nil
+        pane.selected, pane.statusText, pane.draft = self.id, nil, nil
         refresh(pane)
     end)
     c.hit:SetScript("OnEnter", function(self)
@@ -306,8 +336,11 @@ local function paintCard(c, v, selected)
         c.pill:SetColour(pill[2])
     end
     c.title:SetPoint("RIGHT", c, "RIGHT", -((pill and c.pill:GetWidth() or 0) + 16), 0)
-    c.when:SetText(Time.clock(v.start, true) .. "  " .. dim(Time.fromNow(v.start) .. "  ·  "
-        .. L["Leader: %s"]:format(ns.shortName(v.lister))))
+    local when = whenText(v) .. dim("  ·  ") .. L["Leader: %s"]:format(nameOnline(v.lister))
+    if #v.players > 0 then
+        when = when .. dim("  ·  " .. L["%d/%d online"]:format(onlineCount(v), #v.players))
+    end
+    c.when:SetText(when)
     paintStrip(c, v)
 
     local open = freeCount(v) > 0
@@ -458,7 +491,7 @@ local function playerRows(pane, v)
         local p = place.p
         if p then
             local m = ns.Store.member(p.player)
-            local name = UI.classColoured(p.player, m and m.class)
+            local name = nameOnline(p.player)
             if me and ns.Realms.same(p.player, me) then name = name .. "  " .. S.hex.gold .. L["(you)"] .. "|r" end
             local row = { cells = { S.roleIcon(p.role), name, m and m.level or "" } }
             if v.mine and not (me and ns.Realms.same(p.player, me)) then
@@ -497,8 +530,9 @@ local function drawDetail(pane, v, why)
     local tw = d.title.GetUnboundedStringWidth and d.title:GetUnboundedStringWidth() or d.title:GetStringWidth()
     d.title:SetWidth(math.max(1, math.min(math.ceil(tonumber(tw) or 0), room)))
 
-    local parts = { S.hex.gold .. dayName(v.start) .. ", " .. Time.clock(v.start, true) .. "|r",
-        Time.fromNow(v.start), L["%d-man"]:format(v.size), L["Leader: %s"]:format(ns.shortName(v.lister)) }
+    local when = v.start <= ns.now() and whenText(v)
+        or (S.hex.gold .. dayName(v.start) .. ", " .. Time.clock(v.start, true) .. "|r  ·  " .. Time.fromNow(v.start))
+    local parts = { when, L["%d-man"]:format(v.size), L["Leader: %s"]:format(nameOnline(v.lister)) }
     local lines = { table.concat(parts, "  ·  ") }
     if v.note ~= "" then lines[#lines + 1] = dim(v.note) end
     if v.removedMe then lines[#lines + 1] = ns.C.warn .. L[GF.TEXT.REMOVED] .. "|r" end
@@ -534,7 +568,7 @@ local function newDraft(section)
     local def = T.sections[section]
     local w = Time.realm(ns.now() + 3600)
     return {
-        acts = {}, day = Time.dayNumber(ns.now() + 3600) - Time.dayNumber(ns.now()), hour = w.hour, min = 0,
+        now = true, acts = {}, day = Time.dayNumber(ns.now() + 3600) - Time.dayNumber(ns.now()), hour = w.hour, min = 0,
         size = def.size, slots = { T = def.slots.T, H = def.slots.H, D = def.slots.D }, note = "",
     }
 end
@@ -546,6 +580,9 @@ local function editDraft(v)
         hour = w.hour, min = w.min, size = v.size, slots = { T = v.slots.T, H = v.slots.H, D = v.slots.D }, note = v.note,
     }
     for _, n in ipairs(v.acts) do d.acts[n] = true end
+    -- A start the steppers can't show (seconds, as a Teraz group's) is
+    -- kept while they still show it.
+    d.was, d.wasClock = v.start, draftStart(d)
     return d
 end
 
@@ -555,7 +592,9 @@ local function draftDef(pane)
     for n in pairs(d.acts) do acts[#acts + 1] = n end
     table.sort(acts)
     local size = def.strict and (d.slots.T + d.slots.H + d.slots.D) or d.size
-    return { section = pane.section, acts = acts, start = draftStart(d), size = size, slots = d.slots,
+    local start = draftStart(d)
+    if d.was and start == d.wasClock then start = d.was end
+    return { section = pane.section, now = d.now, acts = acts, start = start, size = size, slots = d.slots,
         note = pane.note:GetText() or "" }
 end
 
@@ -579,6 +618,10 @@ local function stepper(parent, pane, x, y, label, width, step)
     s.minus:SetScript("OnClick", function() step(-1); refresh(pane) end)
     s.plus:SetScript("OnClick", function() step(1); refresh(pane) end)
     s.right = x + 2 * BOX_H + width + 4
+    function s:SetShown(on)
+        if self.label then self.label:SetShown(on) end
+        for _, part in ipairs({ self.minus, self.box, self.plus }) do part:SetShown(on) end
+    end
     return s
 end
 
@@ -592,6 +635,18 @@ local function buildForm(pane)
     local function draft() return pane.draft end
 
     local y = 4
+    f.whenLabel = S.text(b, L["When"], true)
+    f.whenLabel:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -y - 5)
+    f.now = S.button(b, L["Now"], 80, BOX_H)
+    f.now:SetPoint("TOPLEFT", b, "TOPLEFT", FIELD_X, -y)
+    f.now:SetScript("OnClick", function() draft().now = true; refresh(pane) end)
+    f.later = S.button(b, L["Later"], 80, BOX_H)
+    f.later:SetPoint("LEFT", f.now, "RIGHT", 4, 0)
+    f.later:SetScript("OnClick", function() draft().now = false; refresh(pane) end)
+    y = y + ROW
+    f.nowHint = S.text(b, L["The group starts as soon as you save it."], true)
+    f.nowHint:SetPoint("TOPLEFT", b, "TOPLEFT", FIELD_X, -y - 5)
+    f.nowHint:SetWidth(FIELDS_W - FIELD_X)
     f.day = stepper(b, pane, FIELD_X, y, L["Day"], 120, function(n)
         draft().day = math.max(math.min(0, draft().day), math.min(MAX_DAYS, draft().day + n))
     end)
@@ -639,7 +694,7 @@ local function buildForm(pane)
     y = y + CHOICE_H + 10
     f.noteLabel = S.text(b, L["Note"], true)
     f.noteLabel:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -y - 5)
-    pane.note = S.editBox(b, 260, BOX_H)
+    pane.note = S.editBox(b, FIELDS_W - FIELD_X - 10, BOX_H)
     pane.note:SetPoint("TOPLEFT", b, "TOPLEFT", FIELD_X, -y)
     pane.note:SetMaxLetters(ns.Config.finderLimits.note)
 
@@ -647,7 +702,9 @@ local function buildForm(pane)
     f.save:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
     f.save:SetScript("OnClick", function()
         local d, listing = pane.draft, draftDef(pane)
-        local function done() pane.draft = nil end
+        local function done(id)
+            pane.draft, pane.selected = nil, id or d.id
+        end
         if d.id then
             GF.edit(d.id, listing, reply(pane, done))
         else
@@ -657,6 +714,12 @@ local function buildForm(pane)
     f.back = S.button(b, L["Back"], 110, 26)
     f.back:SetPoint("LEFT", f.save, "RIGHT", 8, 0)
     f.back:SetScript("OnClick", function() pane.draft = nil; pane.statusText = nil; refresh(pane) end)
+
+    -- The places to go, right of the fields.
+    pane.list = UI.newList(b)
+    pane.list:SetColumns(ACT_COLUMNS)
+    pane.list.frame:SetPoint("TOPLEFT", b, "TOPLEFT", FIELDS_W, 0)
+    pane.list.frame:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
 
     function pane.openForm(v)
         pane.draft = v and editDraft(v) or newDraft(pane.section)
@@ -714,6 +777,14 @@ local function drawForm(pane)
     paintBoxes(pane.list)
 
     f:SetTitle(d.id and L["Edit listing"] or L["New listing"])
+    local later = not d.now
+    for _, part in ipairs({ f.whenLabel, f.now, f.later }) do part:SetShown(not d.id) end
+    S.setSelected(f.now, not later)
+    S.setSelected(f.later, later)
+    f.nowHint:SetShown(not later)
+    f.day:SetShown(later)
+    f.hour:SetShown(later)
+    f.min:SetShown(later)
     f.day.value:SetText(dayName(Time.addDays(ns.now(), d.day)))
     f.hour.value:SetText(("%02d"):format(d.hour))
     f.min.value:SetText(("%02d"):format(d.min))
@@ -740,13 +811,6 @@ local function build(pane)
     pane.status:SetPoint("RIGHT", pane, "RIGHT", -4, 0)
     pane.status:SetJustifyH("RIGHT")
     pane.status:SetWordWrap(false)
-
-    -- The form's places to go.
-    pane.list = UI.newList(pane)
-    pane.list:SetColumns(ACT_COLUMNS)
-    pane.list.frame:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -TOP)
-    pane.list.frame:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 0, 0)
-    pane.list.frame:SetWidth(LIST_W)
 
     local cards = CreateFrame("ScrollFrame", nil, pane)
     cards:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -TOP)
@@ -797,16 +861,18 @@ refresh = function(pane)
     pane.message:SetText(not ns.myGuild() and L["You're not in a guild."] or L[GF.TEXT.READING])
     pane.new:SetShown(not reading)
     pane.status:SetShown(not reading)
-    pane.list.frame:SetShown(editing)
     pane.form:SetShown(editing)
-    pane.cards:SetShown(not reading and not editing)
+    pane.cards:SetShown(not reading)
     pane.detail:SetShown(not reading and not editing)
-    if reading or editing then pane.cards.bar:Hide() end
-    if reading then return end
+    if reading then
+        pane.cards.bar:Hide()
+        return
+    end
 
     pane.new:SetEnabled(why == nil and not pane.draft)
     pane.status:SetText(pane.statusText or (why and dim(L[why]) or ""))
-    if editing then drawForm(pane) else drawList(pane, why) end
+    drawList(pane, why)
+    if editing then drawForm(pane) end
 end
 
 -- ---------------------------------------------------------------------
