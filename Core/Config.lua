@@ -289,6 +289,7 @@ Raid.More = {
     LOW_RANK      = ns.Lkey("Group listings are for the rank Towarzysz and above."),
     GONE_FIND     = ns.Lkey("That group listing is over, so it can't be changed any more."),
     TOO_MANY_FIND = ns.Lkey("You have 5 group listings already. Cancel one first."),
+    HELD_MOVE     = ns.Lkey("Kept back: a player moves between this group and one that couldn't be saved."),
 
     -- Keys handed out this session (Config.freshStamp), so the calls
     -- before a commit never clash.
@@ -5565,6 +5566,7 @@ function Config.setGroup(id, def, cb, expected)
     cb = cb or noop
     ensureLoaded()
 
+    Raid.groupsLeaving = nil -- a setGroups an error cut short
     local change, why = Raid.groupChange(id, def, expected, ns.me())
     if not change then
         return fail(cb, why)
@@ -5591,25 +5593,38 @@ function Config.setGroups(list, answer)
     local me = ns.me()
     local changes, results, seen = {}, {}, {}
 
-    -- Who this save takes out of each group: the duplicate check
-    -- (EventGroups.checkNewMembers) must not count them there, or a move
-    -- between two lineups of one raid would refuse the group they join
-    -- and save the one they leave.
+    -- Who this save adds to and takes out of each group (moves[i]). The
+    -- duplicate check (EventGroups.checkNewMembers) must not count who
+    -- leaves a group as still in it (Config.leavingGroup).
+    local moves = {}
     Raid.groupsLeaving = {}
-    for _, w in ipairs(type(list) == "table" and list or {}) do
+    for i, w in ipairs(type(list) == "table" and list or {}) do
         local id = type(w) == "table" and tonumber(w.id) or nil
         local current = id and items[groupKey(id)]
-        if current and not current.deleted and (w.def == false or type(w.def) == "table" and w.def.members ~= nil) then
-            local now = w.def == false and {} or memberSet(w.def.members)
-            for name in pairs(current.members or {}) do
-                if not now[name] then
+        local before = (current and not current.deleted and current.members) or {}
+        local after
+        if type(w) == "table" and w.def == false then
+            after = {}
+        elseif type(w) == "table" and type(w.def) == "table" and w.def.members ~= nil then
+            after = memberSet(w.def.members)
+        end
+        if id and after then
+            local m = { adds = {}, removes = {} }
+            for name in pairs(before) do
+                if not after[name] then
+                    m.removes[name] = true
                     Raid.groupsLeaving[id] = Raid.groupsLeaving[id] or {}
                     Raid.groupsLeaving[id][name] = true
                 end
             end
+            for name in pairs(after) do
+                if not before[name] then m.adds[name] = true end
+            end
+            moves[i] = m
         end
     end
 
+    local changeOf = {}
     for i, w in ipairs(type(list) == "table" and list or {}) do
         local id = type(w) == "table" and tonumber(w.id) or nil
         local change, why
@@ -5624,12 +5639,40 @@ function Config.setGroups(list, answer)
             seen[id] = true
         end
 
-        if type(change) == "table" then
-            changes[#changes + 1] = change
-        end
+        changeOf[i] = type(change) == "table" and change or nil
         results[i] = { change ~= nil, why }
     end
     Raid.groupsLeaving = nil
+
+    -- A player's move takes both its groups or neither: a group that
+    -- passed is kept back while a refused one adds whom it removes, or
+    -- removes whom it adds. Otherwise the player would be lost from both
+    -- lineups, or left in both.
+    local function shares(a, b)
+        for name in pairs(a) do
+            if b[name] then return true end
+        end
+        return false
+    end
+    local more = true
+    while more do
+        more = false
+        for i, r in ipairs(results) do
+            if r[1] and moves[i] then
+                for k, o in ipairs(results) do
+                    if not o[1] and moves[k]
+                        and (shares(moves[i].removes, moves[k].adds) or shares(moves[i].adds, moves[k].removes)) then
+                        r[1], r[2], changeOf[i] = false, Raid.More.HELD_MOVE, nil
+                        more = true
+                        break
+                    end
+                end
+            end
+        end
+    end
+    for i = 1, #results do
+        if changeOf[i] then changes[#changes + 1] = changeOf[i] end
+    end
 
     if #changes > 0 then
         commit(changes)
@@ -6429,6 +6472,7 @@ function Config.clearRaidReserve(groups,places)
     local me=ns.me()
     if not ns.Store.member(me) then return false,NOT_ON_ROSTER end
     local changes,seen={},{}
+    Raid.groupsLeaving = nil -- a setGroups an error cut short
     for _,w in ipairs(groups or {}) do
         if seen[w.id] then return false,Raid.TWICE end
         seen[w.id]=true
