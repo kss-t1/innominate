@@ -149,15 +149,18 @@ function GF.roleOpen(v, role)
     return others.counts[role] < v.slots[role] or others.anyUsed < others.any
 end
 
--- def: section, acts (list), start, size, slots { T, H, D }, note.
--- An edit (created, was: the listing's) may keep a start already past.
+-- def: section, acts (list), start, size, slots { T, H, D }, note, now (it's
+-- listed to start at once: no time to check). An edit (created, was: the
+-- listing's) may keep a start already past.
 local function checked(def, created, was)
     if #def.acts == 0 then return TEXT.NO_ACTS end
+    if def.now then return end
     if def.start ~= was and def.start <= ns.now() then return TEXT.PAST end
     if def.start > (created or ns.now()) + LIM.ahead then return TEXT.TOO_FAR end
 end
 
---- List a new group; role (optional): our own place in it.
+--- List a new group; role (optional): our own place in it. def.now:
+--- it starts at once. cb(ok, why, id).
 function GF.create(def, role, cb)
     local why = GF.block() or checked(def)
     if why then return fail(cb, why) end
@@ -166,12 +169,16 @@ function GF.create(def, role, cb)
     end
     local lid = Config.newFinderListing()
     if not lid then return fail(cb, TEXT.READING) end
+    -- Receivers refuse a start before the created stamp, which may be ahead of now.
+    if def.now then def.start = Config.splitId(lid) end
     local list = { { Config.finderKey(lid), {
         section = def.section, acts = def.acts, start = def.start, size = def.size, slots = def.slots,
         note = def.note, out = {},
     } } }
     if role then list[2] = { Config.finderJoinKey(lid, ns.me()), { role = role } } end
-    return Config.putMany(list, cb)
+    return Config.putMany(list, function(ok, err)
+        if cb then cb(ok, err, lid) end
+    end)
 end
 
 local function own(id, cb)

@@ -207,6 +207,7 @@ local function seenToSend(rec, e)
             local k = bare(broughtBy[entry.name] or Alts.playerOf(Store.canonical(entry.name)))
             local place, s = byPlace[k], bySignup[k]
             local lane, status = place and place.item.lane, s and s.item.status
+            if ns.Raids.isWithdrawn(s and s.item,place and place.item) then status=nil end
             if lane == "b" then
                 entry.stake = 3
             elseif lane == "c" or status == "y" or status == "l" or (team[k] and not s) then
@@ -430,7 +431,7 @@ local function peopleOf(e)
         add(n.bring)
     end, e.id)
     Config.each("M", function(_, m)
-        if m.lane ~= "-" then
+        if m.lane == "c" or m.lane == "b" then
             add(ns.Store.canonical(m.player))
         end
     end, e.id)
@@ -741,7 +742,7 @@ local function derive(e, signups, places, recs)
 
     local players = {}
     for k, s in pairs(bySignup) do
-        if not ns.Raids.isWithdrawn(s.item) then players[k] = s.player end
+        if not ns.Raids.isWithdrawn(s.item,byPlace[k] and byPlace[k].item) then players[k] = s.player end
     end
     for k, p in pairs(byPlace) do
         if p.item.lane == "c" or p.item.lane == "b" then
@@ -765,7 +766,7 @@ local function derive(e, signups, places, recs)
         local lane = place and place.item.lane or nil
         local status = s and s.item.status or nil
         local mark
-        local withdrawn = s and ns.Raids.isWithdrawn(s.item)
+        local withdrawn = ns.Raids.isWithdrawn(s and s.item,place and place.item)
         local explicitlyCleared = lane=="-" and (not s or place.item.t>=s.item.t)
         local reserve = not withdrawn and ((eventGroups[k] and eventGroups[k].reserve) or
             (not eventGroups[k] and (lane == "b" or (status == "n" and lane ~= "c" and not explicitlyCleared))))
