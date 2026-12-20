@@ -5591,6 +5591,25 @@ function Config.setGroups(list, answer)
     local me = ns.me()
     local changes, results, seen = {}, {}, {}
 
+    -- Who this save takes out of each group: the duplicate check
+    -- (EventGroups.checkNewMembers) must not count them there, or a move
+    -- between two lineups of one raid would refuse the group they join
+    -- and save the one they leave.
+    Raid.groupsLeaving = {}
+    for _, w in ipairs(type(list) == "table" and list or {}) do
+        local id = type(w) == "table" and tonumber(w.id) or nil
+        local current = id and items[groupKey(id)]
+        if current and not current.deleted and (w.def == false or type(w.def) == "table" and w.def.members ~= nil) then
+            local now = w.def == false and {} or memberSet(w.def.members)
+            for name in pairs(current.members or {}) do
+                if not now[name] then
+                    Raid.groupsLeaving[id] = Raid.groupsLeaving[id] or {}
+                    Raid.groupsLeaving[id][name] = true
+                end
+            end
+        end
+    end
+
     for i, w in ipairs(type(list) == "table" and list or {}) do
         local id = type(w) == "table" and tonumber(w.id) or nil
         local change, why
@@ -5610,6 +5629,7 @@ function Config.setGroups(list, answer)
         end
         results[i] = { change ~= nil, why }
     end
+    Raid.groupsLeaving = nil
 
     if #changes > 0 then
         commit(changes)
@@ -5619,6 +5639,11 @@ function Config.setGroups(list, answer)
     end
 
     return #changes
+end
+
+--- The members the setGroups being checked takes out of group id, or nil.
+function Config.leavingGroup(id)
+    return Raid.groupsLeaving and Raid.groupsLeaving[id]
 end
 
 --- One member's role: "T", "H", "D", or nil for none. Our own, or anyone's

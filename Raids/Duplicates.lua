@@ -35,8 +35,10 @@ function R.otherGroups(e)
         for _,g in ipairs(r.groups) do
             if not g.reserve then
                 local label=when(other).." / "..g.label
+                local gone={}
+                for name in pairs(C.leavingGroup(g.id) or {}) do gone[key(name)]=true end
                 for _,row in ipairs(r.rows[g.id]) do
-                    if not row.cant then found[key(row.player)]=label end
+                    if not row.cant and not gone[key(row.player)] then found[key(row.player)]=label end
                 end
             end
         end

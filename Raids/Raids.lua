@@ -80,10 +80,11 @@ for _,v in ipairs(Raids.types) do
     v.texture="|TInterface\\Icons\\"..v.icon..":15:15|t "
 end
 local function storedType(e)
-    return e.raidType or (e.note or ""):match("#RT:([BHO])$")
+    -- Anywhere in the note: 1.12.0 appends its lock marks after the tag.
+    return e.raidType or (e.note or ""):match("#RT:([BHO])")
 end
 local function plainNote(note)
-    return (note or ""):gsub("%s*#RT:[BHO]$","")
+    return (note or ""):gsub("%s*#RT:[BHO]","")
 end
 function Raids.typeOf(e)
     local code=storedType(e)
