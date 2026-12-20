@@ -692,7 +692,7 @@ local function fields(def, base)
     local out = {}
 
     out.raidType=def.raidType or storedType(base)
-    if out.raidType and not byCode[out.raidType] then return nil,"Nieznany typ rajdu." end
+    if out.raidType and not byCode[out.raidType] then return nil,L["Unknown raid type."] end
     if def.title ~= nil then
         out.title = Store.clean(def.title, TITLE_MAX)
     else
@@ -808,7 +808,7 @@ function Raids.create(def, cb, weeks)
     end
 
     local now = ns.now()
-    if not sealType(f) then return fail(cb,"Skroc notatke rajdu do 74 znakow.") end
+    if not sealType(f) then return fail(cb,L["Shorten the raid note to 74 characters."]) end
     if f.at + f.dur * 60 <= now then
         return fail(cb, Raids.PAST)
     end
@@ -955,7 +955,7 @@ function Raids.edit(id, def, cb, scope)
             g.note = g.note .. LOCK_MARK
         end
 
-        if not sealType(g) then return fail(cb,"Za dluga notatka. Skroc ja, aby zapisac typ rajdu i blokady.") end
+        if not sealType(g) then return fail(cb,L["The note is too long. Shorten it to save the raid type and locks."]) end
         if g.at ~= target.at then
             if now >= target.at then
                 return fail(cb, Raids.STARTED)

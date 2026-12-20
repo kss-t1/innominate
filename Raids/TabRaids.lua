@@ -1456,11 +1456,11 @@ function T.checkDuplicates(id,player)
     local p,why=ns.Raids.duplicatePlan(id,player)
     if not p then UI.info(why) return end
     local notes={}
-    for _,line in ipairs(p.conflicts) do notes[#notes+1]="Dwa lub wiecej skladow - popraw recznie: "..line end
-    for _,line in ipairs(p) do notes[#notes+1]="Wypisz: "..line end
-    if p.keep then table.insert(notes,1,"Zostaje w skladzie: "..p.keep) end
+    for _,line in ipairs(p.conflicts) do notes[#notes+1]=ns.L["Two or more lineups, fix by hand: %s"]:format(line) end
+    for _,line in ipairs(p) do notes[#notes+1]=ns.L["Sign out: %s"]:format(line) end
+    if p.keep then table.insert(notes,1,ns.L["Stays in the lineup: %s"]:format(p.keep)) end
     if #p.edits==0 and #p.conflicts==0 then
-        UI.info((p.keep and notes[1].."\n" or (player and "Brak aktywnego skladu.\n" or "")).."Brak duplikatow do usuniecia (sroda - wtorek).")
+        UI.info((p.keep and notes[1].."\n" or (player and ns.L["No active lineup."].."\n" or ""))..ns.L["No duplicates to remove (Wednesday to Tuesday)."])
         return
     end
     local pages={""}
@@ -1469,12 +1469,12 @@ function T.checkDuplicates(id,player)
         pages[#pages]=pages[#pages]..line.."\n"
     end
     local function show(i)
-        local text="Ten sam rajd (sroda - wtorek)  "..i.."/"..#pages.."\n"..pages[i]
+        local text=ns.L["Same raid (Wednesday to Tuesday)  %d/%d"]:format(i,#pages).."\n"..pages[i]
         if i<#pages then
-            UI.ask(text,"Dalej",function() C_Timer.After(0,function() show(i+1) end) end)
+            UI.ask(text,ns.L["Next"],function() C_Timer.After(0,function() show(i+1) end) end)
         elseif #p.edits==0 then UI.info(text)
         else
-            UI.confirm(text.."Usunac wskazane zapisy i rezerwy ze wszystkich stron ("..#p.edits..")? Sklady zostaja.",function()
+            UI.confirm(text..ns.L["Remove these signups and reserve places from every page (%d)? The lineups stay."]:format(#p.edits),function()
                 local ok,msg=ns.Raids.applyDuplicates(id,player,p.signature)
                 setStatus(msg,ok,id)
                 redraw()
@@ -1496,7 +1496,7 @@ local function laneMenu(id, player, from, groupId, isLeader)
         if ns.Raids.canManage() and ns.Store.can(ns.me(), "build") then
             local ev = ns.Raids.event(id)
             if ns.Raids.canManageReserve() then
-                items[#items+1]={label="Sprawdz duplikaty gracza",onClick=function() T.checkDuplicates(id,player) end}
+                items[#items+1]={label=ns.L["Check this player's duplicates"],onClick=function() T.checkDuplicates(id,player) end}
             end
             if ev and removePlayerFromEventGroups then
                 items[#items + 1] = { label = "Usun z grup rajdowych", onClick = function()
@@ -1643,7 +1643,7 @@ function T.markAssignment(row, player, other)
     row.cells[2] = "|cffff3030[!]|r " .. row.cells[2]
     local original = row.tooltip
     row.tooltip = function(t)
-        t:AddLine("Ma juz sklad w innym terminie", 1, 0.2, 0.2)
+        t:AddLine(ns.L["Already in a lineup at another time"], 1, 0.2, 0.2)
         t:AddLine(label, 1, 0.85, 0.55, true)
         if original then
             t:AddLine(" ")
@@ -1952,8 +1952,8 @@ local function buildForm(root, w)
             form.status, form.tooFar = nil, false
         end
     end)
-    f.suggest = S.button(b, "Wybierz", 86, BOX_H)
-    tip(f.suggest,"Wybierz typ rajdu. Mozesz potem dowolnie zmienic tytul.")
+    f.suggest = S.button(b, ns.L["Pick"], 86, BOX_H)
+    tip(f.suggest,ns.L["Pick the raid type. You can change the title freely afterwards."])
     f.suggest:SetScript("OnClick", function(self)
         local items = {}
         for _, raid in ipairs(ns.Raids.types) do
@@ -1977,7 +1977,7 @@ local function buildForm(root, w)
                 edited()
             end}
         end
-        UI.actionMenu(self,"Typ rajdu",items)
+        UI.actionMenu(self,ns.L["Raid type"],items)
     end)
 
     f.dayLabel = label(b, L["Date"])
@@ -3568,7 +3568,7 @@ local function drawForm(w, L)
 
     setBox(f.titleBox, fm.title)
     local raid=fm.raidType and ns.Raids.typeOf(fm)
-    f.suggest:SetText(raid and (raid.texture..({B="Barrow",H="Hyjal",O="Onyxia"})[raid.code]) or "Wybierz")
+    f.suggest:SetText(raid and (raid.texture..({B="Barrow",H="Hyjal",O="Onyxia"})[raid.code]) or ns.L["Pick"])
     f.day.value.text:SetText(Time.day(fm.at))
     local t = Time.realm(fm.at)
     f.hour.value.text:SetText(Time.hourText(t.hour, true))
@@ -3882,8 +3882,8 @@ function T.eventMenu(anchor)
             end }
     end
     if Raids.canManageReserve() and ns.Store.can(ns.me(), "build") then
-        items[#items+1]={label="Sprawdz duplikaty rajdu",disabled=closed~=nil,
-            tip="Wszyscy z tego wydarzenia. Ten sam rajd, od srody do wtorku. Najpierw podglad.",
+        items[#items+1]={label=ns.L["Check this raid's duplicates"],disabled=closed~=nil,
+            tip=ns.L["Everyone in this event. The same raid, Wednesday to Tuesday. A preview first."],
             onClick=function() T.checkDuplicates(ev.id) end}
         items[#items+1] = { label = "Porzadkuj rezerwe...",
             disabled = ev.state ~= "upcoming",

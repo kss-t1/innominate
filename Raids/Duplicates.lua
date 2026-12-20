@@ -1,5 +1,6 @@
 -- Explicit event metadata takes precedence over legacy titles.
 local _, ns = ...
+local L = ns.L
 local R,G,C = ns.Raids,ns.EventGroups,ns.Config
 local function instance(e)
     local v=R.typeOf(e)
@@ -165,7 +166,7 @@ function R.assignmentLabel(found,player)
 end
 function R.otherGroup(e,player,found)
     local label=R.assignmentLabel(found or R.otherGroups(e),player)
-    if label then return player.." ma juz sklad: "..label end
+    if label then return L["%s already has a lineup: %s"]:format(player, label) end
 end
 
 -- Also protect direct Planner edits to event-linked groups.
@@ -191,13 +192,13 @@ end
 
 function R.duplicatePlan(id,player)
     if not R.canManageReserve() or not ns.Store.can(ns.me(),"build") then
-        return nil,"Wymagane prawa do rezerwy i grup."
+        return nil,L["You need the reserve and group rights."]
     end
-    if R.readiness()~="ready" or not C.synced() then return nil,"Poczekaj na synchronizacje." end
+    if R.readiness()~="ready" or not C.synced() then return nil,L["Wait for the sync to finish."] end
     local base=R.event(id)
-    if not eligible(base) then return nil,"Rajd nie jest juz dostepny." end
+    if not eligible(base) then return nil,L["That raid isn't available any more."] end
     local kind,w=instance(base),week(base.at)
-    if not kind then return nil,"Edytuj wydarzenie i wybierz typ rajdu z ikona." end
+    if not kind then return nil,L["Edit the event and pick its raid type (with the icon)."] end
     local events,active,scope,owners={},{},{},{}
     for _,ev in ipairs(R.events()) do
         if eligible(ev) and instance(ev)==kind and week(ev.at)==w then
@@ -214,7 +215,7 @@ function R.duplicatePlan(id,player)
             for _,p in ipairs(r.waiting) do add(p) end
             for _,p in ipairs(r.reserve) do add(p) end
             for _,g in ipairs(r.groups) do
-                if owners[g.id] then return nil,"Grupa pasuje do kilku rajdow. Popraw powiazanie w Ukladzie grup." end
+                if owners[g.id] then return nil,L["A group matches several raids. Fix its link in the group layout."] end
                 owners[g.id]=ev.id
                 if not g.reserve then
                     for _,p in ipairs(r.rows[g.id]) do
@@ -243,7 +244,7 @@ function R.duplicatePlan(id,player)
             local g=d.r.assigned[k]
             if scope[k] and (not only or only==k) and active[k] and #active[k]==1
                 and ev.state=="upcoming" and (not g or g.reserve) then
-                if k~=ns.Store.bare(p.player) then return nil,"Niejednoznaczna nazwa: "..p.player end
+                if k~=ns.Store.bare(p.player) then return nil,L["Ambiguous name: %s"]:format(p.player) end
                 local s=p.signup or p
                 d.remove[k]=true
                 names[#names+1]=p.player
@@ -263,7 +264,7 @@ function R.duplicatePlan(id,player)
                         if d.remove[key(name)] then changed=true else keep[name]=yes end
                     end
                     if changed then
-                        if not G.parseName(g.group.name) then return nil,"Najpierw powiaz stara rezerwe z rajdem." end
+                        if not G.parseName(g.group.name) then return nil,L["Link the old reserve to its raid first."] end
                         plan.groups[#plan.groups+1]={id=g.id,expected={t=g.group.t,by=g.group.by},
                             def={name=g.group.name,size=g.group.size,visible=g.group.visible,members=keep}}
                         plan.lines[#plan.lines+1]=g.id.."|"..g.group.t.."|"..g.group.by
@@ -279,9 +280,9 @@ end
 function R.applyDuplicates(id,player,signature)
     local p,why=R.duplicatePlan(id,player)
     if not p then return false,why end
-    if p.signature~=signature or #p.edits==0 then return false,"Sklad lub zapisy zmienily sie. Sprawdz ponownie." end
+    if p.signature~=signature or #p.edits==0 then return false,L["The lineup or signups have changed. Check again."] end
     local ok,reason=C.clearRaidReserve(p.groups,p.edits)
     if not ok then return false,reason end
     for _,m in ipairs(p.moves) do G.recordMove(m[1],m[2],m[3],"Wypisany - inny sklad",false) end
-    return true,"Usuniete duplikaty: "..#p.edits
+    return true,L["Duplicates removed: %d"]:format(#p.edits)
 end
