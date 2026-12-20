@@ -3568,7 +3568,7 @@ local function drawForm(w, L)
 
     setBox(f.titleBox, fm.title)
     local raid=fm.raidType and ns.Raids.typeOf(fm)
-    f.suggest:SetText(raid and (raid.texture..({B="Barrow",H="Hyjal",O="Onyxia"})[raid.code]) or ns.L["Pick"])
+    f.suggest:SetText(raid and (raid.texture..ns.L[({B="Barrow",H="Hyjal",O="Onyxia"})[raid.code]]) or ns.L["Pick"])
     f.day.value.text:SetText(Time.day(fm.at))
     local t = Time.realm(fm.at)
     f.hour.value.text:SetText(Time.hourText(t.hour, true))

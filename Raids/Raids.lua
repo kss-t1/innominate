@@ -59,7 +59,6 @@ local function hasSignupLock(e)
     return e and type(e.note)=="string" and e.note:find("RAIDLOCK1",1,true) ~= nil or false
 end
 
-
 local STATUS = { y = true, m = true, l = true, n = true }
 local ROLES  = { T = true, H = true, D = true }
 local LANES  = { c = true, b = true, ["-"] = true }

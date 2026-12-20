@@ -1,4 +1,6 @@
--- Explicit event metadata takes precedence over legacy titles.
+-- Raid duplicates: a player in more than one lineup of the same raid in one
+-- reset week (Wednesday to Tuesday). A raid's type comes from its event
+-- (Raids.typeOf), before any guess from its title.
 local _, ns = ...
 local L = ns.L
 local R,G,C = ns.Raids,ns.EventGroups,ns.Config
