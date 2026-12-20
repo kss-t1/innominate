@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: INNOMINATE |cff73e285Zakon Bezimiennych|r
-## Notes: INNOMINATE 1.12.0 - Lighter guild synchronization and new test commands.
+## Notes: INNOMINATE 1.13.4 - Cached raid assignment warnings.
 ## Notes-plPL: INNOMINATE. Lista czlonkow, rozbudowane Moje postacie, sprawdzanie altow w rankingach.
 ## Author: Malietho Solin
-## Version: 1.13.0
+## Version: 1.13.4
 ## X-Website: https://www.innominate.eu
 ## SavedVariables: ForeverGuildDB
 ## IconTexture: Interface\AddOns\Innominate\Assets\PhoenixIcon.tga
@@ -28,6 +28,7 @@ Core\Alts.lua
 Core\Activity.lua
 Raids\Raids.lua
 Raids\EventGroups.lua
+Raids\Duplicates.lua
 Raids\Attendance.lua
 Raids\RaidAlert.lua
 Raids\Export.lua

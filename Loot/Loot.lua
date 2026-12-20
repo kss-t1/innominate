@@ -356,7 +356,10 @@ local function currentEvent(instanceName)
         end
         local want = instanceName and instanceName:lower()
         for _, e in ipairs(live) do
-            if want and e.title and e.title:lower():find(want, 1, true) then
+            local raid=ns.Raids.typeOf(e)
+            local target=want and ns.Raids.typeOf({title=want})
+            if (raid and target and raid==target) or
+                (not (raid and target) and want and e.title and e.title:lower():find(want, 1, true)) then
                 return e.id
             end
         end

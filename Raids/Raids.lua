@@ -58,7 +58,7 @@ local LOCK_MARK = " RAIDLOCK1"
 local function hasSignupLock(e)
     return e and type(e.note)=="string" and e.note:find("RAIDLOCK1",1,true) ~= nil or false
 end
-local RECENT       = 10             -- recent titles the form suggests
+
 
 local STATUS = { y = true, m = true, l = true, n = true }
 local ROLES  = { T = true, H = true, D = true }
@@ -68,19 +68,48 @@ local ROLE_ORDER = { T = 1, H = 2, D = 3 }
 -- and shows them through L).
 local PILLS = { y = ns.Lkey("Coming"), m = ns.Lkey("Tentative"), l = ns.Lkey("Late"), n = ns.Lkey("Reserve candidate") }
 
--- The form's title suggestions after the recent ones: the raids open on
--- Forever now (DataDungeons' raids marked live: Phase 1's Barrow Deeps,
--- Hyjal Summit and Onyxia's Lair), as English keys offered in the
--- player's language (Raids.titles). A later phase's raids join when
--- their entries are marked live. A title is the leader's own words once
--- chosen, so it is stored as offered. SIZES: each one's raid size, which
--- the form takes when one is picked (Raids.sizeOf).
-Raids.SUGGESTIONS, Raids.SIZES = {}, {}
-for _, r in ipairs((ns.DungeonData or { raids = {} }).raids) do
-    if r.live then
-        Raids.SUGGESTIONS[#Raids.SUGGESTIONS + 1] = r.name
-        Raids.SIZES[r.name] = r.size
+-- Stable type codes travel with the shared event, like the existing locks.
+-- Keep the type out of the title and strip the tag from player-facing notes.
+Raids.types = {
+    {code="B",key="barrow",name="Barrow Deeps",size=10,icon="INV_Misc_Root_02"},
+    {code="H",key="hyjal",name="Hyjal Summit",size=20,icon="Spell_Nature_Regeneration"},
+    {code="O",key="onyxia",name="Onyxia's Lair",size=40,icon="INV_Misc_Head_Dragon_01"},
+}
+local byCode={}
+for _,v in ipairs(Raids.types) do
+    byCode[v.code]=v
+    v.texture="|TInterface\\Icons\\"..v.icon..":15:15|t "
+end
+local function storedType(e)
+    return e.raidType or (e.note or ""):match("#RT:([BHO])$")
+end
+local function plainNote(note)
+    return (note or ""):gsub("%s*#RT:[BHO]$","")
+end
+function Raids.typeOf(e)
+    local code=storedType(e)
+    if byCode[code] then return byCode[code] end
+    local s=" "..(e.title or ""):lower():gsub("[^a-z]+"," ").." "
+    local found
+    for _,v in ipairs(Raids.types) do
+        if s:find(" "..v.key.." ",1,true) or (v.code=="B" and s:find(" bd ",1,true)) then
+            if found then return nil end
+            found=v
+        end
     end
+    return found
+end
+function Raids.displayTitle(e)
+    local v=Raids.typeOf(e)
+    return (v and v.texture or "")..e.title
+end
+local function sealType(f)
+    if not f.raidType then return true end
+    f.note=ns.Store.clean(f.note,NOTE_MAX)
+    local note=f.note..(f.note~="" and " " or "").."#RT:"..f.raidType
+    if ns.Store.clean(note,NOTE_MAX)~=note then return false end
+    f.note=note
+    return true
 end
 
 -- What the tabs say, and why a write was refused (worded for their
@@ -343,7 +372,10 @@ local function withdrawn(n)
     return n ~= nil and n.status == "n" and type(n.note) == "string"
         and n.note:sub(1, #WITHDRAW_MARK) == WITHDRAW_MARK
 end
-function Raids.isWithdrawn(n) return withdrawn(n) end
+-- Officers only publish their own M record. Never rewrite another player's N.
+function Raids.isWithdrawn(n, place)
+    return withdrawn(n) or (place and place.lane=="x" and (not n or place.t>=n.t)) or false
+end
 
 local function signupEntry(player, n, e)
     return {
@@ -405,7 +437,8 @@ function Raids.standing(signups, places, chars, player)
     end
 
     local lane = place and place.lane or nil
-    if withdrawn(best) then
+    if lane=="x" then lane=nil end
+    if Raids.isWithdrawn(best, place) then
         return { signup = best, place = place, lane = nil, going = false, cant = true, withdrawn = true }
     end
     local going
@@ -450,7 +483,8 @@ local function view(e, signups, places, now, ctx)
     -- SR lock is stored inside the existing synchronised event note.
     -- Hide this control marker from all ordinary raid descriptions.
     ev.signupLocked = hasSignupLock(e)
-    ev.note = (ev.note or ""):gsub("%s*SRLOCK1", ""):gsub("%s*RAIDLOCK1", "")
+    ev.raidType = storedType(e)
+    ev.note = plainNote(ev.note):gsub("%s*SRLOCK1", ""):gsub("%s*RAIDLOCK1", "")
     ev.state = Raids.stateOf(e, now)
     ev.ends = e.at + e.dur * 60
 
@@ -461,6 +495,9 @@ local function view(e, signups, places, now, ctx)
     ev.clearedReserve = {}
     for k,p in pairs(byPlace) do
         local signup=bySignup[k]
+        if p.item.lane=="x" and (not signup or p.item.t>=signup.item.t) then
+            ev.withdrawnPlayers[k]=true
+        end
         if p.item.lane=="-" and (not signup or p.item.t >= signup.item.t) then ev.clearedReserve[k]=true end
     end
     for _, entry in pairs(bySignup) do
@@ -490,7 +527,7 @@ local function view(e, signups, places, now, ctx)
 
     ev.signups = { y = {}, m = {}, l = {}, n = {} }
     for k, s in pairs(bySignup) do
-        if not placed(byPlace[k]) and not withdrawn(s.item) then
+        if not placed(byPlace[k]) and not withdrawn(s.item) and not ev.withdrawnPlayers[k] then
             local list = ev.signups[s.item.status]
             list[#list + 1] = signupEntry(s.player, s.item, e)
         end
@@ -642,54 +679,6 @@ local function openCount(now)
     return n
 end
 
---- The titles of events held, newest first, each once, then the stock
---- suggestions not among them: what the form offers.
-function Raids.titles()
-    local list = {}
-    ns.Config.each("E", function(_, e)
-        if not e.removed and type(e.title) == "string" then
-            list[#list + 1] = { title = e.title, t = e.created }
-        end
-    end)
-    table.sort(list, function(a, b) return a.t > b.t end)
-
-    local out, seen = {}, {}
-    for _, x in ipairs(list) do
-        local k = ns.Store.fold(x.title)
-        if not seen[k] and #out < RECENT then
-            seen[k] = true
-            out[#out + 1] = x.title
-        end
-    end
-    for _, key in ipairs(Raids.SUGGESTIONS) do
-        local title = L[key]
-        local k = ns.Store.fold(title)
-        if not seen[k] then
-            seen[k] = true
-            out[#out + 1] = title
-        end
-    end
-
-    return out
-end
-
---- The raid size of a stock suggestion, by its title as offered (in
---- the player's language), or nil for any other title.
-function Raids.sizeOf(title)
-    if type(title) ~= "string" then
-        return nil
-    end
-
-    local k = ns.Store.fold(title)
-    for _, key in ipairs(Raids.SUGGESTIONS) do
-        if ns.Store.fold(L[key]) == k then
-            return Raids.SIZES[key]
-        end
-    end
-
-    return nil
-end
-
 -- ---------------------------------------------------------------------
 -- Events: create, edit, cancel, delete
 -- ---------------------------------------------------------------------
@@ -702,6 +691,8 @@ local function fields(def, base)
     base = base or {}
     local out = {}
 
+    out.raidType=def.raidType or storedType(base)
+    if out.raidType and not byCode[out.raidType] then return nil,"Nieznany typ rajdu." end
     if def.title ~= nil then
         out.title = Store.clean(def.title, TITLE_MAX)
     else
@@ -760,9 +751,9 @@ local function fields(def, base)
     end
 
     if def.note ~= nil then
-        out.note = Store.clean(def.note, NOTE_MAX)
+        out.note = plainNote(Store.clean(def.note, NOTE_MAX))
     else
-        out.note = base.note or ""
+        out.note = plainNote(base.note)
     end
 
     return out
@@ -817,6 +808,7 @@ function Raids.create(def, cb, weeks)
     end
 
     local now = ns.now()
+    if not sealType(f) then return fail(cb,"Skroc notatke rajdu do 74 znakow.") end
     if f.at + f.dur * 60 <= now then
         return fail(cb, Raids.PAST)
     end
@@ -963,6 +955,7 @@ function Raids.edit(id, def, cb, scope)
             g.note = g.note .. LOCK_MARK
         end
 
+        if not sealType(g) then return fail(cb,"Za dluga notatka. Skroc ja, aby zapisac typ rajdu i blokady.") end
         if g.at ~= target.at then
             if now >= target.at then
                 return fail(cb, Raids.STARTED)
@@ -1217,8 +1210,11 @@ function Raids.signUp(id, def, cb)
         end
     end
 
+    local _, places = partsOf(id)
+    local p = placesByPlayer(places[id])[bare(ns.Alts.playerOf(me))]
+    local dismissed = p and p.item.lane=="x" and (not held or held.t<=p.item.t) and p.item.t
     return Config.put(key, {
-        status = status, role = role, offRole = offRole, bring = bring, note = ns.Store.clean(note, SIGNUP_NOTE), at = e.at,
+        afterDismissal = dismissed or nil, status = status, role = role, offRole = offRole, bring = bring, note = ns.Store.clean(note, SIGNUP_NOTE), at = e.at,
     }, cb)
 end
 
@@ -1292,6 +1288,10 @@ function Raids.setLane(id, player, lane, cb)
     end
     local who = ns.Alts.playerOf(m.name)
 
+    if lane=="c" then
+        local conflict=Raids.otherGroup(e,who)
+        if conflict then return fail(cb,conflict) end
+    end
     -- Already there (or never placed, and going back to signed up).
     local now, signupT = laneOf(id, who, lane=="-")
     if now == lane and lane ~= "-" then
@@ -1349,8 +1349,11 @@ function Raids.confirmAll(id, withLate, cb)
     -- capacity of independent active teams, not one team's size.
     local capacity = ns.EventGroups.roster(ev).capacity
     local Config, list = ns.Config, {}
+    local other=Raids.otherGroups(ev)
     for _, s in ipairs(candidates) do
         if confirmed >= capacity then break end
+        local conflict=Raids.otherGroup(ev,s.player,other)
+        if conflict then return fail(cb,conflict) end
         confirmed = confirmed + 1
         list[#list + 1] = { Config.musterKey(id, s.player), { lane = "c", at = ev.at } }
     end

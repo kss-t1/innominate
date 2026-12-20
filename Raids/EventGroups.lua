@@ -194,8 +194,8 @@ end
 -- The shared Config groups are the source of the active raid roster.
 -- Legacy lanes remain for old clients, attendance and recovering old
 -- unassigned signups. No network writes or timers during this projection.
-function G.roster(ev)
-    local r = {groups=G.forEvent(ev), rows={}, assigned={}, waiting={}, reserve={}, active=0, occupied=0, capacity=0, reserveKeys={}}
+function G.roster(ev, linkedGroups)
+    local r = {groups=linkedGroups or G.forEvent(ev), rows={}, assigned={}, waiting={}, reserve={}, active=0, occupied=0, capacity=0, reserveKeys={}}
     local function key(name)
         return ns.Realms.key(ns.Alts.playerOf(ns.Store.canonical(name) or name))
     end

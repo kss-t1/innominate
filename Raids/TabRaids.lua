@@ -84,7 +84,7 @@ local MIN_DUR, MAX_DUR, DUR_STEP = 30, 600, 30
 local MAX_WEEKS = 8
 local TITLE_MAX, NOTE_MAX, SIGNUP_NOTE = 32, 80, 60
 -- An event's fields the form edits.
-local FORM_FIELDS = { "title", "at", "dur", "size", "team", "note" }
+local FORM_FIELDS = { "raidType", "title", "at", "dur", "size", "team", "note" }
 
 --- A file-scope table of English words read in the player's language:
 --- the fields named (every field when names is nil) go through L as they
@@ -736,8 +736,8 @@ function T.formLayout(w, h)
 
     local y = 0
     labelAt("titleLabel", y)
-    L.titleBox = { x = X, y = y, w = w - X - BOX_H - STEP, h = BOX_H }
-    L.suggest = { x = w - BOX_H, y = y, w = BOX_H, h = BOX_H }
+    L.titleBox = { x = X, y = y, w = w - X - 86 - STEP, h = BOX_H }
+    L.suggest = { x = w - 86, y = y, w = 86, h = BOX_H }
 
     y = y + BOX_H + GAP
     labelAt("dayLabel", y)
@@ -1171,7 +1171,7 @@ local function openForm(mode, ev)
 
     if mode == "edit" and ev then
         form = {
-            mode = "edit", id = ev.id, series = ev.series, title = ev.title, at = ev.at, dur = ev.dur, size = ev.size,
+            mode = "edit", id = ev.id, series = ev.series, raidType = ev.raidType, title = ev.title, at = ev.at, dur = ev.dur, size = ev.size,
             team = ev.team, note = ev.note or "", weeks = 1, scope = "this", parts = hasParts(ev),
             later = laterInSeries(ev),
         }
@@ -1215,7 +1215,7 @@ end
 --- false takes the team off.
 local function formDef(f, forEdit)
     if not forEdit then
-        return { title = f.title, at = f.at, dur = f.dur, size = f.size, note = f.note, team = f.team }
+        return { raidType = f.raidType, title = f.title, at = f.at, dur = f.dur, size = f.size, note = f.note, team = f.team }
     end
 
     local def, orig = {}, f.orig or {}
@@ -1397,7 +1397,7 @@ local function pillOf(ev, asking)
 end
 
 local function eventRow(ev, asking, manage, w)
-    local when, title = shortClock(ev.at, w), ev.title
+    local when, title = shortClock(ev.at, w), ns.Raids.displayTitle(ev)
     if asking or ev.state == "cancelled" or ev.state == "ended" then
         when, title = dim(when), dim(title)
     elseif ev.state == "live" then
@@ -1452,6 +1452,38 @@ end
 local selectedGroupByEvent = {}
 
 -- The lineup menu on a row (those with the right): the same as a drop.
+function T.checkDuplicates(id,player)
+    local p,why=ns.Raids.duplicatePlan(id,player)
+    if not p then UI.info(why) return end
+    local notes={}
+    for _,line in ipairs(p.conflicts) do notes[#notes+1]="Dwa lub wiecej skladow - popraw recznie: "..line end
+    for _,line in ipairs(p) do notes[#notes+1]="Wypisz: "..line end
+    if p.keep then table.insert(notes,1,"Zostaje w skladzie: "..p.keep) end
+    if #p.edits==0 and #p.conflicts==0 then
+        UI.info((p.keep and notes[1].."\n" or (player and "Brak aktywnego skladu.\n" or "")).."Brak duplikatow do usuniecia (sroda - wtorek).")
+        return
+    end
+    local pages={""}
+    for _,line in ipairs(notes) do
+        if #pages[#pages]+#line>480 and pages[#pages]~="" then pages[#pages+1]="" end
+        pages[#pages]=pages[#pages]..line.."\n"
+    end
+    local function show(i)
+        local text="Ten sam rajd (sroda - wtorek)  "..i.."/"..#pages.."\n"..pages[i]
+        if i<#pages then
+            UI.ask(text,"Dalej",function() C_Timer.After(0,function() show(i+1) end) end)
+        elseif #p.edits==0 then UI.info(text)
+        else
+            UI.confirm(text.."Usunac wskazane zapisy i rezerwy ze wszystkich stron ("..#p.edits..")? Sklady zostaja.",function()
+                local ok,msg=ns.Raids.applyDuplicates(id,player,p.signature)
+                setStatus(msg,ok,id)
+                redraw()
+            end)
+        end
+    end
+    show(1)
+end
+
 local function laneMenu(id, player, from, groupId, isLeader)
     return function(_, _, frame)
         local items = {}
@@ -1463,6 +1495,9 @@ local function laneMenu(id, player, from, groupId, isLeader)
         end
         if ns.Raids.canManage() and ns.Store.can(ns.me(), "build") then
             local ev = ns.Raids.event(id)
+            if ns.Raids.canManageReserve() then
+                items[#items+1]={label="Sprawdz duplikaty gracza",onClick=function() T.checkDuplicates(id,player) end}
+            end
             if ev and removePlayerFromEventGroups then
                 items[#items + 1] = { label = "Usun z grup rajdowych", onClick = function()
                     setLane(id, player, "-")
@@ -1601,7 +1636,24 @@ local function byRoleThenName(a, b)
 end
 
 --- Signed up: Coming by role, then Late, Tentative, Can't, No answer.
-local function signedRows(ev, edit, roster)
+-- Decorate display rows only. Keep the original tooltip and drag/click handlers.
+function T.markAssignment(row, player, other)
+    local label = ns.Raids.assignmentLabel(other, player)
+    if not label then return row end
+    row.cells[2] = "|cffff3030[!]|r " .. row.cells[2]
+    local original = row.tooltip
+    row.tooltip = function(t)
+        t:AddLine("Ma juz sklad w innym terminie", 1, 0.2, 0.2)
+        t:AddLine(label, 1, 0.85, 0.55, true)
+        if original then
+            t:AddLine(" ")
+            original(t)
+        end
+    end
+    return row
+end
+
+local function signedRows(ev, edit, roster, other)
     local rows = {}
     roster = roster or ns.EventGroups.roster(ev)
     local s = {y={},m={},l={},n={}}
@@ -1632,7 +1684,7 @@ local function signedRows(ev, edit, roster)
         if #list > 0 then
             rows[#rows + 1] = { header = true, cells = { ("%s · %s  %d"):format(TEXT.coming, ROLE_PLURAL[key], #list) } }
             for _, x in ipairs(list) do
-                rows[#rows + 1] = signupRow(x, ev, edit, TEXT.coming)
+                rows[#rows + 1] = T.markAssignment(signupRow(x, ev, edit, TEXT.coming), x.player, other)
             end
         end
     end
@@ -1646,7 +1698,7 @@ local function signedRows(ev, edit, roster)
             table.sort(list, byRoleThenName)
             rows[#rows + 1] = { header = true, cells = { ("%s  %d"):format(group[2], #list) } }
             for _, x in ipairs(list) do
-                rows[#rows + 1] = signupRow(x, ev, edit, STATUS[group[1]].word)
+                rows[#rows + 1] = T.markAssignment(signupRow(x, ev, edit, STATUS[group[1]].word), x.player, other)
             end
         end
     end
@@ -1666,11 +1718,12 @@ local function signedRows(ev, edit, roster)
         }
         if noAnswerOpen then
             for _, x in ipairs(ev.noAnswer) do
-                rows[#rows + 1] = {
+                rows[#rows + 1] = T.markAssignment({
+                    unanswered = true,
                     cells   = { S.roleIcon(x.role), nameCell(x.player, nil, x.player, x.role, x.offRole) },
                     onClick = edit and laneMenu(ev.id, x.player, "a") or nil,
                     drag    = edit and payload(ev.id, x.player, x.role, "a") or nil,
-                }
+                }, x.player, other)
             end
         end
     end
@@ -1727,7 +1780,7 @@ local function placeRow(p, ev, edit)
     }
 end
 
-local function laneRows(list, ev, edit, empty)
+local function laneRows(list, ev, edit, empty, other)
     -- Order only the display copy; do not alter the shared roster.
     local ordered = {}
     for i, p in ipairs(list) do ordered[i] = p end
@@ -1739,7 +1792,7 @@ local function laneRows(list, ev, edit, empty)
     end)
     local rows = {}
     for _, p in ipairs(ordered) do
-        rows[#rows + 1] = placeRow(p, ev, edit)
+        rows[#rows + 1] = T.markAssignment(placeRow(p, ev, edit), p.player, other)
     end
     if #rows == 0 then
         rows[1] = { cells = { "", dim(empty) } }
@@ -1899,29 +1952,32 @@ local function buildForm(root, w)
             form.status, form.tooFar = nil, false
         end
     end)
-    f.suggest = S.button(b, "", BOX_H, BOX_H)
-    caret(f.suggest, true)
-    tip(f.suggest, L["Recent titles, and the raids everyone runs"])
+    f.suggest = S.button(b, "Wybierz", 86, BOX_H)
+    tip(f.suggest,"Wybierz typ rajdu. Mozesz potem dowolnie zmienic tytul.")
     f.suggest:SetScript("OnClick", function(self)
         local items = {}
-        for _, title in ipairs(ns.Raids.titles()) do
-            items[#items + 1] = { label = title, onClick = function()
-                if form then
-                    letGo(f.titleBox)
-                    form.title = title
-                    f.titleBox:SetText(title)
-                    -- A stock raid's own size (Barrow Deeps 10, Hyjal
-                    -- Summit 20, Onyxia's Lair 40), until changed.
-                    local size = ns.Raids.sizeOf(title)
-                    if size then
-                        letGo(f.sizeBox)
-                        form.size = size
-                    end
-                    edited()
+        for _, raid in ipairs(ns.Raids.types) do
+            local v=raid
+            items[#items+1]={label=v.texture..L[v.name],onClick=function()
+                if not form then return end
+                letGo(f.titleBox)
+                local stock=not form.title:find("%S")
+                for _,old in ipairs(ns.Raids.types) do
+                    if form.title==L[old.name] then stock=true end
                 end
-            end }
+                if stock then
+                    form.title=L[v.name]
+                    f.titleBox:SetText(form.title)
+                end
+                form.raidType=v.code
+                if form.mode=="new" then
+                    letGo(f.sizeBox)
+                    form.size=v.size
+                end
+                edited()
+            end}
         end
-        UI.actionMenu(self, L["Title"], items)
+        UI.actionMenu(self,"Typ rajdu",items)
     end)
 
     f.dayLabel = label(b, L["Date"])
@@ -3135,7 +3191,7 @@ local function ensureGroupBox(pool, parent, idx)
     return box
 end
 
-local function drawOfficerGroups(v, ev, edit, roster)
+local function drawOfficerGroups(v, ev, edit, roster, other)
     local groups, reserve, groupedRows, unassigned, bench = eventGroupLists(ev, roster)
     local ordered = {}
     for _, g in ipairs(groups) do
@@ -3188,7 +3244,7 @@ local function drawOfficerGroups(v, ev, edit, roster)
     end
 
     if edit and #unassigned > 0 then
-        drawBox("Bez przydzialu (stare zapisy)", laneRows(unassigned, ev, edit, "Brak nieprzypisanych"),
+        drawBox("Bez przydzialu (stare zapisy)", laneRows(unassigned, ev, edit, "Brak nieprzypisanych", other),
             tostring(#unassigned), "gold", nil)
     elseif #ordered == 0 then
         drawBox("Brak grup rajdowych", {{cells={"", dim("Oczekiwanie na przydzial")}}}, "", "dim", nil)
@@ -3197,7 +3253,7 @@ local function drawOfficerGroups(v, ev, edit, roster)
     for _, g in ipairs(ordered) do
         local members = groupedRows[g.id] or {}
         local colour = (#members > (g.size or 0)) and "olympus" or ((#members == (g.size or 0) and #members > 0) and "ok" or "gold")
-        drawBox(g.label, laneRows(members, ev, edit, TEXT.noneConfirmed), ("%d/%d"):format(#members, g.size or 0), colour,
+        drawBox(g.label, laneRows(members, ev, edit, TEXT.noneConfirmed, other), ("%d/%d"):format(#members, g.size or 0), colour,
             function(p)
                 local ok, why = moveToRaidGroup(ev, p.player, g.id)
                 setStatus(why, ok)
@@ -3206,7 +3262,7 @@ local function drawOfficerGroups(v, ev, edit, roster)
     end
 
     local reserveId = reserve and reserve.id or nil
-    drawBox("Rezerwa", laneRows(bench, ev, edit, TEXT.noneBench),
+    drawBox("Rezerwa", laneRows(bench, ev, edit, TEXT.noneBench, other),
         ("%d"):format(#bench), #bench > 0 and "gold" or "dim",
         function(p)
             local ok, why
@@ -3239,7 +3295,7 @@ local function drawOfficerGroups(v, ev, edit, roster)
     v.groupsNote:SetText(hint)
 end
 
-local function drawCards(w, list, asking, manage)
+local function drawCards(w, list, asking, manage, rosters)
     local cards = w.cards
     local child = cards.child
     local width = tonumber(child:GetWidth()) or 1
@@ -3266,6 +3322,7 @@ local function drawCards(w, list, asking, manage)
         c:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
         c:SetSize(width, CARD_H)
         c:SetTitle(ev.title)
+        c.title:SetText(ns.Raids.displayTitle({raidType=ev.raidType,title=S.caps(ev.title)}))
         local active = not asking and (ev.state == "upcoming" or ev.state == "live")
         local closed = ev.signupLocked or ev.state == "cancelled"
         local tone = (active or ev.state == "cancelled") and (closed and S.colour.olympus or S.colour.ok) or S.colour.gold
@@ -3288,6 +3345,7 @@ local function drawCards(w, list, asking, manage)
         c.when:SetText((asking or ev.state ~= "upcoming" and ev.state ~= "live") and dim(when) or when)
         local n = ev.counts
         local roster = ns.EventGroups.roster(ev)
+        rosters[ev.id] = roster
         c.counts:SetText(("Sklad %d/%d  ·  Przyjda %d  ·  Rez %d"):format(roster.active, roster.capacity,
             n.coming + n.late, #roster.reserve))
         local selected = ev.id == selectedId
@@ -3356,7 +3414,7 @@ local function detailsText(ev)
     return table.concat(parts, " · ")
 end
 
-local function drawEvent(w, ev, L, ready, manage)
+local function drawEvent(w, ev, L, ready, manage, list, rosters)
     local v = w.view
     local Raids = ns.Raids
     local me = ns.me()
@@ -3364,7 +3422,8 @@ local function drawEvent(w, ev, L, ready, manage)
     local open = ev.state ~= "cancelled" and ev.state ~= "ended"
     local writable = ready and onRoster and open and not ev.signupLocked
     local edit = lineupOpen(ev) and raidSubview == "manage"
-    local roster = ns.EventGroups.roster(ev)
+    local roster = rosters[ev.id] or ns.EventGroups.roster(ev)
+    rosters[ev.id] = roster
     w.editable = edit and ev.id or nil
     v.writable = writable
     v.withdraw:SetEnabled(writable and ev.mine ~= nil and (ev.mine.signup ~= nil or ev.mine.lane ~= nil))
@@ -3372,7 +3431,7 @@ local function drawEvent(w, ev, L, ready, manage)
     -- The header: the title as wide as its text, within its room, so the
     -- state pill sits right after it.
     v.title:SetWidth(0)
-    v.title:SetText(ev.title)
+    v.title:SetText(ns.Raids.displayTitle(ev))
     local st = STATE[ev.state] or STATE.upcoming
     v.state:SetText(ev.signupLocked and open and "Zapisy zamkniete" or st.label)
     v.state:SetColour(ev.signupLocked and open and "olympus" or st.colour)
@@ -3450,9 +3509,10 @@ local function drawEvent(w, ev, L, ready, manage)
     v.save:SetEnabled(writable and d.dirty and d.status ~= nil and d.role ~= nil)
 
     -- The columns / subviews.
-    local rows = signedRows(ev, edit, roster)
+    local other = Raids.displayAssignments(ev, list, rosters)
+    local rows = signedRows(ev, edit, roster, other)
     local waiting = 0
-    for _, row in ipairs(rows) do if row.drag or row.tooltip and not row.header then waiting=waiting+1 end end
+    for _, row in ipairs(rows) do if row.drag or row.tooltip and not row.header and not row.unanswered then waiting=waiting+1 end end
     v.signedCount:SetText(waiting > 0 and (("%d"):format(waiting)) or "")
     v.signed:SetRows(rows)
 
@@ -3463,7 +3523,7 @@ local function drawEvent(w, ev, L, ready, manage)
         v.confPill:SetText(("%d/%d"):format(can, roster.capacity))
         v.confPill:SetColour(can > roster.capacity and "olympus" or (can == roster.capacity and "ok" or "gold"))
         v.reserveRemaining:Hide(); v.clearReserve:Hide()
-        drawOfficerGroups(v, ev, false, roster)
+        drawOfficerGroups(v, ev, false, roster, other)
         v.makeGroups:SetShown(false)
         v.groupSelect:SetShown(false)
     else
@@ -3474,7 +3534,7 @@ local function drawEvent(w, ev, L, ready, manage)
         local reserveCount=#roster.reserve
         for _,g in ipairs(roster.groups) do if g.reserve then reserveCount=math.max(reserveCount,g.count or 0) end end
         v.clearReserve:SetEnabled(edit and ns.Config.synced() and reserveCount>0)
-        drawOfficerGroups(v, ev, edit, roster)
+        drawOfficerGroups(v, ev, edit, roster, other)
     end
 
     -- The status line: the last action on this event, else why nothing
@@ -3507,6 +3567,8 @@ local function drawForm(w, L)
     f:SetTitle(fm.mode == "edit" and TEXT.editTitle or TEXT.newTitle)
 
     setBox(f.titleBox, fm.title)
+    local raid=fm.raidType and ns.Raids.typeOf(fm)
+    f.suggest:SetText(raid and (raid.texture..({B="Barrow",H="Hyjal",O="Onyxia"})[raid.code]) or "Wybierz")
     f.day.value.text:SetText(Time.day(fm.at))
     local t = Time.realm(fm.at)
     f.hour.value.text:SetText(Time.hourText(t.hour, true))
@@ -3700,10 +3762,11 @@ local function refresh(pane)
         end
     end
 
+    local rosters = {} -- share projections only within this redraw
     if L.cards then
         w.events.frame:Hide()
         w.cards:Show()
-        drawCards(w, list, asking, manage)
+        drawCards(w, list, asking, manage, rosters)
     else
         w.cards:Hide()
         w.cards.bar:Hide()
@@ -3727,7 +3790,7 @@ local function refresh(pane)
         w.form:Hide()
         w.message:Hide()
         v:Show()
-        text, colour = drawEvent(w, ev, L, ready, manage)
+        text, colour = drawEvent(w, ev, L, ready, manage, list, rosters)
     else
         w.form:Hide()
         v:Hide()
@@ -3819,6 +3882,9 @@ function T.eventMenu(anchor)
             end }
     end
     if Raids.canManageReserve() and ns.Store.can(ns.me(), "build") then
+        items[#items+1]={label="Sprawdz duplikaty rajdu",disabled=closed~=nil,
+            tip="Wszyscy z tego wydarzenia. Ten sam rajd, od srody do wtorku. Najpierw podglad.",
+            onClick=function() T.checkDuplicates(ev.id) end}
         items[#items+1] = { label = "Porzadkuj rezerwe...",
             disabled = ev.state ~= "upcoming",
             tip = "Usun z rezerwy tego rajdu osoby z aktywnego skladu wybranego innego rajdu. Tylko na zadanie.",

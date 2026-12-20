@@ -166,7 +166,7 @@ local Raid = {
     NEW_IDS     = 40,           -- event ids handed out at once (Repeat weekly takes 8)
 
     STATUS = { y = true, m = true, l = true, n = true },
-    LANES  = { c = true, b = true, ["-"] = true },
+    LANES  = { x = true, c = true, b = true, ["-"] = true },
     MARK   = { p = true, l = true, e = true, a = true, x = true, n = true },   -- a final's marks
     FIX    = { p = true, l = true, e = true, a = true, x = true },             -- and its corrections
     MARK_ORDER = { "p", "l", "e", "a", "x", "n" },                             -- their groups on the wire
@@ -1494,7 +1494,7 @@ function Raid.decodeRaid(kind, rest)
     end
 
     if kind == "M" then
-        local lane, at, player = tail:match("^([cb%-]),(%-?%d+),(.+)$")
+        local lane, at, player = tail:match("^([cbx%-]),(%-?%d+),(.+)$")
         if not lane or not Raid.validBare(player) then
             return nil
         end
@@ -2599,7 +2599,12 @@ Raid.readCache = {
     kinds = {}, pruneRevision = nil, pruneHeld = nil, nextExpiry = nil,
     stats = { kindBuilds = 0, kindHits = 0, pruneChecks = 0, pruneSkipped = 0 },
 }
-local function invalidate()
+local function invalidate(key)
+    -- false is the batch notification after individual writes already invalidated.
+    -- A nil key denotes a bulk operation (prune, reset, guild change).
+    if key ~= false and ns.Raids and ns.Raids.invalidateAssignments then
+        ns.Raids.invalidateAssignments(key)
+    end
     Raid.performanceRevision = (Raid.performanceRevision or 0) + 1
     digests, groupsOf = nil, nil
     Raid.readCache.kinds = {}
@@ -3458,7 +3463,7 @@ local function setItem(key, item)
     local before = key == PERMS and resetAt() or nil
     items[key] = item
     Raid.noteMade(key, item)
-    invalidate()
+    invalidate(key)
 
     if key == PERMS then
         applyReset()
@@ -3761,7 +3766,7 @@ local function changeTouchesTags(events)
     return false
 end
 changed = function(events)
-    invalidate()
+    if events then invalidate(false) else invalidate() end
     if changeTouchesTags(events) then ns.Store.retag() end
     ns.notify("items")
 end
@@ -5525,6 +5530,11 @@ function Raid.groupChange(id, def, expected, me)
             by      = me,
         }
 
+        if ns.EventGroups and ns.EventGroups.checkNewMembers then
+            local conflict=ns.EventGroups.checkNewMembers(item,current)
+            if conflict then return nil,conflict end
+        end
+
         -- The same group by an author every client still takes: a new
         -- stamp would only send it round again.
         if current and not current.deleted and mayAuthor(key, current.by, current) then
@@ -5722,7 +5732,7 @@ function Config.stamps()
             end
         elseif kind == "N" then
             out.signups = out.signups + 1
-        elseif kind == "M" and item.lane ~= "-" then
+        elseif kind == "M" and (item.lane == "b" or item.lane == "c") then
             out.lineup = out.lineup + 1
         elseif kind == "W" then
             out.records = out.records + 1
@@ -6156,8 +6166,11 @@ function Raid.prepare(key, raw, me)
     if created and t < created then
         t = created
     end
-    if kind=="M" and raw.lane=="-" and tonumber(raw.reserveResetAt) then
+    if kind=="M" and (raw.lane=="-" or raw.lane=="x") and tonumber(raw.reserveResetAt) then
         t=math.max(t,math.floor(tonumber(raw.reserveResetAt)))
+    end
+    if kind=="N" and raw.afterDismissal and not raw.via then
+        t=math.max(t,raw.afterDismissal+1)
     end
     item.t, item.by = t, me
 
@@ -6226,7 +6239,7 @@ function Raid.prepare(key, raw, me)
         local same = encodeItem(key, norm) == encodeItem(key, current)
         norm.t, norm.by = mineT, mineBy
 
-        if same and not (kind=="M" and raw.lane=="-" and tonumber(raw.reserveResetAt) and current.t < tonumber(raw.reserveResetAt)) then
+        if same and not (kind=="N" and raw.afterDismissal) and not (kind=="M" and (raw.lane=="-" or raw.lane=="x") and tonumber(raw.reserveResetAt) and current.t < tonumber(raw.reserveResetAt)) then
             return nil
         end
     end
@@ -6401,7 +6414,7 @@ function Config.clearRaidReserve(groups,places)
     seen={}
     for _,entry in ipairs(places or {}) do
         local key,raw=entry[1],entry[2]
-        if type(key)~="string" or keyKind(key)~="M" or type(raw)~="table" or raw.lane~="-" or seen[key] then
+        if type(key)~="string" or keyKind(key)~="M" or type(raw)~="table" or (raw.lane~="-" and raw.lane~="x") or seen[key] then
             return false,Raid.BAD_ITEM
         end
         seen[key]=true
