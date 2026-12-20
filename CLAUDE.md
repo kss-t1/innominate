@@ -119,7 +119,7 @@ command is unfamiliar, ask instead of guessing.
 - Players install from CurseForge (another developer uploads there), not
   from our GitHub tags: compatibility with "older clients" means the
   version on CurseForge (check it), not every tag we made.
-- The latest release is v1.13.0. The next release bumps `## Version:` in
+- The latest release is v1.13.4. The next release bumps `## Version:` in
   `Innominate.toc`; its notes cover the changes since the previous tag.
 - Code lives in feature folders (`Core/`, `UI/`, `Data/`, `Raids/`, `Loot/`,
   `Professions/`, `Guild/`, `Finder/`), a feature's logic and its tab
