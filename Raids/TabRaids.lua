@@ -3076,18 +3076,28 @@ assignToRaidGroup = function(ev, player, targetId)
     for name, yes in pairs(target.group.members or {}) do
         if yes and ns.Realms.key(ns.Alts.playerOf(name)) == playerKey then already = true; break end
     end
-    if not already and target.count >= target.size then
+    -- The target keeps only the members its box shows: a hidden one (withdrawn,
+    -- an alt twice, placed in another group) would hold a place nobody sees.
+    local shownRows = ns.EventGroups.roster(ev, choices).rows[targetId] or {}
+    if not already and #shownRows >= target.size then
         return false,"Grupa jest pelna. Zmien rozmiar w Planerze."
     end
+    local shownKeys = {}
+    for _, p in ipairs(shownRows) do shownKeys[ns.Realms.key(p.player)] = true end
     local changes = {}
     for _, entry in ipairs(choices) do
         local g = entry.group
         local copy, changed = {}, false
         for name, yes in pairs(g.members or {}) do
             if yes then
+                local key = ns.Realms.key(ns.Alts.playerOf(ns.Store.canonical(name) or name))
                 if ns.Realms.key(ns.Alts.playerOf(name)) == playerKey then
                     if entry.id == targetId and name == canonical then copy[name] = true else changed = true end
-                else copy[name] = true end
+                elseif entry.id == targetId and not shownKeys[key] then changed = true
+                else
+                    copy[name] = true
+                    if entry.id == targetId then shownKeys[key] = nil end
+                end
             end
         end
         if entry.id == targetId and not copy[canonical] then copy[canonical] = true; changed = true end
@@ -3164,7 +3174,7 @@ moveToRaidGroup = function(ev, player, targetId)
         local roster = ns.EventGroups.roster(fresh)
         local key = ns.Realms.key(ns.Alts.playerOf(canonical))
         local current = roster.assigned[key]
-        if (not current or current.id ~= targetId) and target.count >= target.size then
+        if (not current or current.id ~= targetId) and #(roster.rows[targetId] or {}) >= target.size then
             return false, "Grupa jest pelna. Zmien rozmiar w Planerze."
         end
         -- Each active group is a separate raid. Only the destination's
