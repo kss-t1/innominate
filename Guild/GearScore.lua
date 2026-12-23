@@ -1,3 +1,36 @@
+
+--[[
+INNOMINATE  /  GearScore v3                                  WoW Forever
+Dokumentacja i pełny kod modułu Guild/GearScore.lua z wersji 1.14.0-beta12
+
+Plik działa w ramach addona INNOMINATE. Wymaga jego przestrzeni nazw ns,
+obsługi zdarzeń, bazy gildii i API WoW. Do przeczytania wystarczy edytor
+tekstu. Przy instalacji ręcznej zmień nazwę na GearScore.lua i zastąp
+plik w Innominate/Guild. Nie ładuj obu kopii, bo zdarzenia zarejestrują się dwukrotnie.
+
+01  Co oznacza wynik
+GS mierzy założony sprzęt według skali gildii. Gra dostarcza dane o przedmiotach.
+Wagi i mnożniki ustala ten moduł. Wyników nie należy porównywać 1 do 1 z innymi
+addonami. Nie ma osobnych punktów za enchanty, bonusy zestawów, statystyki,
+klasę, specjalizację ani BiS. Moduł nie określa minimum GS na rajd.
+
+02  Dwa wyniki z jednego skanu
+L = poziom przedmiotu (ilvl), w = waga slotu, q = współczynnik jakości.
+GS = zaokrąglenie sumy wszystkich L × w × q × 1,35, maksymalnie 10 000.
+Średni ilvl = zaokrąglenie sumy L × w podzielonej przez sumę zajętych wag.
+Jakość i 1,35 wpływają tylko na GS. Puste sloty nie zwiększają mianownika.
+Oba wyniki są zaokrąglane dopiero na końcu przez floor(x + 0,5).
+
+Przykład kontrolny dla trzech przedmiotów o ilvl 60
+  niebieski napierśnik    60 × 1,20 × 1,00 × 1,35 =  97,200
+  zielony pierścień       60 × 0,55 × 0,88 × 1,35 =  39,204
+  epicka broń 2H          60 × 1,95 × 1,12 × 1,35 = 176,904
+  razem                                            313,308 → 313 GS
+  średni ilvl             (72 + 33 + 117) / 3,70 = 60
+W beta11 ten zestaw dawał 236 GS przy standardowym układzie API.
+Przy prawidłowym rozpoznaniu 2H oraz jednakowej jakości i ilvl broń 2H daje tyle samo co dwie zajęte ręce.
+Pusta druga ręka przy broni 1H nie otrzymuje punktów.
+]]
 -- INNOMINATE GearScore (standalone, original calculation).
 -- Copyright-independent implementation: does not require or call Gearscore_Forever.
 -- Uses public equipment/item-level APIs. NOT numerically equivalent to another
@@ -9,8 +42,8 @@ ns.GS = G
 G.dataRevision = 0
 
 local PREFIX = "InnominateGS"
-local WIRE_VERSION = "2"     -- reject packets from earlier Gearscore_Forever bridge
-local FORMULA_VERSION = 2   -- old cached GS values are not comparable
+local WIRE_VERSION = "3"     -- reject packets from earlier Gearscore_Forever bridge
+local FORMULA_VERSION = 3   -- old cached GS values are not comparable
 local MAX_SCORE, MAX_ILVL = 10000, 999
 local AGE_DAYS = 7
 local MIN_SEND_INTERVAL, REANNOUNCE = 120, 1800
@@ -27,12 +60,30 @@ local inspecting
 -- Missing slots give 0; two-hand weapon fills the weight of both hand slots.
 -- Necks, rings and trinkets receive lower weights than chest/legs/weapons.
 -- There is no hardcoded item database and no dependency on Gearscore_Forever.
+
+--[[
+03  SLOTS — pary {numer slotu w WoW, waga}
+  1 głowa 1,00       2 szyja 0,55       3 ramiona 0,80
+  5 klatka 1,20      6 pas 0,75         7 nogi 1,10
+  8 stopy 0,75       9 nadgarstki 0,55 10 dłonie 0,75
+ 11 i 12 pierścienie po 0,55           13 i 14 trinkety po 0,70
+ 15 plecy 0,55      16 główna ręka 1,10  17 druga ręka 0,85
+ 18 broń dystansowa lub relikt 0,55
+Koszula (4) i tabard (19) są pominięte. Wyjątek dla 2H opisuje scanUnit.
+]]
 local SLOTS = {
     {1,1.00}, {2,0.55}, {3,0.80}, {5,1.20}, {6,0.75},
     {7,1.10}, {8,0.75}, {9,0.55}, {10,0.75}, {11,0.55},
     {12,0.55}, {13,0.70}, {14,0.70}, {15,0.55},
     {16,1.10}, {17,0.85}, {18,0.55},
 }
+
+--[[
+04  QUALITY — identyfikatory jakości z API gry
+0 szary, 1 biały, 2 zielony, 3 niebieski, 4 epicki, 5 legendarny,
+6 artefakt, 7 dziedziczony. Brak jakości daje kod 1, nieznany kod daje
+mnożnik 1,00. Współczynniki są zapisane poniżej w składni Lua.
+]]
 local QUALITY = { [0]=0.65, [1]=0.76, [2]=0.88, [3]=1.00,
                   [4]=1.12, [5]=1.20, [6]=1.20, [7]=1.12 }
 local TWO_HAND_TYPES = { INVTYPE_2HWEAPON=true }
@@ -45,6 +96,20 @@ local function valid(n, limit)
     if not n or n ~= n or n < 0 or n > limit or n ~= math.floor(n) then return nil end
     return n
 end
+
+--[[
+05  Pamięć wyników
+Klucz to gildia i ujednolicona nazwa postaci. Rekord zawiera GS, średni ilvl,
+czas lokalnego zapisu, źródło (self, guild lub inspect) oraz wersję wzoru.
+Identyczny raport z tego samego źródła w ciągu 120 s nie odświeża rekordu.
+Zmiana zwiększa dataRevision i powiadamia interfejs. G.get pomija stare
+wersje wzoru. Zmieniając skalę, należy zmienić również wersję komunikatów.
+
+Roster i grupy używają G.format. Po ponad 7 dniach pojawia się szare ~,
+bez kasowania wyniku. Ranking pobiera score i at przez G.get. Wiersz zapisu
+w Raids/TabRaids.lua odczytuje GS zapisanej postaci przez get(name), a rangę
+może pobrać z maina. Ten wiersz drukuje liczbę bez znacznika ~.
+]]
 local function guildScores()
     if not ns.db or not ns.guildKey then return nil end
     local key = ns.guildKey()
@@ -104,15 +169,28 @@ end
 
 -- Returns item level/quality/type from the WoW item cache. The cache is allowed
 -- to be incomplete shortly after login; a partial set never replaces a valid GS.
+
+--[[
+06  Poprawiony odczyt typu przedmiotu
+GetItemInfo zwraca liczbę sztuk na ósmej pozycji i typ wyposażenia na dziewiątej.
+pcall dodaje z przodu flagę powodzenia. Obie ścieżki odczytu pomijają teraz
+liczbę sztuk, więc INVTYPE_2HWEAPON uruchamia doliczenie wagi drugiej ręki.
+Wersja 3 odrzuca starsze raporty i zapisane wyniki, aby nie mieszać skal.
+Po aktualizacji całej gildii użyj /innominate gs sync, by zebrać nowe wyniki.
+
+Najpierw pobieramy poziom bazowy. Dodatni szczegółowy ilvl ma pierwszeństwo.
+Poziom spoza (0, 999] oznacza brak prawidłowych danych. Gdy klient nie zna
+przedmiotu, moduł próbuje zlecić pobranie jego danych według ID.
+]]
 local function itemData(link)
     if type(link) ~= "string" then return nil end
     local getter = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if type(getter) ~= "function" then return nil end
-    local ok, name, _, quality, baseLevel, _, _, _, equipLoc = pcall(getter, link)
+    local ok, name, _, quality, baseLevel, _, _, _, _, equipLoc = pcall(getter, link)
     -- A few Forever clients expose both APIs; try legacy as a fallback if
     -- the newer entry point is temporarily unavailable.
     if (not ok or not name) and type(GetItemInfo)=="function" and GetItemInfo~=getter then
-        ok, name, _, quality, baseLevel, _, _, _, equipLoc = pcall(GetItemInfo, link)
+        ok, name, _, quality, baseLevel, _, _, _, _, equipLoc = pcall(GetItemInfo, link)
     end
     if not ok or not name then
         local id = tonumber(link:match("item:(%d+)"))
@@ -131,6 +209,14 @@ local function itemData(link)
     return level, tonumber(quality) or 1, equipLoc
 end
 
+
+--[[
+07  Skan wyposażenia
+Brak linku oznacza pusty slot. Link bez danych blokuje cały wynik, aby nie
+zapisać zaniżonego GS. Dla INVTYPE_2HWEAPON w slocie 16 dodatkowe 0,85
+przysługuje tylko po udanym odczycie potwierdzającym pusty slot 17.
+G.calculateUnit(unit) zwraca GS i ilvl lub nil, nil i opis problemu.
+]]
 local function scanUnit(unit)
     if type(GetInventoryItemLink) ~= "function" then
         return nil, nil, "Brak API ekwipunku w kliencie gry."
@@ -173,6 +259,16 @@ end
 G.calculateUnit = scanUnit
 function G.calculateOwn() return scanUnit("player") end
 
+--[[
+08  Wysyłka i odświeżenie własnej postaci
+Wynik zapisujemy lokalnie po znalezieniu postaci w spisie gildii. Na kanał
+addonów GUILD trafia komunikat o prefiksie InnominateGS, np. 3;313;60.
+Treść zawiera wersję protokołu, GS i średni ilvl. Nie zawiera listy sprzętu.
+Zwykle obowiązuje 120 s przerwy między raportami. Zmieniony wynik w tym
+oknie może zostać wysłany później. Po 1800 s można ponowić niezmieniony
+raport. Polecenie on zeruje lastSent. Wyłączenie wysyłki nie kasuje danych.
+]]
+
 local function messageSend(msg)
     if ns.NetworkControl and not ns.NetworkControl.canSend() then return false end
     if not ns.Access.allowed() then return false end
@@ -208,7 +304,7 @@ function G.refreshSelf(force)
             end
         elseif changed and not sendQueued and C_Timer and C_Timer.After then
             -- A new score inside the broadcast cooldown is sent later,
-            -- not held until the next 15-minute heartbeat.
+            -- not held until the next 30-minute heartbeat.
             sendQueued=true
             ns.Performance.after("Timer GearScore:213", MIN_SEND_INTERVAL-(stamp-lastSent)+1,function()
                 sendQueued=false
@@ -219,6 +315,13 @@ function G.refreshSelf(force)
     return true,score,ilvl
 end
 
+
+--[[
+09  Kolejka
+Wiele zdarzeń może skorzystać z jednego zaplanowanego przeliczenia.
+Walka odkłada pracę. Po nieudanym odświeżeniu kolejka przewiduje do trzech
+ponowień z kolejnymi opóźnieniami 8, 16 i 24 s.
+]]
 queueOwn = function(delay, force, retry)
     if ns.NetworkControl and ns.NetworkControl.sleepBackground() then return end
     pendingForce = pendingForce or force == true
@@ -240,6 +343,16 @@ queueOwn = function(delay, force, retry)
         end
     end)
 end
+
+--[[
+10  Inspekcja i odbiór raportów
+Inspekcja dotyczy wybranego członka gildii. INSPECT_READY musi odpowiadać
+zapamiętanemu GUID, a cel musi pozostać ten sam. Zapis jest lokalny.
+W tej wersji brak limitu czasu oczekiwania na INSPECT_READY.
+Raport gildyjny pochodzi od nadawcy rozpoznanego w spisie. Moduł sprawdza
+format i zakres liczb, lecz nie weryfikuje zdalnie posiadania przedmiotów.
+Q to prośba o raport. Odpowiedzi są rozłożone w czasie, by ograniczyć ruch.
+]]
 
 -- Optional explicit inspection of a nearby guild member. Automatic roster
 -- inspection is neither permitted nor reliable; remote results use guild sync.
@@ -293,6 +406,14 @@ ns.onIfExists("INSPECT_READY",function(guid)
     if score and ilvl then save(name,score,ilvl,"inspect") end
 end)
 
+
+--[[
+11  Kiedy system pracuje
+Po gotowości addona pierwszy skan jest planowany po około 8 s. Później
+co 30 min uruchamia się kolejka z losowym opóźnieniem 1–46 s. Zmiana
+sprzętu planuje skan po 3 s. Po walce zaległy skan czeka 3–6 s.
+Nie ma skanowania wszystkich graczy w każdej klatce.
+]]
 local function registerPrefix()
     local reg=C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix or RegisterAddonMessagePrefix
     if reg then pcall(reg,PREFIX) end
@@ -311,6 +432,15 @@ ns.onIfExists("PLAYER_REGEN_ENABLED",function()
     if pendingCombat then queueOwn(3+math.random()*3, pendingForce) end
 end)
 
+
+--[[
+12  Komendy
+/innominate gs          przelicz własny wynik i pokaż średni ilvl
+/innominate gs on       włącz udostępnianie i spróbuj wysłać raport
+/innominate gs off      wyłącz wysyłanie raportów i próśb Q
+/innominate gs sync     poproś gildię o raporty, najwyżej raz na 10 min
+/innominate gs inspect  sprawdź zaznaczonego członka gildii w zasięgu
+]]
 if ns.UI and ns.UI.command then
     ns.UI.command("gs",function(rest)
         local action=(rest or ""):lower():match("^%s*(.-)%s*$")

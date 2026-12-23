@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: INNOMINATE |cff73e285Zakon Bezimiennych|r
-## Notes: INNOMINATE 1.13.4 - Cached raid assignment warnings.
+## Notes: INNOMINATE 1.14.0-beta13 - Manual raid distribution and isolated practice.
 ## Notes-plPL: INNOMINATE. Lista czlonkow, rozbudowane Moje postacie, sprawdzanie altow w rankingach.
 ## Author: Malietho Solin
-## Version: 1.13.4
+## Version: 1.14.0-beta13
 ## X-Website: https://www.innominate.eu
 ## SavedVariables: ForeverGuildDB
 ## IconTexture: Interface\AddOns\Innominate\Assets\PhoenixIcon.tga
@@ -33,9 +33,7 @@ Raids\Attendance.lua
 Raids\RaidAlert.lua
 Raids\Export.lua
 Raids\Invite.lua
-Loot\Loot.lua
 Raids\SoftRes.lua
-Raids\SoftResAlerts.lua
 Guild\Promotion.lua
 Professions\Professions.lua
 Finder\GroupFinder.lua
@@ -51,6 +49,8 @@ UI\UIWork.lua
 Guild\TabNews.lua
 Guild\TabStatistics.lua
 Guild\TabRules.lua
+Guild\TabLootRules.lua
+Guild\TabRaidPrep.lua
 Raids\TabBossProgress.lua
 Guild\TabRankings.lua
 Guild\TabCharacters.lua
@@ -58,7 +58,6 @@ Raids\TabGroups.lua
 Raids\TabBuilder.lua
 Raids\TabRaids.lua
 Raids\TabAttendance.lua
-Loot\TabLoot.lua
 Raids\TabSoftRes.lua
 Professions\TabProfessions.lua
 Finder\TabGroupFinder.lua
@@ -71,3 +70,8 @@ Guild\TabRecruitment.lua
 Guild\TabAdminPages.lua
 UI\Minimap.lua
 UI\TitanBroker.lua
+Distribution\Rules.lua
+Distribution\Practice.lua
+Distribution\Session.lua
+Distribution\Windows.lua
+Distribution\Catalog.lua

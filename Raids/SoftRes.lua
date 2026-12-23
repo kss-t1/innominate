@@ -70,7 +70,7 @@ function SR.status(id, player)
     if ev.cancelled then return "unavailable", "anulowany rajd" end
     local f = ns.Config.item(ns.Config.finalKey(id))
     if f and f.final then return "unavailable", "rajd juz zatwierdzony" end
-    if SR.manualLock(id) then return "locked", "blokada GM / Rady" end
+    if SR.manualLock(id) then return "locked", "blokada Opiekuna lub Rady" end
     -- Early attendance approval does NOT count as start. A raid becomes
     -- red/blocked only once it is actually live or already ended.
     local raidState = ns.Raids and ns.Raids.stateOf and ns.Raids.stateOf(ev) or (((tonumber(ev.at) or 0) <= ns.now()) and "live" or "upcoming")
@@ -90,7 +90,7 @@ end
 
 function SR.setLocked(id, wanted, cb)
     cb=cb or function() end
-    if not SR.canManageLock() then return cb(false,"Tylko GM lub Rada z uprawnieniami rajdowymi moze blokowac rezerwacje.") end
+    if not SR.canManageLock() then return cb(false,"Rezerwacje może zablokować Opiekun lub członek Rady z uprawnieniami rajdowymi.") end
     local e=ns.Raids.event(id)
     if not e or e.cancelled then return cb(false,"Rajd nie istnieje.") end
     if e.at <= ns.now() then return cb(false,"Rajd juz sie rozpoczal.") end
@@ -127,6 +127,13 @@ function SR.mine(id)
     local rec=ns.Config.item(ns.Config.signupKey(id,me))
     return SR.parse(rec and rec.note)
 end
+function SR.quality(id)
+    local get=(C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if get then
+        local _,_,q=get(id)
+        return q
+    end
+end
 function SR.save(id,first,second,cb)
     cb=cb or function() end
     if not id then return cb(false,"Wybierz rajd.") end
@@ -135,7 +142,7 @@ function SR.save(id,first,second,cb)
     local allowed, reason = SR.canReserve(id, ns.me())
     if not allowed then
         return cb(false, reason == "raid sie rozpoczal" and "Rezerwacje dla tego rajdu zostaly zablokowane."
-            or reason == "GM / Rada zablokowali zmiany" and "Rezerwacje dla tego rajdu zostaly zablokowane przez GM / Rade."
+            or reason == "blokada Opiekuna lub Rady" and "Rezerwacje zablokowane przez Opiekuna lub Radę."
             or reason == "nie ma Ciebie w grupie" and "Nie mozesz rezerwowac lupu, bo nie ma Ciebie w tej grupie rajdowej."
             or reason == "jestes na rezerwie" and "Nie mozesz rezerwowac lupu z grupy rezerwowej."
             or "Rezerwacje dla tego rajdu sa niedostepne.")
@@ -144,6 +151,13 @@ function SR.save(id,first,second,cb)
     local x=(first=="" or first==nil) and 0 or SR.itemID(first)
     local y=(second=="" or second==nil) and 0 or SR.itemID(second)
     if x==nil or y==nil then return cb(false,"Wpisz ID lub wklej link do przedmiotu (maksymalnie dwa).") end
+    for _,item in ipairs({x,y}) do
+        if item>0 then
+            local quality=SR.quality(item)
+            if quality==5 then return cb(false,"Przedmiotów legendarnych nie można rezerwować. Decyduje frekwencja z 90 dni.") end
+            if quality==nil then return cb(false,"Brak danych o jakości #"..item..". Otwórz link do przedmiotu i ponów zapis.") end
+        end
+    end
     if x~=0 and x==y then return cb(false,"Wybierz dwa rozne przedmioty.") end
     local me=ns.me()
     if not me or not ns.Store.member(me) then return cb(false,"Postac musi nalezec do gildii.") end
@@ -164,47 +178,48 @@ end
 -- Priorytet w SoftRes na podstawie aktualnej rangi (zmiany zatwierdza lider).
 -- Trzy rangi pierwszego poziomu sa rownorzedne na rajdach.
 local function priority(m)
-    if not m then return 99 end
-    local rank=ns.Store.fold(m.rankName or "")
-    if ns.Store.isGM(m.name) or rank:find("rada",1,true) then return 0 end
-    -- Zaawansowane rangi w trzech sciezkach.
-    if rank:find("pogromca",1,true) or rank:find("arcyrzem",1,true)
-        or rank:find("czempion",1,true) then return 1 end
-    -- Zdobywca = Czeladnik = Straznik (rownorzędny status rajdowy).
-    if rank:find("zdobywc",1,true) or rank:find("czeladnik",1,true)
-        or rank:find("straznik",1,true) or rank:find("strażnik",1,true) then return 2 end
-    if rank:find("towarzysz",1,true) or rank:find("opiekun",1,true) then return 3 end
-    if rank:find("bezimien",1,true) then return 4 end
-    return 5
+    -- Pre-raid hints only. ML confirms the actual hierarchy during distribution.
+    return ns.Distribution.guild({rank=m and m.rankName},false) or 99
 end
 function SR.priority(name)
     local m=ns.Store.member(name)
-    return priority(m), m and m.rankName or "Inna ranga"
+    return priority(m), (m and ns.Store.isGM(name)) and "Opiekun" or (m and m.rankName or "Inna ranga")
 end
 function SR.reservations(id)
     local out={}
     if not id then return out end
     local ev=ns.Raids.event(id)
     if not ev then return out end
-    local groupPlayers = ns.EventGroups and ns.EventGroups.players(ev) or {}
+    local latest={}
+    local groupPlayers = ns.EventGroups and ns.EventGroups.players(ev,true) or {}
     ns.Config.each("N",function(_,n)
-        if n.status=="n" then return end
         local a,b=SR.parse(n.note)
+        if a==0 and b==0 then return end
+        if n.status=="n" then a,b=0,0 end
         local player=ns.Alts.playerOf(n.char)
         local key=ns.Store.bare(player)
-        local slot=groupPlayers[key]
+        local position=groupPlayers[key]
         -- Deleted/bench players cannot retain an active NEED claim.
-        if not slot or slot.reserve then return end
-        local score,rank=SR.priority(player)
-        for slot,item in ipairs({a,b}) do
-            if item>0 then
-                out[#out+1]={item=item,slot=slot,player=player,char=n.char,
-                    priority=score,rank=rank,signed=n.signed or n.t, key=key}
-            end
+        if not position or position.reserve then return end
+        local stamp=tonumber(n.t or n.signed) or 0
+        local prev=latest[key]
+        if not prev or stamp>prev.stamp or (stamp==prev.stamp and n.char<prev.char) then
+            latest[key]={stamp=stamp,char=n.char,player=player,a=a,b=b,leader=position.raidLeader,signed=n.signed or n.t}
         end
     end,id)
+    for key,entry in pairs(latest) do
+        local player,a,b=entry.player,entry.a,entry.b
+        local score,rank=SR.priority(player)
+        for slot,item in ipairs({a,b}) do
+            if item>0 and (slot==1 or b~=a) and SR.quality(item)~=5 then
+                out[#out+1]={item=item,slot=slot,player=player,char=entry.char,
+                    leader=entry.leader,priority=score,rank=rank,signed=entry.signed, key=key}
+            end
+        end
+    end
     table.sort(out,function(a,b)
         if a.item~=b.item then return a.item<b.item end
+        if a.leader~=b.leader then return not not a.leader end
         if a.priority~=b.priority then return a.priority<b.priority end
         if a.signed~=b.signed then return (tonumber(a.signed) or 0)<(tonumber(b.signed) or 0) end
         return a.player<b.player

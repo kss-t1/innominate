@@ -237,13 +237,6 @@ local function dim(text)
     return S.hex.dim .. tostring(text) .. "|r"
 end
 
---- A name in the class colour the roster has for it.
-local function coloured(name)
-    local m = ns.Store.member(name)
-
-    return UI.classColoured(name, m and m.class)
-end
-
 --- This account's characters here, names without realm -> true: the
 --- local list (Alts.mine, so before any link has settled too), this
 --- character, and those linked to its player.
@@ -1532,10 +1525,9 @@ local function payload(id, player, role, from)
     return { name = player, player = player, role = role, class = m and m.class, from = from, event = id }
 end
 
---- "Mirelle Hart (you)  · on Ostrik Fell · note": the player first, what
---- else there is dim after them (cut by the cell's ellipsis; the tooltip
---- has it whole).
+--- Show the raid character first. Placement, rank and attendance stay player-based.
 local RAID_RANK_COLORS = {
+    pogromca="ff8585",arcyrzemieslnik="ff8585",["arcyrzemieślnik"]="ff8585",czempion="ff8585",champion="ff8585",
     ["bezimienny"]="ffff00", ["towarzysz"]="44dd55",
     ["zdobywca"]="d87919", ["straznik"]="d87919", ["strażnik"]="d87919", ["czeladnik"]="d87919",
     ["rada"]="bd77ed", ["opiekun"]="b52b35",
@@ -1546,28 +1538,41 @@ local function rolePairText(role, offRole)
     return #bits > 0 and table.concat(bits, " ") or nil
 end
 
+function T.raidCharacterTip(t, player, name)
+    name = name or player
+    t:AddLine(short(name), 1, 1, 1)
+    if bare(name) ~= bare(player) then t:AddLine("Main: " .. short(player)) end
+    t:AddLine("Poziom postaci na rajd: " .. tostring(ns.Raids.raidLevel(ns.Store.member(name)) or "-"))
+    if ns.GS and ns.GS.tooltip then ns.GS.tooltip(t, name) end
+end
+
 local function nameCell(player, extras, gearCharacter, role, offRole, raidLeader)
-    local cell = coloured(player)
+    local name = gearCharacter or player
+    local character = ns.Store.member(name)
+    local cell = UI.classColoured(name, character and character.class)
     if raidLeader then cell = cell .. " |cffff5555[Raid Leader]|r" end
     local specText = rolePairText(role, offRole)
     if specText then cell = cell .. "  |cffc8e6c9" .. specText .. "|r" end
-    local character = ns.Store.member(gearCharacter or player)
-    local level = character and tonumber(character.level)
+    local level = ns.Raids.raidLevel(character)
     cell = cell .. (level and level > 0 and (" |cffffffffLv %d|r"):format(level) or " |cff879387Lv -|r")
-    local member = ns.Store.member(player)
+    local get = ns.GS and ns.GS.get
+    local data = get and get(name) or nil
+    if data and data.score then
+        cell = cell .. "  |cffe4c46bGS " .. tostring(data.score) .. "|r"
+    else
+        cell = cell .. "  |cff879387GS -|r"
+    end
+    local member = character
+    if bare(name) ~= bare(player) then
+        cell = cell .. dim(" (main: " .. short(player) .. ")")
+        member = ns.Store.member(player)
+    end
     local rank = member and member.rankName
     if type(rank) == "string" and rank ~= "" then
         local color = RAID_RANK_COLORS[rank:lower()] or "aab7aa"
         cell = cell .. " |cff" .. color .. rank .. "|r"
     end
     if isMine(player) then cell = cell .. dim(L[" (you)"]) end
-    local get = ns.GS and ns.GS.get
-    local data = get and (get(gearCharacter or player) or get(player)) or nil
-    if data and data.score then
-        cell = cell .. "  |cffe4c46bGS " .. tostring(data.score) .. "|r"
-    else
-        cell = cell .. "  |cff879387GS -|r"
-    end
     cell = cell .. "  |cffb0d3a9Fr " .. (ns.SoftRes and ns.SoftRes.attendanceText(player) or "—") .. "|r"
     if extras and #extras > 0 then
         cell = cell .. S.hex.dim .. "  ·  " .. table.concat(extras, "  ·  ") .. "|r"
@@ -1578,10 +1583,7 @@ end
 local function signupTooltip(s, statusWord)
     return function(t)
         local text, dimC = S.colour.text, S.colour.dim
-        t:AddLine(short(s.player), 1, 1, 1)
-        local character = ns.Store.member(s.bring or s.char or s.player)
-        t:AddLine("Poziom postaci na rajd: " .. tostring(character and character.level or "-"))
-        if ns.GS and ns.GS.tooltip then ns.GS.tooltip(t, s.bring or s.char or s.player) end
+        T.raidCharacterTip(t, s.player, s.bring or s.char)
         local specLine = statusWord .. (s.role and (" · MS: " .. S.roleLabel[s.role]) or "") .. (s.offRole and (" · OS: " .. S.roleLabel[s.offRole]) or "")
         t:AddLine(specLine, text[1], text[2], text[3])
         if bare(s.char) ~= bare(s.player) then
@@ -1606,9 +1608,6 @@ local function signupRow(s, ev, edit, statusWord)
     local extras = {}
     if s.via == "site" then
         extras[#extras + 1] = TEXT.site
-    end
-    if s.bring and bare(s.bring) ~= bare(s.player) then
-        extras[#extras + 1] = L["on %s"]:format(short(s.bring))
     end
     if s.late then
         extras[#extras + 1] = L["late signup"]
@@ -1741,9 +1740,6 @@ local function placeRow(p, ev, edit)
     if sgn and sgn.via == "site" then
         extras[#extras + 1] = TEXT.site
     end
-    if sgn and sgn.bring and bare(sgn.bring) ~= bare(p.player) then
-        extras[#extras + 1] = L["on %s"]:format(short(sgn.bring))
-    end
     if not sgn then
         extras[#extras + 1] = L["not signed up"]
     elseif sgn.status ~= "y" and not p.cant then
@@ -1759,10 +1755,7 @@ local function placeRow(p, ev, edit)
         cant    = p.cant,
         tooltip = function(t)
             local text, dimC = S.colour.text, S.colour.dim
-            t:AddLine(short(p.player), 1, 1, 1)
-            local character = ns.Store.member(sgn and (sgn.bring or sgn.char) or p.player)
-            t:AddLine("Poziom postaci na rajd: " .. tostring(character and character.level or "-"))
-            if ns.GS and ns.GS.tooltip then ns.GS.tooltip(t, sgn and (sgn.bring or sgn.char) or p.player) end
+            T.raidCharacterTip(t, p.player, sgn and (sgn.bring or sgn.char))
             local specLine = (p.lane == "c" and "Sklad rajdu" or "Rezerwa") .. (p.role and (" · MS: " .. S.roleLabel[p.role]) or "") .. (p.offRole and (" · OS: " .. S.roleLabel[p.offRole]) or "")
             t:AddLine(specLine, text[1], text[2], text[3])
             if p.raidLeader then t:AddLine("Raid Leader",1,0.3,0.3) end

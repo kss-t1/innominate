@@ -74,7 +74,7 @@ local function refresh(pane)
     pane.lock:SetEnabled(ready and ev.at>ns.now() and not ev.cancelled)
     pane.lock:SetText(SR.manualLock(id) and "Odblokuj zmiany" or "Blokuj zmiany")
     pane.status:SetText(status)
-    pane.note:SetText("Dwie rezerwacje NEED. Równorzędne: Zdobywca = Czeladnik = Strażnik.\nRezerwujesz tylko, gdy jestes przypisany do grupy (main lub potwierdzony alt), raid jeszcze sie nie rozpoczal i GM / Rada nie zablokowali zmian.")
+    pane.note:SetText("SoftRes 1 i 2 są równorzędne. Wybierz do dwóch różnych przedmiotów. Zasady znajdziesz w Regulaminie.\nRezerwuj w aktywnej grupie przed startem rajdu i przed blokadą Opiekuna lub Rady.")
     local ownGroup = assigned and assigned.group or "brak przydzialu"
     pane.raidDetails:SetText(ev and ("RAJD: "..ev.title.."  /  "..ns.Time.format(ev.at)..
         "    |    FILTR: "..activeGroup.label.."  |  TWOJA: "..ownGroup) or "Brak wybranego rajdu")
@@ -124,16 +124,15 @@ local function refresh(pane)
                 local colored=UI.classColoured(r.player,member and member.class)
                 local pct=SR.attendanceText(r.player)
                 rows[#rows+1]={highlight=true,
-                    cells={k==1 and (#filtered>1 and filtered[2].priority==r.priority and "REMIS: /roll" or "Najwyzszy priorytet")
-                        or (r.priority==filtered[1].priority and "REMIS: /roll" or ("Priorytet #"..k)),
+                    cells={r.leader and "|cffffcc44RL • SoftRes|r" or "Rezerwacja SR",
                         colored.."  |cffb0d3a9"..pct.."|r",
-                        r.rank.."  /  "..r.group.."  / NEED "..r.slot},
+                        ns.Distribution.rankText(r.rank).."  /  "..r.group.."  / SoftRes "..r.slot},
                     tooltip=function(tip)
                         tip:AddLine(SR.itemText(item),1,0.82,0.35)
                         tip:AddLine(ns.Store.bare(r.player).." - "..r.rank,0.9,0.8,0.4)
                         tip:AddLine("Grupa: "..r.group,1,1,1)
                         tip:AddLine("Frekwencja z 90 dni: "..pct,0.65,0.85,0.68)
-                        tip:AddLine("Remis tej samej rangi rozstrzyga /roll.",1,1,1,true)
+                        tip:AddLine("Pierwszeństwo SR ma wyłącznie prowadzący tej grupy.",1,1,1,true)
                         tip:AddLine("Przydzial potwierdza lider rajdu.",0.85,0.85,0.78)
                     end}
             end
@@ -147,6 +146,14 @@ local function build(pane)
     pane.title=S.heading(pane,"PRZYPISZ SWOJ LUP",16)
     pane.title:SetPoint("TOPLEFT",pane,"TOPLEFT",2,-2)
 
+    local function tool(label,x,fn)
+        local b=S.button(pane,label,132,24)
+        b:SetPoint("TOPRIGHT",pane,"TOPRIGHT",x,0)
+        b:SetScript("OnClick",fn)
+    end
+    tool("Katalog łupów",-284,function() ns.Distribution.catalog(pane) end)
+    tool("Test solo",-142,function() ns.Distribution.open("test") end)
+    tool("Podział łupów",0,function() ns.Distribution.open("",selectedId) end)
     pane.choose=S.button(pane,"Wybierz rajd",350,24)
     pane.choose:SetPoint("TOPLEFT",pane.title,"BOTTOMLEFT",0,-12)
     pane.choose:SetScript("OnClick",function(self)
@@ -176,7 +183,7 @@ local function build(pane)
     pane.explain:SetWordWrap(false)
     pane.items,pane.hints={},{}
     for i=1,2 do
-        local label=S.text(pane,"NEED "..i.." :",false)
+        local label=S.text(pane,"SoftRes "..i,false)
         label:SetPoint("TOPLEFT",pane.choose,"BOTTOMLEFT",0,-38-(i-1)*34)
         local box=S.editBox(pane,275,23,"ID albo Shift+klik przedmiot")
         box:SetMaxLetters(255)
@@ -248,7 +255,7 @@ local function build(pane)
         local wanted=not SR.manualLock(ev.id)
         UI.confirm((wanted and "Zablokowac" or "Odblokowac").." rezerwacje dla rajdu '"..ev.title.."' dla calej gildii?",function()
             SR.setLocked(ev.id,wanted,function(ok,why)
-                status=ok and (wanted and "GM / Rada zablokowali zapisy NEED." or "GM / Rada odblokowali zapisy NEED.") or (why or "Blad blokady.")
+                status=ok and (wanted and "Opiekun lub Rada – rezerwacje zablokowane." or "Opiekun lub Rada – rezerwacje odblokowane.") or (why or "Blad blokady.")
                 UI.refresh()
             end)
         end)

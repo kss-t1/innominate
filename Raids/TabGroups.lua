@@ -317,7 +317,8 @@ end
 -- Open a whisper to the selected guildmate without sending any text.
 -- ns.addressName preserves WoW Forever's two-part character names.
 local function raidWhisper(name)
-    local target = ns.addressName and ns.addressName(name) or name
+    local target = ns.addressName(name)
+    if not target then return end
     if type(ChatFrame_SendTell) == "function" then
         ChatFrame_SendTell(target)
     elseif type(ChatFrame_OpenChat) == "function" then
@@ -328,6 +329,7 @@ local function raidWhisper(name)
 end
 
 local RAID_RANK_COLORS = {
+    pogromca="ff8585",arcyrzemieslnik="ff8585",["arcyrzemieślnik"]="ff8585",czempion="ff8585",champion="ff8585",
     bezimienny = "ffff00", towarzysz = "44dd55",
     zdobywca = "d87919", straznik = "d87919", ["strażnik"] = "d87919", czeladnik = "d87919",
     rada = "bd77ed", opiekun = "b52b35",
