@@ -1,0 +1,448 @@
+-- Two views of one session. Widgets are pooled and built on the first explicit open.
+local _,ns=...
+local D,S,UI=ns.Distribution,ns.Skin,ns.UI
+local gold,green,red="|cffffd476","|cff77ec94","|cffff8b72"
+local muted="|cffadb1b9"
+local role={T="|cff559fffTank|r",H="|cff44dd66Heal|r",D="|cffff5252DPS|r"}
+local rankColors={
+    pogromca="ff8585",arcyrzemieslnik="ff8585",czempion="ff8585",champion="ff8585",
+    bezimienny="ffff00",towarzysz="44dd55",zdobywca="d87919",czeladnik="d87919",
+    straznik="d87919",["strażnik"]="d87919",rada="bd77ed",opiekun="b52b35",
+}
+function D.rankText(rank)
+    if not rank or rank=="" then return "—" end
+    if rank:lower()=="gm" then rank="Opiekun" end
+    local key=D.rankKey(rank)
+    return "|cff"..(rankColors[key] or "e6deca")..rank.."|r"
+end
+local function classText(p,text)
+    local c=RAID_CLASS_COLORS and RAID_CLASS_COLORS[p.class]
+    if c and c.colorStr then return "|c"..c.colorStr..text.."|r" end
+    if c and c.r then
+        return ("|cff%02x%02x%02x%s|r"):format(math.floor(c.r*255+.5),math.floor(c.g*255+.5),math.floor(c.b*255+.5),text)
+    end
+    return gold..text.."|r"
+end
+local function className(p)
+    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[p.class]) or p.class or "—"
+end
+local tint={S=gold,N=green,G="|cff84baff",P=muted}
+local function pos(w,parent,x,y,width,height)
+    w:ClearAllPoints()
+    w:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y-parent.bannerSpace)
+    w:SetSize(width,height)
+    w:Show()
+    return w
+end
+function D.window(width,height)
+    local f=CreateFrame("Frame",nil,UIParent,"BackdropTemplate")
+    -- The opaque part of the guild artwork occupies 1168 x 89 pixels.
+    local bh=math.floor((width-2)*89/1168+.5)
+    f.bannerSpace=bh+1
+    height=height+f.bannerSpace
+    f:SetSize(width,height)
+    f:SetScale(math.min(1, (UIParent:GetWidth()-16)/width,(UIParent:GetHeight()-16)/height))
+    f:SetPoint("CENTER")
+    f:SetFrameStrata("DIALOG")
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart",function(w) w:StartMoving() end)
+    f:SetScript("OnDragStop",function(w) w:StopMovingOrSizing() end)
+    S.panel(f)
+    f:SetBackdropColor(.012,.054,.038,.99)
+    f:SetBackdropBorderColor(0,0,0,0)
+    local band=f:CreateTexture(nil,"ARTWORK")
+    band:SetPoint("TOPLEFT",f,"TOPLEFT",1,-1)
+    band:SetSize(width-2,bh)
+    band:SetTexture("Interface\\AddOns\\Innominate\\Assets\\Banner.tga")
+    band:SetTexCoord(0,1168/2048,0,89/128)
+    local accent=f:CreateTexture(nil,"OVERLAY")
+    accent:SetPoint("BOTTOMLEFT",band,"BOTTOMLEFT",0,0)
+    accent:SetSize(width-2,1)
+    accent:SetColorTexture(.92,.73,.27,.5)
+    local rim=CreateFrame("Frame",nil,f,"BackdropTemplate")
+    rim:SetPoint("TOPLEFT",f,"TOPLEFT",-5,5)
+    rim:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",5,-5)
+    rim:SetBackdrop({edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",edgeSize=24,tile=true,tileSize=32,
+        insets={left=0,right=0,top=0,bottom=0}})
+    rim:SetBackdropBorderColor(.90,.73,.41,.88)
+    rim:SetFrameLevel(f:GetFrameLevel()+30)
+    rim:EnableMouse(false)
+    f.ornamentEdge=rim
+    f.pool={}
+    return f
+end
+local function reset(f)
+    for _,p in pairs(f.pool) do
+        for j=1,p.used do p[j]:Hide() end
+        p.used=0
+    end
+end
+local function take(f,key,make)
+    local p=f.pool[key] or {used=0}
+    f.pool[key]=p
+    p.used=p.used+1
+    if not p[p.used] then p[p.used]=make() end
+    return p[p.used]
+end
+local function label(f,x,y,w,text,size)
+    local o=take(f,"font"..(size or 0),function()
+        local t=size and S.heading(f,"",size) or S.text(f,"",false,"GameFontHighlight")
+        t:SetWordWrap(false)
+        return t
+    end)
+    o:SetJustifyH("LEFT")
+    o:SetText(text)
+    return pos(o,f,x,y,w,22)
+end
+local function button(f,x,y,w,t,fn,active,style,h)
+    local b=take(f,style or "plain",function() return S.button(f,"",w,26,style) end)
+    b:SetText(t)
+    b:SetScript("OnClick",fn)
+    b:SetEnabled(active~=false)
+    return pos(b,f,x,y,w,h or 28)
+end
+local function strip(f,x,y,w,h,r,g,b)
+    local t=take(f,"bg",function()return f:CreateTexture(nil,"BACKGROUND")end)
+    t:SetColorTexture(r or .032,g or .099,b or .072,1)
+    pos(t,f,x,y,w,h)
+end
+local function icon(f,x,y,w,it)
+    local b=take(f,"icon",function()
+        local a=CreateFrame("Button",nil,f)
+        a.art=a:CreateTexture(nil,"ARTWORK")
+        a.art:SetAllPoints()
+        a:SetScript("OnEnter",function(self)
+            GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+            if self.item.id then GameTooltip:SetHyperlink(self.item.link or ("item:"..self.item.id))
+            else GameTooltip:SetText(self.item.name); GameTooltip:AddLine(self.item.info) end
+            GameTooltip:Show()
+        end)
+        a:SetScript("OnLeave",function()GameTooltip:Hide()end)
+        return a
+    end)
+    b.item=it
+    b.art:SetTexture(it.icon)
+    pos(b,f,x,y,w,w)
+end
+D.widgets={reset=reset,label=label,button=button,strip=strip,icon=icon}
+local function pages(f,x,y,n,page,fn)
+    local function move(delta) return function()fn(page+delta)end end
+    button(f,x,y,28,"<",move(-1),page>1)
+    label(f,x+36,y+3,56,page.." / "..n)
+    button(f,x+82,y,28,">",move(1),page<n)
+end
+local function reserves(it)
+    local n=0
+    for _ in pairs(it.sr) do n=n+1 end
+    return n
+end
+local function display(p)
+    return classText(p,ns.Store.bare(p.name))
+end
+local function participant(f,s)
+    local p=s.players[s.me]
+    local page=s.page or 1
+    local count=0
+    for _,drop in ipairs(s.items) do if drop.sr[s.me] then count=count+1 end end
+    label(f,22,92,720,"Wybierz dla każdego przedmiotu   •   SoftRes   ›   Need   ›   Greed   ›   Pass",14)
+    if #s.items>4 then pages(f,855,88,math.ceil(#s.items/4),page,function(n)s.page=n;D.draw()end) end
+    for i=(page-1)*4+1,math.min(page*4,#s.items) do
+        local it=s.items[i]
+        local y=124+((i-1)%4)*91
+        strip(f,18,y,944,86)
+        icon(f,29,y+13,58,it)
+        label(f,100,y+14,345,it.name,15)
+        label(f,100,y+43,340,muted..it.info)
+        local need=it.allowed
+        if need==nil then need=D.canNeed(it,p) end
+        local note=(it.sr[s.me] and green.."Twój SoftRes" or gold.."Rezerwacje").."  •  "..reserves(it)
+        if it.legendary then note=gold.."Legendarny • frekwencja 90 dni • Need lub Pass" end
+        label(f,450,y+7,495,it.done or (note..(need and "" or red.."     Nie możesz użyć • Pass")))
+        for j,a in ipairs({"S","N","G","P"}) do
+            local on=s.choices[i]==a
+            local ok=not s.closed and not it.done and (a~="S" or it.sr[s.me]==true) and (a=="P" or need) and (not it.legendary or a=="N" or a=="P")
+            button(f,449+(j-1)*126,y+37,119,(on and "• " or "")..D.labels[a],function()
+                s.choices[i]=a;s.submitted=false;D.draw()
+            end,ok,on and "primary" or nil,36)
+        end
+    end
+    strip(f,18,494,944,45,.064,.127,.087)
+    label(f,30,506,690,display(p).."   •   "..classText(p,className(p)).." / "..(role[p.role] or "—").."   •   "..D.rankText(p.rank).."   •   SR: "..count.."   •   "..(s.closed and "Wybory zamknięte" or s.submitted and "Wysłano" or "Wybory otwarte"))
+    button(f,755,502,195,"Pass na wszystko",function()
+        for i=1,#s.items do s.choices[i]="P" end
+        s.submitted=false; D.draw()
+    end,not s.closed)
+    button(f,718,552,242,"Zatwierdź wybory",function()D.submit(s)end,not s.closed,"primary",36)
+end
+local function leader(f,s)
+    local i=s.index
+    local it=s.items[i]
+    local list,best,pool,why=D.standings(s,i)
+    local responses=D.responses(s)
+    local page=math.ceil(i/4)
+    label(f,22,96,139,"Łup   •   "..#s.items,15)
+    if #s.items>4 then pages(f,161,90,math.ceil(#s.items/4),page,function(n)s.index=(n-1)*4+1;s.row=1;D.draw()end) end
+    for k=(page-1)*4+1,math.min(page*4,#s.items) do
+        local v=s.items[k]
+        local y=129+((k-1)%4)*90
+        strip(f,18,y,260,85,k==i and .078 or .032,k==i and .18 or .099,.072)
+        icon(f,25,y+20,44,v)
+        label(f,77,y+7,196,v.name)
+        label(f,77,y+30,196,v.done or (v.legendary and gold.."Legendarny • 90 dni" or "SoftRes  •  "..reserves(v)))
+        button(f,77,y+54,184,k==i and "Wybrano" or "Wybierz",function()
+            s.index=k;s.row=1;D.draw()
+        end,true,k==i and "primary" or nil,24)
+    end
+    strip(f,289,94,671,76)
+    icon(f,299,103,56,it)
+    label(f,369,102,375,it.name,16)
+    label(f,369,130,375,it.info)
+    s.counter=label(f,750,102,206,gold.."Odpowiedzi   "..responses.." / "..#s.players)
+    label(f,750,130,206,s.closed and "Zamknięte" or green.."Wybory otwarte")
+    local edit=s.closed and not (s.pending or s.lost or it.pool or it.done or s.rolling)
+    local function resetChecks()
+        for _,v in ipairs(s.items) do if not v.pool and not v.done then v.checked=nil end end
+        D.draw()
+    end
+    local xs={297,436,554,687,780,833,955}
+    local function line(y,cols)
+        for j,z in ipairs(cols) do label(f,xs[j],y,xs[j+1]-xs[j]-4,z) end
+    end
+    strip(f,289,176,671,26,.105,.143,.082)
+    line(178,{gold.."Gracz",gold.."Ranga",gold.."Klasa / rola",gold.."Wybór",gold.."Roll",gold..(it.legendary and "Aktywność" or "Dopasowanie")})
+    local pg=s.row or 1
+    local max=math.max(1,math.ceil(#list/8))
+    pg=math.min(pg,max)
+    if #list==0 then label(f,302,226,605,muted.."Brak zgłoszeń do tego przedmiotu.") end
+    for n=(pg-1)*8+1,math.min(pg*8,#list) do
+        local r=list[n]
+        local p=r.p
+        local y=205+((n-1)%8)*28
+        if best==p then strip(f,289,y,671,26,.035,.18,.082)
+        elseif n%2==1 then strip(f,289,y,671,26) end
+        local cls=classText(p,className(p))
+        local manual=not it.legendary and not D.guild({rank=p.rank},s.first,s.elite)
+        local level=it.legendary and "" or ({[0]="I","II","III","IV"})[r.guild] or "?"
+        local name=D.rankText(p.rank)
+        local build=not it.legendary and (p.class=="HUNTER" or (p.class=="DRUID" and p.role=="D"))
+        if build then
+            local spec=p.build or role[p.role] or "?"
+            if spec=="Survival" then spec="SV" end
+            button(f,554,y,130,cls.." / "..spec,function()
+                if p.class=="HUNTER" then p.build=({BM="MM",MM="Survival",Survival="BM"})[p.build] or "BM"
+                else p.build=p.build=="Feral" and "Balance" or "Feral" end
+                for _,v in ipairs(s.items) do if v.fit and not v.pool and not v.done then v.fit[p.index]=nil end end
+                resetChecks()
+            end,edit and not p.buildFixed,nil,25)
+        end
+        line(y+1,{display(p),manual and "" or name.." "..level,build and "" or cls.." / "..(role[p.role] or "—"),tint[r.a]..((r.a=="S" and p.index==s.leader) and "SR • RL" or D.labels[r.a]),r.roll or "—",""})
+        if manual then
+            button(f,436,y,114,name.." "..level,function()
+                local top=s.elite and 0 or s.first and 1 or 2
+                p.manualRank=(not p.manualRank or p.manualRank==3) and top or p.manualRank+1
+                resetChecks()
+            end,edit and not p.fixed,nil,25)
+        end
+        local desc=({[0]="? Sprawdź","Główne","Poboczne","Wykluczony"})[r.fit]
+        if it.legendary and r.fit~=3 then desc=p.activity and ("%.2f%%"):format(p.activity*100) or "Brak danych"
+        elseif r.rank==0 and not it.legendary then desc="SR lidera"
+        elseif r.light and r.fit~=3 then desc=desc.." *" end
+        if it.legendary then label(f,833,y+1,120,desc)
+        else button(f,833,y,120,desc,function()
+            it.fit=it.fit or {}
+            if (r.a=="S" and p.index==s.leader) then it.fit[p.index]=r.fit==3 and 1 or 3
+            else it.fit[p.index]=D.rangedSecondary(it,p) and (r.fit==3 and 2 or 3) or r.fit%3+1 end
+            it.checked=nil;D.draw()
+        end,edit and D.canNeed(it,p),nil,25) end
+    end
+    label(f,299,433,540,it.legendary and "90 dni • bez SR i rang • remis rozstrzyga roll" or
+        (s.leader and ("RL • "..ns.Store.bare(s.players[s.leader].name)) or "Bez premii RL").."   •   SR › Need › Greed › cel › pancerz › ranga › roll")
+    button(f,297,462,152,s.elite and "Max I • Pogromca" or s.first and "Max II • Zdobywca" or "Max III • Towarzysz",function()
+        if s.elite then s.first,s.elite=false,false
+        elseif s.first then s.elite=true
+        else s.first=true end
+        for _,p in ipairs(s.players) do p.manualRank=nil end
+        resetChecks()
+    end,not s.lockRanks and not s.pending and not s.rolling and not s.lost)
+    button(f,457,462,226,it.legendary and "Frekwencja • 90 dni" or "Cel: "..D.profiles[it.profile or 1],function()
+        it.profile=(it.profile or 1)%#D.profiles+1
+        it.fit=nil;it.checked=nil;D.draw()
+    end,edit and not it.legendary)
+    button(f,691,462,262,it.checked and "Priorytety zatwierdzone" or "Zatwierdź priorytety",function()
+        it.checked=true;D.draw()
+    end,edit and not it.checked and #list>0 and not why:find("Uzupełnij",1,true) and not why:find("Brak frekwencji",1,true),"primary")
+    if max>1 then pages(f,847,434,max,pg,function(n)s.row=n;D.draw()end) end
+    strip(f,18,499,943,40,.045,.119,.078)
+    label(f,30,508,920,(it.verify and ("Sprawdź odbiór: "..display(it.verify).."   •   "..it.name)) or it.done or (s.lost and red.."Okno łupu zamknięte. Zakończ sesję.") or
+        (s.pending and "Czekam na potwierdzenie gry") or
+        (best and green.."Propozycja   •   "..display(best).."     "..why) or why,14)
+    local ownLegend=it.legendary and not s.test and best and best.index==s.me
+    local ready=s.closed and not it.done and not s.pending and not s.lost
+    button(f,18,552,168,"Zamknij wybory",function()
+        if responses<#s.players then
+            UI.confirm("Brakuje odpowiedzi. Zamknąć wybory bez nich?",function()D.closeVotes(s)end)
+        else D.closeVotes(s) end
+    end,not s.closed,nil,36)
+    button(f,195,552,162,s.rolling and "Ponów roll" or "Rozpocznij roll",function()
+        if s.rolling then D.retryRoll(s) else D.roll(s) end
+    end,ready and (s.rolling==i or (not s.rolling and not best and #pool>1)),nil,36)
+    if it.verify then
+        button(f,366,552,257,"Potwierdź odbiór",function()
+            UI.confirm("Sprawdź czat gry. Czy "..ns.Store.bare(it.verify.name).." otrzymał(a) "..it.name.."? Potwierdzenie ogłosi wynik całej grupie.",function() D.announceWinner(s,i) end)
+        end,true,"primary",36)
+    else
+    button(f,366,552,257,ownLegend and "Wymagany drugi ML" or s.test and "Symuluj przydział" or "Przydziel przedmiot",function()
+        if best then D.hidePopup(); UI.confirm((s.test and "TEST • " or "")..it.name.."  →  "..ns.Store.bare(best.name).."?",function()D.award(s,i,best)end) end
+    end,ready and not ownLegend and not s.rolling and best~=nil,"primary",36)
+    end
+    button(f,632,552,127,"Pomiń",function()D.skip(s)end,ready and not s.rolling,nil,36)
+    button(f,768,552,193,"Zakończ sesję",function()
+        UI.confirm("Zamknąć sesję i usunąć bieżące wybory?",function()if D.s==s then D.finish() end end)
+    end,true,"danger",36)
+end
+function D.draw(quiet)
+    local s=D.s
+    if not s or (quiet and (not D.frame or not D.frame:IsShown())) then return end
+    local f=D.frame or D.window(980,638)
+    D.frame=f; reset(f)
+    strip(f,10,5,960,48,.045,.107,.077)
+    label(f,22,19,535,s.view=="leader" and "MISTRZ ŁUPÓW" or "PODZIAŁ ŁUPÓW",18)
+    if s.host then
+        if s.view=="leader" and not s.test then
+            button(f,583,16,137,"Pokaż wybory",function()D.draw()end)
+        end
+        button(f,729,16,169,s.view=="player" and "Panel RL" or "Moje wybory",function()
+            s.view=s.view=="leader" and "player" or "leader";D.draw()
+        end)
+    end
+    button(f,914,16,40,"X",function()if s.test then D.finish() else f:Hide() end end,true,"danger")
+    label(f,20,61,937,(s.test and gold.."TEST SOLO   •   |r" or "")..s.title..(s.boss and ("   /   "..s.boss) or "").."   /   "..#s.players.." graczy")
+    if s.view=="player" then participant(f,s) else leader(f,s) end
+    if s.latest and s.items[s.latest].pool then
+        local index=s.latest
+        button(f,18,598,176,s.request and "Twój roll" or "Wyniki rolla",function() D.showRoll(s,index) end,true,"primary")
+        label(f,207,601,512,s.items[index].name)
+    else
+        label(f,22,600,726,muted..(s.test and "Symulacja • dane przykładowe, bez wysyłania i zapisu" or "Decyzję zatwierdza lider.   /inno loot   •   wróć do sesji"))
+    end
+    if s.test then
+        button(f,384,16,170,s.reward and "Test podstawowy" or "Test RL i legendy",function()
+            D.hidePopup();D.s=s.reward and D.practice() or D.practiceReward();D.draw()
+        end)
+        button(f,563,16,156,s.weapons and "Test podstawowy" or "Test broni",function()
+            D.hidePopup();D.s=s.weapons and D.practice() or D.practiceWeapons();D.draw()
+        end)
+        button(f,760,598,200,"Od nowa",function() D.hidePopup();D.s=s.reward and D.practiceReward() or s.weapons and D.practiceWeapons() or D.practice();D.draw() end)
+    elseif not s.host then button(f,760,598,200,"Opuść widok",function()D.finish()end) end
+    f:Show()
+end
+function D.open(mode,id)
+    if D.s then
+        if D.s.request then D.showRoll(D.s,D.s.request) end
+        if D.s.received and D.s.received~=#D.s.items then
+            D.finish();ns.print("Niepełna sesja. Poproś lidera o ponowne otwarcie.");return
+        end
+        return D.draw()
+    end
+    if mode=="test" then D.s=D.practice();D.draw();return end
+    local ev=id and ns.Raids.event(id)
+    UI.confirm("Odczytać otwarty łup i rozpocząć sesję?\n"..(ev and ev.title or "Bez rezerwacji • wybierz wydarzenie w zakładce SoftRes, aby użyć SR."),function() D.start(id) end)
+end
+UI.command("loot",function(arg)
+    if arg=="stop" and D.s then D.finish() else D.open(arg) end
+end)
+
+-- One reusable, movable foreground window. No countdown, polling or saved history.
+local function center(f,y,text,size,x,width)
+    local t=label(f,x or 16,y,width or 508,text,size)
+    t:SetJustifyH("CENTER")
+    t:SetHeight((size or 13)+9)
+end
+local function popup()
+    local f=D.popup or D.window(540,394)
+    D.popup=f
+    reset(f)
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:Show()
+    f:Raise()
+    button(f,490,9,34,"X",D.hidePopup,true,"danger",24)
+    return f
+end
+function D.hidePopup()
+    D.popupIndex=nil
+    if D.popup then D.popup:Hide() end
+end
+function D.refreshPopup(s,i)
+    if D.popupIndex==i and D.popup and D.popup:IsShown() then D.showRoll(s,i,true) end
+end
+function D.showRoll(s,i,keepPage)
+    if D.s~=s then return end
+    local it=s.items[i]
+    if not it or not it.pool then return end
+    local f=popup()
+    D.popupIndex=i
+    local rows,high,tied,complete={},0,0,true
+    for k,p in ipairs(s.players) do
+        if it.pool[k] then
+            rows[#rows+1]=p
+            local score=it.rolls[k]
+            if not score then complete=false
+            elseif score>high then high=score;tied=1
+            elseif score==high then tied=tied+1 end
+        end
+    end
+    table.sort(rows,function(a,b)
+        local x,y=it.rolls[a.index] or 0,it.rolls[b.index] or 0
+        if x~=y then return x>y end
+        return a.name<b.name
+    end)
+    center(f,9,(s.test and "TEST SOLO   •   " or "").."ROLL   /   1–100",16)
+    strip(f,15,42,510,75,.074,.137,.096)
+    icon(f,24,50,59,it)
+    label(f,98,52,414,it.name,16)
+    label(f,98,81,414,it.info)
+    local text="Oczekiwanie na wyniki"
+    if s.request==i then text=green.."Twoja kolej   •   kliknij przycisk poniżej|r"
+    elseif complete and tied>1 then text=gold.."Remis   •   lider rozpoczyna dogrywkę|r"
+    elseif complete and rows[1] then text="Najwyższy rzut   •   "..display(rows[1]).."   "..high.." / 100"
+    elseif it.done then text=it.done end
+    center(f,122,text,14)
+    local total=math.max(1,math.ceil(#rows/6))
+    local pg=keepPage and math.min(total,f.pg or 1) or 1
+    f.pg=pg
+    for j=(pg-1)*6+1,math.min(pg*6,#rows) do
+        local p=rows[j]
+        local y=153+((j-1)%6)*26
+        local value=it.rolls[p.index]
+        if complete and value==high then strip(f,15,y,510,25,.07,.21,.11)
+        elseif j%2==1 then strip(f,15,y,510,25) end
+        label(f,25,y+1,236,display(p)..(p.index==s.me and "  (Ty)" or ""))
+        label(f,267,y+1,132,D.rankText(p.rank))
+        label(f,405,y+1,108,value and (gold..value.." / 100") or muted.."Czeka")
+    end
+    if total>1 then pages(f,19,339,total,pg,function(n) f.pg=n;D.showRoll(s,i,true) end) end
+    local can=s.request==i and not it.done
+    button(f,143,331,254,can and "Rzuć 1–100" or "Wróć do łupów",function()
+        if can then D.throw(s,i) else D.hidePopup() end
+    end,true,"primary",39)
+end
+function D.victory(s,i,p,value)
+    if D.s~=s then return end
+    local it=s.items[i]
+    D.popupIndex=nil
+    local f=popup()
+    center(f,8,s.test and "TEST SOLO   •   GRATULACJE!" or "GRATULACJE!",21)
+    center(f,42,p.index==s.me and green.."To Twój łup!|r" or "Zwycięzca",14)
+    center(f,69,display(p),20)
+    strip(f,216,108,108,108,.89,.65,.23)
+    strip(f,218,110,104,104,.06,.042,.018)
+    icon(f,222,114,96,it)
+    center(f,227,it.name,18)
+    center(f,259,value and (gold.."Zwycięski roll   •   "..value.." / 100|r") or green.."Pierwszeństwo bez rolla|r",16)
+    center(f,292,s.test and "Symulacja   •   przedmiot nie został przekazany" or "Odbiór potwierdzony przez lidera")
+    button(f,151,335,238,"Wróć do łupów",D.hidePopup,true,"primary",36)
+    if PlaySound then pcall(PlaySound,(SOUNDKIT and SOUNDKIT.UI_EPICLOOT_TOAST) or 888,"SFX") end
+end

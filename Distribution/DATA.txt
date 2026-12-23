@@ -1,0 +1,5 @@
+The catalog is an independent index of boss names and numeric game item IDs.
+Reference for the game data: LootReserve 2026-12-17, Data.lua, Forever encounters.
+Credit: Anonomit and original author Tagar-NethergardeKeep.
+The windows, protocol, simulation and rules are original INNOMINATE modules.
+No external addon, library, texture pack or service is required.

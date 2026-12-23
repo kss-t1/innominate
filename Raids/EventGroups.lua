@@ -174,16 +174,18 @@ function G.setLeader(ev,id,player)
     end
     return false,"Nie znaleziono grupy."
 end
-function G.players(ev)
+function G.players(ev,withLeader)
     local result, active = {}, false
     for _, group in ipairs(G.forEvent(ev)) do
         if not group.reserve then active=true end
+        local lead=withLeader and not group.reserve and G.leaderOf(group.group)
+        local leaderKey=lead and ns.Store.bare(ns.Alts.playerOf(ns.Store.canonical(lead)))
         for member in pairs(group.group.members or {}) do
             local player=ns.Alts.playerOf(ns.Store.canonical(member))
             local key=ns.Store.bare(player)
             local prev=result[key]
             if not (ev.withdrawnPlayers and ev.withdrawnPlayers[key]) and (not prev or (prev.reserve and not group.reserve)) then
-                result[key]={player=player, reserve=group.reserve, group=group.label}
+                result[key]={player=player, reserve=group.reserve, group=group.label,groupId=group.id,raidLeader=leaderKey==key}
             end
         end
     end

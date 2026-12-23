@@ -1,0 +1,31 @@
+INNOMINATE   /   1.14.0-beta11
+Podział łupów
+
+Instalacja
+Zamknij grę. Przenieś poprzedni katalog Innominate poza AddOns i wstaw nowy katalog Innominate. Zachowaj WTF. Używaj jednej wersji na wszystkich postaciach w grupie.
+
+Próba bez prawdziwego łupu
+1. Wpisz /inno loot test lub kliknij Test solo w zakładce Przypisz swój łup.
+2. Wybierz Pass na wszystko, potem kliknij SoftRes przy Szponie Strażnika. Zatwierdź wybory.
+3. W panelu RL zamknij wybory. Na pierwszym przedmiocie wybierz Rozpocznij roll. Testowe wyniki są ustalone, aby można było powtarzać scenariusz.
+4. W osobnym oknie kliknij Rzuć 1–100. Otrzymasz 94, a Kakaowy Ambush 87. Wybierz Wróć do łupów.
+5. Kliknij Symuluj przydział i potwierdź. Pojawi się ekran gratulacji z dźwiękiem z kanału efektów gry.
+6. Od nowa resetuje scenariusz. X na głównym panelu kończy test. X w mniejszym oknie zamyka tylko to okno.
+Próba używa lokalnych danych przykładowych. Nie wysyła wiadomości, nie otwiera prawdziwego łupu, nie losuje w grze i nie przekazuje przedmiotów.
+
+Rezerwacje
+Wybierz wydarzenie w zakładce Przypisz swój łup. Katalog łupów pozwala wstawić numer do SR 1 lub SR 2. Zatwierdź przyciskiem Zapisz rezerwacje. Pozostają też ręczne ID i linki. Katalog nie jest kompletny. Gwiazdka oznacza niepewne przypisania. Jeśli widać tylko numer, użyj Odśwież. Obowiązują dwie różne rezerwacje i dotychczasowe zasady blokowania.
+
+Sesja prawdziwa • najpierw sprawdź na małej grupie i niepotrzebnym przedmiocie
+Lider musi mieć również funkcję Master Looter. Korzystaj z tej samej bety w całej grupie. Sprawdź, czy ustawienia pozwalają na transmisję wiadomości addona. Przy włączonej pauzie po ukryciu okna pozostaw główne okno otwarte.
+Po walce otwórz łup i pozostaw go otwarty. Wybierz wydarzenie z zamkniętymi rezerwacjami i kliknij Podział łupów. Lider musi należeć do aktywnego składu. Potwierdź tytuł. Do próby bez rezerwacji użyj /inno loot poza sesją.
+Addon odczytuje otwarty łup jednorazowo, uwzględnia próg jakości ML i przyjmuje do 12 przedmiotów. Nie zmieniaj składu ani kolejności graczy podczas sesji. Wszyscy wybierają i zatwierdzają. Lider używa Moje wybory. Licznik pokazuje odpowiedzi, a Pokaż wybory odświeża listę na żądanie. Brak odpowiedzi nie jest głosem.
+Otwórz Regulamin > Rozdawanie łupu. Po zamknięciu wyborów sprawdź cel, dopasowanie i rangę. Zatwierdź priorytety osobno dla każdego przedmiotu. W podstawowej symulacji ten krok jest opcjonalny. Wybierz Test broni, aby przećwiczyć nową procedurę.
+Lider zamyka wybory. Przy równym priorytecie uruchamia roll. Gracze korzystają z Rzuć 1–100 lub /roll. Zliczany jest pierwszy wynik 1–100 danego kandydata w aktywnej rundzie. Po remisie ponów roll. Przy braku odpowiedzi można ponowić rundę. Sprawdź wyniki również na czacie.
+Przydziel przedmiot i potwierdzenie w prawdziwej sesji wywołują przekazanie przez grę. Nie służą do testowania na cennych przedmiotach. Opróżnienie slotu nie potwierdza tożsamości odbiorcy. Sprawdź komunikat gry. Tylko jeśli osoba się zgadza, wybierz Potwierdź odbiór przy tym przedmiocie i zaakceptuj komunikat. To ogłosi zwycięzcę uczestnikom sesji bez ponownego przydzielania przedmiotu.
+Osobne okno rolla otwiera się u lidera i uprawnionych graczy. Twój roll przywraca je po zamknięciu. Pozostali mogą wybrać Wyniki rolla. Lider wysyła komplet wyników po ostatnim rzucie w danej rundzie. Wszyscy uczestnicy potrzebują bety 11.
+X ukrywa prawdziwe okno. /inno loot przywraca je. /inno loot stop kończy sesję u lidera lub opuszcza ją lokalnie u gracza. Nie ma historii, wznowienia po /reload ani automatycznego ponawiania. Po zmianie składu lub utracie komunikacji zakończ sesję i rozpocznij ponownie dla pozostałych łupów. Jeśli nie masz pewności co do przydziału, zweryfikuj stan w grze.
+
+Test RL i legendy
+W /inno loot test kliknij „Test RL i legendy”. Wybierz kolejno SoftRes, SoftRes, Need, Need. Zatwierdź głosy, zamknij wybory i zatwierdzaj priorytety każdego przedmiotu. Obie rezerwacje wygrywa Nira (RL). Przy trzecim przedmiocie sześć osób ma równy priorytet. Przy legendzie wygrywa Mirwen z frekwencją 95%.
+W prawdziwej sesji przed pierwszym przydziałem lub rollem ustaw przyciskiem Max najwyższy aktywny poziom. Sprawdź RL przypisanego do grupy. Brak wskazanego RL oznacza brak premii. Jeśli przy legendzie wygra prowadzący rozdanie, zachowajcie wynik przed zmianą Master Lootera. Addon nie przenosi sesji między prowadzącymi.

@@ -61,7 +61,10 @@ function T.decorateAnnouncement(message)
     if not destination then return nil end
     local label = mode == "LFG" and "Rola: " or "Szukamy: "
     if mode == "LFG" and destination:match("^Levelowanie ") and detail:sub(1,5)=="Cel: " then label="Cel: " end
-    if detail:sub(1, #label) ~= label then return nil end
+    if detail:sub(1, #label) ~= label then
+        label = mode == "LFG" and "Role: " or "Looking for: "
+        if detail:sub(1, #label) ~= label then return nil end
+    end
     return prefix .. "|T" .. CHAT_ICONS[mode] .. ":16:16:0:0|t " .. CHAT_COLORS[mode]
         .. "[" .. mode .. "]|r |cffffe2a0" .. destination .. "|r  |cffb8b8b8- "
         .. label .. colorRoles(detail:sub(#label + 1)) .. "|r"
@@ -100,7 +103,10 @@ local MAX_DAYS  = 13
 local FIELDS_W  = 330   -- the form's fields; the places list fills the rest
 
 local ACT_COLUMNS    = { { width = 22 }, { fill = true }, { width = 50, justify = "RIGHT" } }
-local PLAYER_COLUMNS = { S.ROLE_COLUMN, { fill = true }, { width = 30, justify = "RIGHT" } }
+local PLAYER_COLUMNS = {
+    S.ROLE_COLUMN, { fill = true }, { width = 44, justify = "CENTER" },
+    { width = 134 }, { width = 66, justify = "RIGHT" }, { width = 92, justify = "CENTER" },
+}
 
 local ROLE_SHEET = "Interface\\LFGFrame\\UI-LFG-ICON-ROLES"
 local ROLE_CUT = {
@@ -224,6 +230,7 @@ local function slotsText(v)
 end
 
 local function freeText(v)
+    if v.solo then return S.roleText(v.role) end
     local n = freeCount(v)
     return n > 0 and (S.hex.ok .. L["%d free"]:format(n) .. "|r") or dim(L["Full"])
 end
@@ -241,7 +248,7 @@ local function cardTooltip(v)
         for _, p in ipairs(v.players) do
             t:AddLine(S.roleIcon(p.role) .. " " .. nameOnline(p.player))
         end
-        t:AddLine(L["Leader: %s"]:format(nameOnline(v.lister)), dimC[1], dimC[2], dimC[3])
+        t:AddLine((v.solo and nameOnline(v.lister) or L["Leader: %s"]:format(nameOnline(v.lister))), dimC[1], dimC[2], dimC[3])
     end
 end
 
@@ -278,16 +285,18 @@ local function newCard(parent, pane)
     c.hit.band:SetAllPoints(c.hit)
     c.hit.band:SetColorTexture(S.colour.gold[1], S.colour.gold[2], S.colour.gold[3], 0.07)
     c.hit:SetScript("OnClick", function(self)
-        local id, d = self.id, pane.draft
-        local function pick()
-            pane.selected, pane.statusText, pane.draft = id, nil, nil
-            refresh(pane)
+        -- Preview only. Never discard or publish the form when browsing.
+        local d = pane.draft
+        if d then
+            pane.note:ClearFocus()
+            local text = pane.note:GetText() or ""
+            if d.changed or text ~= d.note then
+                d.note = text
+                pane.drafts[d.id or false] = d
+            end
         end
-        if d and (d.changed or (pane.note:GetText() or "") ~= d.note) then
-            UI.confirm(L["Discard this listing?"], pick)
-        else
-            pick()
-        end
+        pane.selected, pane.statusText, pane.draft = self.id, nil, nil
+        refresh(pane)
     end)
     c.hit:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -336,7 +345,7 @@ local function paintStrip(c, v)
 end
 
 local function paintCard(c, v, selected)
-    c:SetTitle(GF.activityNames(v.section, v.acts))
+    c:SetTitle((v.solo and "LFG · " or "LFM · ") .. GF.activityNames(v.section, v.acts))
     local pill = v.mine and { L["Yours"], "gold" } or (v.myRole and { L["Joined"], "ok" })
     c.pill:SetShown(pill ~= nil)
     if pill then
@@ -344,14 +353,14 @@ local function paintCard(c, v, selected)
         c.pill:SetColour(pill[2])
     end
     c.title:SetPoint("RIGHT", c, "RIGHT", -((pill and c.pill:GetWidth() or 0) + 16), 0)
-    local when = whenText(v) .. dim("  ·  ") .. L["Leader: %s"]:format(nameOnline(v.lister))
+    local when = whenText(v) .. dim("  ·  ") .. (v.solo and nameOnline(v.lister) or L["Leader: %s"]:format(nameOnline(v.lister)))
     if #v.players > 0 then
         when = when .. dim("  ·  " .. L["%d/%d online"]:format(onlineCount(v), #v.players))
     end
     c.when:SetText(when)
     paintStrip(c, v)
 
-    local open = freeCount(v) > 0
+    local open = v.solo or freeCount(v) > 0
     local tone = open and S.colour.ok or S.colour.gold
     c.title:SetTextColor(unpack(tone))
     c:SetBackdropColor(unpack(open and GREEN_BG or S.colour.bgRaised))
@@ -433,18 +442,18 @@ local function buildDetail(pane)
     d.head = CreateFrame("Frame", nil, d)
     d.head:SetAllPoints(d)
 
-    d.announce = S.button(d.head, L["Announce /g"], 84, BOX_H, "primary")
+    d.announce = S.button(d.head, L["Announce group"], 100, BOX_H, "primary")
     d.announce:SetPoint("TOPRIGHT", d, "TOPRIGHT", 0, 0)
     d.announce:SetScript("OnClick", function()
         local ok, why = GF.announce(pane.selected)
         say(pane, ok, ok and L["Announced in guild chat."] or why)
     end)
     tooltip(d.announce, L["Announce /g"], { L["Posts this group once to guild chat. Shared cooldown: 30 seconds."] })
-    d.cancel = S.button(d.head, L["Cancel group"], 96, BOX_H, "danger")
+    d.cancel = S.button(d.head, L["Cancel group"], 120, BOX_H, "danger")
     d.cancel:SetPoint("RIGHT", d.announce, "LEFT", -4, 0)
     d.cancel:SetScript("OnClick", function()
         local id = pane.selected
-        UI.confirm(L["Cancel this group? It disappears for everyone."], function() GF.cancel(id, reply(pane)) end)
+        UI.confirm(L["Remove this listing for everyone?"], function() GF.cancel(id, reply(pane, function() pane.drafts[id] = nil end)) end)
     end)
     d.edit = S.button(d.head, L["Edit"], 64, BOX_H)
     d.edit:SetPoint("RIGHT", d.cancel, "LEFT", -4, 0)
@@ -477,6 +486,8 @@ local function buildDetail(pane)
     d.leave:SetPoint("TOPLEFT", d, "TOPLEFT", FIELD_X + 3 * 104 + 8, -70)
     d.leave:SetScript("OnClick", function() GF.leave(pane.selected, reply(pane)) end)
 
+    d.contact = S.button(d.head, L["Whisper / Invite"], 180, 26, "primary")
+    d.contact:SetPoint("TOPLEFT", d, "TOPLEFT", 4, -73)
     d.box = CreateFrame("Frame", nil, d.head, "BackdropTemplate")
     S.panel(d.box, true)
     d.box:SetPoint("TOPLEFT", d, "TOPLEFT", 0, -112)
@@ -492,29 +503,70 @@ local function buildDetail(pane)
     d.players.frame:SetPoint("BOTTOMRIGHT", d.box, "BOTTOMRIGHT", -4, 4)
 end
 
+-- Only build actions on a click. Address this character, never a linked alt.
+local function playerMenu(anchor, pane, v, player)
+    local member = ns.Store.member(player)
+    local offline = member and member.online == false
+    local why = offline and L["They're offline."] or nil
+    local actions = {
+        { label = L["Whisper player"], disabled = offline, tip = why, onClick = function()
+            local target = ns.addressName(player)
+            if not target then return end
+            if type(ChatFrame_SendTell) == "function" then
+                ChatFrame_SendTell(target)
+            elseif type(ChatFrame_OpenChat) == "function" then
+                ChatFrame_OpenChat("/w " .. target .. " ")
+            else
+                say(pane, false, L["Cannot open whisper chat."])
+            end
+        end },
+        { label = L["Invite to party"], disabled = offline, tip = why, onClick = function()
+            ns.invitePlayer(player)
+        end },
+    }
+    if v.mine then
+        actions[#actions + 1] = {
+            label = L["Remove from the group"],
+            onClick = function() GF.remove(v.id, player, reply(pane)) end,
+        }
+    end
+    UI.actionMenu(anchor, ns.shortName(player), actions)
+end
+
 local function playerRows(pane, v)
-    local rows = {}
+    local rows = { { header = true, cells = { "", L["Player"], "LVL", L["Rank"], "GS", "Status" } } }
     local me = ns.me()
+    local missing = dim("-")
+    -- Only the visible listing. Reuse the guild roster and character GS cache.
+    local formatGS = ns.GS and ns.GS.format
     for _, place in ipairs(places(v)) do
         local p = place.p
         if p then
             local m = ns.Store.member(p.player)
-            local name = nameOnline(p.player)
-            if me and ns.Realms.same(p.player, me) then name = name .. "  " .. S.hex.gold .. L["(you)"] .. "|r" end
-            local row = { cells = { S.roleIcon(p.role), name, m and m.level or "" } }
-            if v.mine and not (me and ns.Realms.same(p.player, me)) then
-                row.onClick = function(data)
-                    UI.actionMenu(data.frame, ns.shortName(p.player), { {
-                        label = L["Remove from the group"],
-                        onClick = function() GF.remove(v.id, p.player, reply(pane)) end,
-                    } })
+            local mine = me and ns.Realms.same(p.player, me)
+            local name = m and m.online and UI.classColoured(p.player, m.class) or dim(ns.shortName(p.player))
+            if mine then name = name .. "  " .. S.hex.gold .. L["(you)"] .. "|r" end
+            if p.imported then name = name .. "  " .. dim(L["(party)"]) end
+            local status = missing
+            if m and m.online == true then
+                status = ONLINE_DOT .. " " .. S.hex.ok .. L["Online"] .. "|r"
+            elseif m and m.online == false then
+                status = dim(L["Offline"])
+            end
+            local level = m and (tonumber(m.level) or 0) > 0 and tostring(m.level) or missing
+            local rank = m and m.rankName and m.rankName ~= "" and m.rankName or missing
+            local score = formatGS and formatGS(p.player) or missing
+            local row = { cells = { S.roleIcon(p.role), name, level, rank, score, status } }
+            if not mine then
+                row.onClick = function(data, _, frame)
+                    playerMenu(frame or data.frame, pane, v, p.player)
                 end
             end
             rows[#rows + 1] = row
         else
             local free = place.role and L["Free place"] or L["Free place, any role"]
             rows[#rows + 1] = { cells = { place.role and S.roleIcon(place.role) or ("|T" .. ANY_ICON .. ":14:14|t"),
-                S.hex.ok .. free .. "|r", "" } }
+                S.hex.ok .. free .. "|r", "", "", "", "" } }
         end
     end
     return rows
@@ -529,24 +581,32 @@ local function drawDetail(pane, v, why)
 
     d.title:SetWidth(0)
     d.title:SetText(GF.activityNames(v.section, v.acts))
-    local open = freeCount(v) > 0
-    d.state:SetText(open and L["Open"] or L["Full"])
+    local open = v.solo or freeCount(v) > 0
+    d.state:SetText(v.solo and "LFG" or open and L["Open"] or L["Full"])
     d.state:SetColour(open and "ok" or "gold")
     local dw = tonumber(d:GetWidth()) or 0
     if dw <= 0 then dw = 400 end
-    local room = dw - (tonumber(d.state:GetWidth()) or 0) - GAP - 8 - (v.mine and 260 or 0)
+    local room = dw - (tonumber(d.state:GetWidth()) or 0) - GAP - 8 - (v.mine and 308 or 0)
     local tw = d.title.GetUnboundedStringWidth and d.title:GetUnboundedStringWidth() or d.title:GetStringWidth()
     d.title:SetWidth(math.max(1, math.min(math.ceil(tonumber(tw) or 0), room)))
 
     local when = v.start <= ns.now() and whenText(v)
         or (S.hex.gold .. dayName(v.start) .. ", " .. Time.clock(v.start, true) .. "|r  ·  " .. Time.fromNow(v.start))
-    local parts = { when, L["%d-man"]:format(v.size), L["Leader: %s"]:format(nameOnline(v.lister)) }
+    local parts = { when, L["Free slots: %d"]:format(freeCount(v)), (v.solo and nameOnline(v.lister) or L["Leader: %s"]:format(nameOnline(v.lister))) }
+    if v.solo then parts = { when, S.roleText(v.role), nameOnline(v.lister) } end
     local lines = { table.concat(parts, "  ·  ") }
     if v.note ~= "" then lines[#lines + 1] = dim(v.note) end
     if v.removedMe then lines[#lines + 1] = ns.C.warn .. L[GF.TEXT.REMOVED] .. "|r" end
     d.info:SetText(table.concat(lines, "\n"))
 
+    d.joinLabel:SetShown(not v.solo)
+    d.leave:SetShown(not v.solo)
+    d.contact:SetShown(v.solo and not v.mine or false)
+    d.contact:SetScript("OnClick", function(btn) playerMenu(btn, pane, v, v.lister) end)
+    d.boxTitle:SetText(v.solo and L["Player"] or L["Lineup"])
+    d.cancel.label:SetText(v.solo and L["Remove listing"] or L["Cancel group"])
     for _, role in ipairs(GF.ROLES) do
+        d.join[role]:SetShown(not v.solo)
         local b, free = d.join[role], freeFor(v, role)
         if v.myRole == role then
             b.sub:SetText(S.hex.gold .. L["Joined"] .. "|r")
@@ -558,6 +618,7 @@ local function drawDetail(pane, v, why)
     end
     d.leave:SetEnabled(v.myRole ~= nil)
 
+    d.count:SetShown(not v.solo)
     d.count:SetText(("%d/%d"):format(#v.players, v.size))
     d.count:SetColour(open and "gold" or "ok")
     d.players:SetRows(playerRows(pane, v))
@@ -573,20 +634,22 @@ local function draftStart(d)
 end
 
 local function newDraft(section)
-    local def = T.sections[section]
     local w = Time.realm(ns.now() + 3600)
     return {
         now = true, acts = {}, day = Time.dayNumber(ns.now() + 3600) - Time.dayNumber(ns.now()), hour = w.hour, min = 0,
-        size = def.size, slots = { T = def.slots.T, H = def.slots.H, D = def.slots.D }, note = "",
+        any = 0, slots = { T = 0, H = 0, D = 0 }, note = "",
     }
 end
 
 local function editDraft(v)
     local w = Time.realm(v.start)
     local d = {
-        id = v.id, acts = {}, day = Time.dayNumber(v.start) - Time.dayNumber(ns.now()),
-        hour = w.hour, min = w.min, size = v.size, slots = { T = v.slots.T, H = v.slots.H, D = v.slots.D }, note = v.note,
+        id = v.id, solo = v.solo, role = v.role, acts = {}, day = Time.dayNumber(v.start) - Time.dayNumber(ns.now()),
+        hour = w.hour, min = w.min, note = v.note,
+        slots = {}, occupied = v.counts, occupiedAny = v.anyUsed,
+        any = math.max(0, v.any - v.anyUsed), joined = #v.players,
     }
+    for _, r in ipairs(GF.ROLES) do d.slots[r] = v.slots[r] - v.counts[r] end
     for _, n in ipairs(v.acts) do d.acts[n] = true end
     -- A start the steppers can't show (seconds, as a Teraz group's) is
     -- kept while they still show it.
@@ -594,15 +657,44 @@ local function editDraft(v)
     return d
 end
 
+-- Only vacancies are editable. The synced record includes claimed slots.
+local function wanted(d)
+    return d.slots.T + d.slots.H + d.slots.D + d.any
+end
+
 local function draftDef(pane)
-    local d, def = pane.draft, T.sections[pane.section]
+    local d = pane.draft
     local acts = {}
     for n in pairs(d.acts) do acts[#acts + 1] = n end
     table.sort(acts)
-    local size = def.strict and (d.slots.T + d.slots.H + d.slots.D) or d.size
+    if d.solo then
+        if not d.role then return nil end
+        local start = draftStart(d)
+        if d.was and start == d.wasClock then start = d.was end
+        local slots = { T = 0, H = 0, D = 0 }
+        slots[d.role] = 1
+        return { solo = true, section = pane.section, acts = acts, now = d.now,
+            start = start, size = 1, slots = slots, note = pane.note:GetText() or "" }
+    end
+    local slots = {}
+    local size = wanted(d) + (d.joined or (d.role and 1 or 0)) + (d.party and #d.party or 0)
+    if d.id then
+        local v = GF.listing(d.id)
+        if not v or v.anyUsed ~= d.occupiedAny then return nil end
+        for _, r in ipairs(GF.ROLES) do
+            if v.counts[r] ~= d.occupied[r] then return nil end
+        end
+    end
+    for _, r in ipairs(GF.ROLES) do
+        slots[r] = d.slots[r] + (d.occupied and d.occupied[r] or (d.role == r and 1 or 0))
+    end
+    for _, m in ipairs(d.party or {}) do
+        if not m.role then return nil end
+        slots[m.role] = slots[m.role] + 1
+    end
     local start = draftStart(d)
     if d.was and start == d.wasClock then start = d.was end
-    return { section = pane.section, now = d.now, acts = acts, start = start, size = size, slots = d.slots,
+    return { section = pane.section, now = d.now, acts = acts, start = start, size = size, slots = slots, party = d.party,
         note = pane.note:GetText() or "" }
 end
 
@@ -643,6 +735,22 @@ local function buildForm(pane)
     local function draft() return pane.draft end
 
     local y = 4
+    local function modeButton(solo, x, label)
+        local button = S.button(b, label, 158, BOX_H)
+        button:SetPoint("TOPLEFT", b, "TOPLEFT", x, -4)
+        button:SetScript("OnClick", function()
+            local d = draft()
+            if not d or d.id or pane.pending then return end
+            d.solo, d.changed = solo, true
+            pane.statusText = nil
+            if not solo and d.party and not d.manualSlots then return pane.applyParty() end
+            refresh(pane)
+        end)
+        return button
+    end
+    f.lfg = modeButton(true, 0, L["LFG - Find a group"])
+    f.lfm = modeButton(false, 162, L["LFM - Find players"])
+    y = y + ROW
     f.whenLabel = S.text(b, L["When"], true)
     f.whenLabel:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -y - 5)
     f.now = S.button(b, L["Now"], 80, BOX_H)
@@ -666,26 +774,31 @@ local function buildForm(pane)
         local q = n > 0 and math.floor(m / 15) + 1 or math.ceil(m / 15) - 1
         draft().min = (q * 15) % 60
     end)
-    if not def.strict then
-        y = y + ROW
-        f.size = stepper(b, pane, FIELD_X, y, L["Group size"], 36, function(n)
-            local d = draft()
-            d.size = math.max(math.max(2, d.slots.T + d.slots.H + d.slots.D), math.min(ns.Config.finderLimits.size, d.size + n))
-        end)
-    end
+    y = y + ROW
+    f.wanted = S.text(b, L["Who are we looking for?"], false, "GameFontNormal")
+    f.wanted:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -y - 5)
+    f.wanted:SetTextColor(unpack(S.colour.gold))
     f.slots = {}
     for _, role in ipairs(GF.ROLES) do
         y = y + ROW
         f.slots[role] = stepper(b, pane, FIELD_X, y, S.roleText(role), 36, function(n)
             local d = draft()
-            local others = d.slots.T + d.slots.H + d.slots.D - d.slots[role]
-            local room = def.strict and ns.Config.finderLimits.size or d.size
-            local low = def.strict and math.max(0, 2 - others) or 0
-            d.slots[role] = math.max(low, math.min(room - others, d.slots[role] + n))
+            d.manualSlots = true
+            d.slots[role] = math.max(0, math.min(ns.Config.finderLimits.size - wanted(d) + d.slots[role], d.slots[role] + n))
+            pane.statusText = nil
+        end)
+    end
+    if not def.strict then
+        y = y + ROW
+        f.any = stepper(b, pane, FIELD_X, y, L["Any role"], 36, function(n)
+            local d = draft()
+            d.any = math.max(0, math.min(ns.Config.finderLimits.size - wanted(d) + d.any, d.any + n))
+            pane.statusText = nil
         end)
     end
 
     y = y + ROW + 4
+    f.roleY = y
     f.roleLabel = S.text(b, L["Your role"], true)
     f.roleLabel:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -y - 10)
     f.role = {}
@@ -699,7 +812,7 @@ local function buildForm(pane)
         tooltip(r, S.roleLabel[role], {})
         r:SetScript("OnClick", function()
             draft().role, draft().changed = draft().role ~= role and role or nil, true
-            refresh(pane)
+            if not draft().solo and draft().party and not draft().manualSlots then pane.applyParty() else refresh(pane) end
         end)
         f.role[role] = r
     end
@@ -711,21 +824,123 @@ local function buildForm(pane)
     pane.note:SetPoint("TOPLEFT", b, "TOPLEFT", FIELD_X, -y)
     pane.note:SetMaxLetters(ns.Config.finderLimits.note)
 
-    f.save = S.button(b, L["Save"], 110, 26, "primary")
+    if def.strict then
+        -- Local snapshot only. No roster events, polling, inspections or invitations.
+        local roles = { TANK = "T", HEALER = "H", DAMAGER = "D" }
+        local function readRole(unit)
+            if type(UnitGroupRolesAssigned) ~= "function" then return end
+            local ok, value = pcall(UnitGroupRolesAssigned, unit)
+            if ok and ns.usable(value) then return roles[value] end
+        end
+        function pane.applyParty()
+            local d = draft()
+            d.manualSlots = nil
+            local missing = { T = 1, H = 1, D = 3 }
+            local unknown = not d.role
+            if d.role then missing[d.role] = missing[d.role] - 1 end
+            for _, m in ipairs(d.party) do
+                if m.role then missing[m.role] = math.max(0, missing[m.role] - 1)
+                else unknown = true end
+            end
+            d.changed = true
+            if #d.party >= 4 then
+                d.slots = { T = 0, H = 0, D = 0 }
+                return say(pane, false, L["No free places in this party."])
+            end
+            if not unknown and missing.T + missing.H + missing.D > 4 - #d.party then
+                d.slots = { T = 0, H = 0, D = 0 }
+                return say(pane, false, L["Set vacancies manually for this lineup."])
+            end
+            if unknown then
+                d.slots = { T = 0, H = 0, D = 0 }
+                return say(pane, false, L["Choose the missing roles or clear the party."])
+            end
+            d.slots = missing
+            say(pane, true, L["Party loaded. Adjust the numbers if needed."])
+        end
+        f.load = S.button(b, L["Load party"], 122, BOX_H)
+        f.load:SetPoint("TOPRIGHT", b, "TOPLEFT", FIELDS_W - 10, -4 - ROW * 4)
+        tooltip(f.load, L["Load party"], { L["Calculate missing roles for 1 tank, 1 healer and 3 DPS."] })
+        f.load:SetScript("OnClick", function()
+            if IsInRaid and IsInRaid() then return say(pane, false, L["Party only, not a raid."]) end
+            local d = draft()
+            local snapshot = {}
+            local assigned = readRole("player")
+            for i = 1, 4 do
+                local unit = "party" .. i
+                if UnitExists(unit) then
+                    local guid = UnitGUID and UnitGUID(unit)
+                    local member = ns.usable(guid) and ns.Store.memberByGUID and ns.Store.memberByGUID(guid)
+                    local name = member and member.name or UnitName(unit)
+                    if not ns.usable(name) or name == "" then return say(pane, false, L["Party names unavailable. Try again."]) end
+                    snapshot[#snapshot + 1] = { name = ns.Store.bare(name), role = readRole(unit) }
+                end
+            end
+            d.role = assigned or d.role
+            d.party = snapshot
+            pane.applyParty()
+        end)
+        f.clearParty = S.button(b, L["Clear party"], 122, BOX_H)
+        f.clearParty:SetPoint("TOP", f.load, "BOTTOM", 0, -6)
+        f.clearParty:SetScript("OnClick", function()
+            local d = draft()
+            d.party, d.manualSlots, d.changed = nil, nil, true
+            pane.statusText = nil
+            refresh(pane)
+        end)
+        f.self = S.text(b, "", false)
+        f.self:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -y - ROW - 4)
+        f.members = {}
+        for i = 1, 4 do
+            local row = S.button(b, "", FIELDS_W - 10, BOX_H)
+            row:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -y - ROW * (i + 1))
+            row:SetScript("OnClick", function()
+                local d = draft()
+                local m = d.party[i]
+                local options = {}
+                for _, role in ipairs(GF.ROLES) do
+                    options[#options + 1] = { label = S.roleLabel[role], onClick = function()
+                        if draft() == d and d.party[i] == m then m.role = role; pane.applyParty() end
+                    end }
+                end
+                UI.actionMenu(row, m.name, options)
+            end)
+            f.members[i] = row
+        end
+    end
+    f.save = S.button(b, L["Save"], 88, 26, "primary")
     f.save:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
-    f.save:SetScript("OnClick", function()
-        local d, listing = pane.draft, draftDef(pane)
-        local function done(id)
-            pane.draft, pane.selected = nil, id or d.id
+    local function submit(announce)
+        local d = pane.draft
+        if not d or pane.pending then return end
+        local listing = draftDef(pane)
+        if not listing then return say(pane, false, L["The lineup changed. Reopen the editor."]) end
+        pane.pending = true
+        f.save:SetEnabled(false)
+        f.post:SetEnabled(false)
+        local function done(ok, why, id)
+            pane.pending = nil
+            if not ok then return say(pane, false, why) end
+            local saved = d.id or id
+            if pane.draft == d then
+                pane.draft, pane.selected = nil, saved
+            end
+            if announce then
+                local posted, msg = GF.announce(saved)
+                return say(pane, posted, posted and L["Announced in guild chat."] or (L["Saved."] .. " " .. (msg or "")))
+            end
+            say(pane, true, L["Saved."])
         end
-        if d.id then
-            GF.edit(d.id, listing, reply(pane, done))
-        else
-            GF.create(listing, d.role, reply(pane, done))
-        end
-    end)
-    f.back = S.button(b, L["Back"], 110, 26)
-    f.back:SetPoint("LEFT", f.save, "RIGHT", 8, 0)
+        if d.id then GF.edit(d.id, listing, done)
+        else GF.create(listing, d.role, done) end
+    end
+    f.save:SetScript("OnClick", function() submit(false) end)
+    f.post = S.button(b, L["Announce group"], 116, 26, "primary")
+    f.post:SetPoint("TOPLEFT", f.save, "TOPRIGHT", 8, 0)
+    f.post:SetScript("OnClick", function() submit(true) end)
+    tooltip(f.post, L["Announce group"], { L["Save and post once to guild chat."], L["Posts this group once to guild chat. Shared cooldown: 30 seconds."] })
+    f.back = S.button(b, L["Back"], 80, 26)
+    f.back:SetPoint("LEFT", f.post, "RIGHT", 8, 0)
     f.back:SetScript("OnClick", function() pane.draft = nil; pane.statusText = nil; refresh(pane) end)
 
     -- The places to go, right of the fields.
@@ -734,10 +949,17 @@ local function buildForm(pane)
     pane.list.frame:SetPoint("TOPLEFT", b, "TOPLEFT", FIELDS_W, 0)
     pane.list.frame:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
 
+    -- Per-section drafts live only in this UI. false denotes an unpublished group.
+    pane.drafts = {}
+    function pane.restoreForm(v)
+        local key = v and v.id or false
+        pane.draft = pane.drafts[key] or (v and editDraft(v) or newDraft(pane.section))
+        pane.drafts[key] = nil
+        pane.selected = v and v.id or nil
+        pane.note:SetText(pane.draft.note or "")
+    end
     function pane.openForm(v)
-        pane.draft = v and editDraft(v) or newDraft(pane.section)
-        if not v then pane.selected = nil end
-        pane.note:SetText(v and v.note or "")
+        pane.restoreForm(v)
         pane.statusText = nil
         refresh(pane)
     end
@@ -791,7 +1013,23 @@ local function drawForm(pane)
     pane.list:SetRows(rows)
     paintBoxes(pane.list)
 
-    f:SetTitle(d.id and L["Edit listing"] or L["New listing"])
+    f:SetTitle(d.id and (d.solo and "LFG" or "LFM") .. " · " .. L["Edit listing"] or L["New listing"])
+    f.lfg:SetShown(not d.id)
+    f.lfm:SetShown(not d.id)
+    S.setSelected(f.lfg, d.solo == true)
+    S.setSelected(f.lfm, not d.solo)
+    f.nowHint:SetText(d.solo and L["Available immediately."] or L["The group starts as soon as you save it."])
+    f.wanted:SetShown(not d.solo)
+    if f.any then f.any:SetShown(not d.solo) end
+    local roleY = d.solo and (4 + 4 * ROW) or f.roleY
+    f.roleLabel:SetPoint("TOPLEFT", f.body, "TOPLEFT", 0, -roleY - 10)
+    for i, role in ipairs(GF.ROLES) do
+        f.slots[role]:SetShown(not d.solo)
+        f.role[role]:SetPoint("TOPLEFT", f.body, "TOPLEFT", FIELD_X + (i-1)*44, -roleY)
+    end
+    local noteY = roleY + CHOICE_H + 10
+    f.noteLabel:SetPoint("TOPLEFT", f.body, "TOPLEFT", 0, -noteY - 5)
+    pane.note:SetPoint("TOPLEFT", f.body, "TOPLEFT", FIELD_X, -noteY)
     local later = not d.now
     for _, part in ipairs({ f.whenLabel, f.now, f.later }) do part:SetShown(not d.id) end
     S.setSelected(f.now, not later)
@@ -803,14 +1041,48 @@ local function drawForm(pane)
     f.day.value:SetText(dayName(Time.addDays(ns.now(), d.day)))
     f.hour.value:SetText(("%02d"):format(d.hour))
     f.min.value:SetText(("%02d"):format(d.min))
-    if f.size then f.size.value:SetText(tostring(d.size)) end
+    if f.any then f.any.value:SetText(tostring(d.any)) end
+    if f.load then
+        f.load:SetShown(not d.id and not d.solo)
+        f.clearParty:SetShown(not d.solo and d.party ~= nil)
+        f.self:SetShown(not d.solo and d.party ~= nil)
+        if d.party then
+            f.self:SetText(ns.Store.bare(ns.me()) .. " " .. L["(you)"] .. "   " .. (d.role and S.roleText(d.role) or L["Choose role"]))
+        end
+        for i, row in ipairs(f.members) do
+            local m = d.party and d.party[i]
+            row:SetShown(not d.solo and m ~= nil)
+            if m then row.label:SetText(m.name .. "   " .. (m.role and S.roleText(m.role) or L["Choose role"])) end
+        end
+    end
     for _, role in ipairs(GF.ROLES) do
         f.slots[role].value:SetText(tostring(d.slots[role]))
-        f.role[role]:SetShown(not d.id)
+        f.role[role]:SetShown(not d.id or d.solo == true)
         S.setSelected(f.role[role], d.role == role)
     end
-    f.roleLabel:SetShown(not d.id)
-    f.save:SetEnabled(ticked > 0)
+    f.roleLabel:SetShown(not d.id or d.solo == true)
+    f.back:SetShown(d.id ~= nil)
+    if d.solo then
+        local ready = ticked > 0 and d.role ~= nil and not pane.pending
+        f.save:SetEnabled(ready)
+        f.post:SetEnabled(ready)
+        if not pane.statusText then
+            if not d.role then pane.status:SetText(dim(L["Choose role"]))
+            elseif ticked == 0 then pane.status:SetText(dim(L[GF.TEXT.NO_ACTS])) end
+        end
+        return
+    end
+    local n = wanted(d)
+    local total = n + (d.joined or (d.role and 1 or 0)) + (d.party and #d.party or 0)
+    local incomplete = d.party and not d.role
+    for _, m in ipairs(d.party or {}) do if not m.role then incomplete = true end end
+    local ready = not incomplete and ticked > 0 and (n > 0 or d.id ~= nil) and total > 0 and total <= ns.Config.finderLimits.size and not pane.pending
+    f.save:SetEnabled(ready)
+    f.post:SetEnabled(ready and n > 0)
+    if ticked > 0 and not pane.statusText then
+        if n == 0 and not d.id then pane.status:SetText(dim(L["Choose at least one open slot."]))
+        elseif total > ns.Config.finderLimits.size then pane.status:SetText(dim(L[GF.TEXT.FULL])) end
+    end
 end
 
 -- ---------------------------------------------------------------------
@@ -818,12 +1090,14 @@ end
 -- ---------------------------------------------------------------------
 
 local function build(pane)
-    pane.new = S.button(pane, L["New listing"], 150, 24, "primary")
-    pane.new:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, 0)
-    pane.new:SetScript("OnClick", function() pane.openForm() end)
+    pane.groupsTitle = S.heading(pane, L["LFG / LFM"], 15)
+    pane.groupsTitle:SetPoint("TOPLEFT", pane, "TOPLEFT", 4, -4)
+    pane.settings = S.button(pane, L["New listing"], 150, 24)
+    pane.settings:SetPoint("TOPRIGHT", pane, "TOPRIGHT", 0, 0)
+    pane.settings:SetScript("OnClick", function() pane.openForm() end)
     pane.status = S.text(pane, "", true)
-    pane.status:SetPoint("LEFT", pane.new, "RIGHT", 10, 0)
-    pane.status:SetPoint("RIGHT", pane, "RIGHT", -4, 0)
+    pane.status:SetPoint("TOPLEFT", pane, "TOPLEFT", 165, -5)
+    pane.status:SetPoint("RIGHT", pane.settings, "LEFT", -8, 0)
     pane.status:SetJustifyH("RIGHT")
     pane.status:SetWordWrap(false)
 
@@ -843,7 +1117,7 @@ local function build(pane)
         S.scrollTo(self, S.scrollOffset(self) - (tonumber(delta) or 0) * S.SCROLL_STEP)
     end)
     cards.pool, cards.days = {}, {}
-    cards.empty = S.text(cards.child, L["No groups listed yet. List the first one!"], true, "GameFontHighlight")
+    cards.empty = S.text(cards.child, L["No listings yet."], true, "GameFontHighlight")
     cards.empty:SetPoint("TOPLEFT", cards.child, "TOPLEFT", 6, -8)
     cards.empty:SetPoint("RIGHT", cards.child, "RIGHT", -6, 0)
     pane.cards = cards
@@ -857,37 +1131,43 @@ local function build(pane)
     buildForm(pane)
 end
 
-local function drawList(pane, why)
-    local listings = GF.listings(pane.section)
-    local selected
-    for _, v in ipairs(listings) do
-        if v.id == pane.selected then selected = v end
-    end
-    if not selected then pane.selected = nil end
-    drawCards(pane, listings)
-    drawDetail(pane, selected, why)
-end
-
 refresh = function(pane)
     local why = GF.block()
     local reading = not ns.myGuild() or why == GF.TEXT.READING
-    local editing = not reading and pane.draft ~= nil
     pane.message:SetShown(reading)
     pane.message:SetText(not ns.myGuild() and L["You're not in a guild."] or L[GF.TEXT.READING])
-    pane.new:SetShown(not reading)
+    pane.groupsTitle:SetShown(not reading)
     pane.status:SetShown(not reading)
-    pane.form:SetShown(editing)
     pane.cards:SetShown(not reading)
-    pane.detail:SetShown(not reading and not editing)
     if reading then
         pane.cards.bar:Hide()
+        pane.settings:Hide()
+        pane.form:Hide()
+        pane.detail:Hide()
         return
     end
 
-    pane.new:SetEnabled(why == nil and not pane.draft)
+    local listings = GF.listings(pane.section)
+    local selected
+    for _, v in ipairs(listings) do
+        if v.id == pane.selected then selected = v; break end
+    end
+    if not selected then
+        pane.selected = nil
+        if not pane.draft or pane.draft.id then
+            pane.restoreForm()
+        end
+    end
+    local form = pane.draft ~= nil
+    if not form then
+        pane.settings.label:SetText(pane.drafts[false] and L["Resume draft"] or L["New listing"])
+    end
+    pane.settings:SetShown(not form)
+    pane.form:SetShown(form)
+    pane.detail:SetShown(not form)
     pane.status:SetText(pane.statusText or (why and dim(L[why]) or ""))
-    drawList(pane, why)
-    if editing then drawForm(pane) end
+    drawCards(pane, listings)
+    if form then drawForm(pane) else drawDetail(pane, selected, why) end
 end
 
 -- ---------------------------------------------------------------------

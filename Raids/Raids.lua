@@ -83,6 +83,42 @@ local function storedType(e)
     -- Anywhere in the note: 1.12.0 appends its lock marks after the tag.
     return e.raidType or (e.note or ""):match("#RT:([BHO])")
 end
+-- A missing roster level may still be available for a visible unit.
+-- Require a matching GUID, never resolve a name through the linked main.
+function Raids.raidLevel(m)
+    if not m then return nil end
+    local level = tonumber(m.level)
+    if level and level > 0 then return level end
+    if m.guid and UnitTokenFromGUID and UnitGUID and UnitLevel then
+        local unit = UnitTokenFromGUID(m.guid)
+        if ns.usable(unit) and unit then
+            local guid = UnitGUID(unit)
+            if ns.usable(guid) and guid == m.guid then
+                local value = UnitLevel(unit)
+                level = ns.usable(value) and tonumber(value)
+                if level and level > 0 then return level end
+            end
+        end
+    end
+end
+
+-- Explicit type only. typeOf also infers types from free-form titles.
+function Raids.requires60(e)
+    local code = storedType(e)
+    return code == "B" or code == "H" or code == "O"
+end
+
+function Raids.levelError(e, name)
+    if not Raids.requires60(e) then return end
+    local level = Raids.raidLevel(ns.Store.member(name))
+    if not level then
+        return ("%s: brak danych o poziomie. Wymagany poziom 60. Odswiez liste gildii."):format(ns.shortName(name))
+    end
+    if level ~= 60 then
+        return ("%s ma poziom %d. Na ten rajd wymagany jest poziom 60."):format(ns.shortName(name), level)
+    end
+end
+
 local function plainNote(note)
     return (note or ""):gsub("%s*#RT:[BHO]","")
 end
@@ -1182,6 +1218,12 @@ function Raids.signUp(id, def, cb)
         bring = full
     end
 
+    -- "n" also means reserve. Only a real withdrawal is exempt.
+    if not (def.withdraw and status == "n" and def.note == WITHDRAW_MARK) then
+        local reason = Raids.levelError(e, bring)
+        if reason then return fail(cb, reason) end
+    end
+
     local note = def.note
     if note == nil then
         note = held and held.note or ""
@@ -1244,13 +1286,27 @@ end
 -- The lineup
 -- ---------------------------------------------------------------------
 
+-- Planner writes may add multiple players. Fold their signups once.
+function Raids.checkAddedLevels(e, added)
+    if not Raids.requires60(e) then return end
+    local records = {}
+    ns.Config.each("N", function(_, n) records[#records + 1] = n end, e.id)
+    local byPlayer = signupsByPlayer(records)
+    for k, name in pairs(added) do
+        local entry = byPlayer[k]
+        local signup = entry and entry.item
+        local reason = Raids.levelError(e, signup and (signup.bring or signup.char) or name)
+        if reason then return reason end
+    end
+end
+
 --- The lane a player holds now, all of their places folded (nil: none).
-local function laneOf(id, player, clearing)
+local function laneOf(id, player, needSignup)
     local signups, places = partsOf(id)
-    local k=bare(player)
-    local p = placesByPlayer(places[id])[k]
-    local signup=clearing and signupsByPlayer(signups[id])[k]
-    return p and p.item.lane or nil, signup and signup.item.t
+    local k=ns.Realms.key(player)
+    local p = placesByPlayer(places[id])[bare(player)]
+    local signup=needSignup and signupsByPlayer(signups[id])[k]
+    return p and p.item.lane or nil, signup and signup.item
 end
 
 --- Place a player in event id's lineup: lane "c" (Confirmed), "b"
@@ -1288,12 +1344,18 @@ function Raids.setLane(id, player, lane, cb)
     end
     local who = ns.Alts.playerOf(m.name)
 
+    local checkLevel = lane == "c" and Raids.requires60(e)
+    local now, signup = laneOf(id, who, lane=="-" or checkLevel)
+    local signupT = lane=="-" and signup and signup.t or nil
+    if checkLevel then
+        local reason = Raids.levelError(e, signup and (signup.bring or signup.char) or m.name)
+        if reason then return fail(cb, reason) end
+    end
     if lane=="c" then
         local conflict=Raids.otherGroup(e,who)
         if conflict then return fail(cb,conflict) end
     end
     -- Already there (or never placed, and going back to signed up).
-    local now, signupT = laneOf(id, who, lane=="-")
     if now == lane and lane ~= "-" then
         cb(true)
 
@@ -1352,7 +1414,7 @@ function Raids.confirmAll(id, withLate, cb)
     local other=Raids.otherGroups(ev)
     for _, s in ipairs(candidates) do
         if confirmed >= capacity then break end
-        local conflict=Raids.otherGroup(ev,s.player,other)
+        local conflict=Raids.levelError(ev, s.bring or s.char or s.player) or Raids.otherGroup(ev,s.player,other)
         if conflict then return fail(cb,conflict) end
         confirmed = confirmed + 1
         list[#list + 1] = { Config.musterKey(id, s.player), { lane = "c", at = ev.at } }
