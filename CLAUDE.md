@@ -99,8 +99,8 @@ command is unfamiliar, ask instead of guessing.
 - The addon is shown in Polish without diacritics (the Forever client's fonts
   lack them). Visible text goes through `L["English key"]` with the Polish in
   `Locales/pl/Polski.lua`; don't hard-code display strings. A key already in
-  `Polski.lua` keeps its Polish: if you need different text, pick another key. Adding a language is
-  described in the header of `Locales/Locale.lua`.
+  `Polski.lua` keeps its Polish: if you need different text, pick another
+  key. Adding a language is described in the header of `Locales/Locale.lua`.
 - No changelog files in the repo. Releases are git tags `vX.Y.Z` (matching
   `## Version:` in `Innominate.toc`); the annotated tag message is the
   changelog, and `.github/workflows/release.yml` builds the ZIP bundle and the
@@ -119,7 +119,9 @@ command is unfamiliar, ask instead of guessing.
   below, and commit it as one commit. Its `## Version:` is theirs; keep it.
 - Players install from CurseForge (another developer uploads there), not
   from our GitHub tags: compatibility with "older clients" means the
-  version on CurseForge (check it), not every tag we made.
+  version on CurseForge (check it), not every tag we made. The project is
+  "Innominate Zakon" (curseforge.com/wow/addons/innominate-zakon); the
+  `/wow/addons/innominate` page is a different, unused project.
 - The latest release is v1.13.4. The next release bumps `## Version:` in
   `Innominate.toc`; its notes cover the changes since the previous tag.
 - Code lives in feature folders (`Core/`, `UI/`, `Data/`, `Raids/`,
