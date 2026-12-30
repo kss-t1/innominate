@@ -479,8 +479,8 @@ local function characterRows(e, ctx)
     }
 
     local gear=ns.GS.get(e.name)
-    rows[#rows+1]={cells={"GearScore",gear and ("GS "..gear.score.."  /  ilvl "..gear.ilvl.."  /  "..(ns.GearProfiles.names[gear.profile] or "-")) or "Brak danych",
-        e.here and "Aktualizuj GS dla tej postaci" or "Zaloguj sie na te postac, aby zaktualizowac GS"},
+    rows[#rows+1]={cells={"GearScore",gear and ("GS "..gear.score.."  /  ilvl "..gear.ilvl.."  /  "..(gear.profile and ns.GearProfiles.name(gear.profile) or "-")) or L["No data"],
+        e.here and L["Update GS for this character"] or L["Log in on this character to update GS"]},
         tooltip=function(tip) ns.GS.tooltip(tip,e.name) end}
     local link = linkText(e, ctx.hereName)
     if link ~= "" then
@@ -496,14 +496,14 @@ local function characterRows(e, ctx)
             local right
             local localOnly=not prof.scanned and localScans and localScans[prof.prof]
             if localOnly then
-                right="Receptury zapisane lokalnie"
+                right=L["Recipes saved locally"]
             elseif not prof.scanned and ns.RecipeData and ns.RecipeData.professions[prof.prof] then
                 local name=L[prof.name]
                 if e.here then
                     ctx.missing[#ctx.missing+1]=name
-                    right=S.hex.gold..(ctx.active and ("Otworz teraz okno "..name) or "Kliknij Wczytanie profesji i otworz "..name).."|r"
+                    right=S.hex.gold..(ctx.active and L["Open the %s window now"]:format(name) or L["Click Load professions and open %s"]:format(name)).."|r"
                 else
-                    right=S.hex.dim.."Zaloguj sie na te postac i otworz "..name.." po wlaczeniu skanu.|r"
+                    right=S.hex.dim..L["Log in on this character and open %s once the scan is on."]:format(name).."|r"
                     ctx.other=ctx.other+1
                 end
             else
@@ -515,7 +515,7 @@ local function characterRows(e, ctx)
                     tip:AddLine(L[prof.name], 1, 1, 1)
                     addLine(tip, prof.max and L["Skill %d of %d."]:format(prof.skill, prof.max) or ("Skill: " .. prof.skill .. " (max: ?)"), S.colour.text)
                     if localOnly then
-                        addLine(tip,"Receptury zapisane lokalnie.",S.colour.dim)
+                        addLine(tip,L["Recipes saved locally."],S.colour.dim)
                     elseif not prof.scanned and ns.RecipeData and ns.RecipeData.professions[prof.prof] then
                         addLine(tip, L["Not scanned yet: open this profession's window on %s and its recipes are shared with the guild."]
                             :format(ns.shortName(e.name)), S.colour.text, true)
@@ -629,12 +629,12 @@ local function drawMine(pane, list)
     local parts = { #list == 1 and L["1 character"] or L["%d characters"]:format(#list) }
     if #ctx.missing>0 then
         parts[#parts+1]=(ctx.active and S.hex.gold or ns.C.warn)
-            ..(ctx.active and "Skan aktywny - otworz okno: " or "Brak skanu receptur: ")
+            ..(ctx.active and L["Scan on - open the window: "] or L["Recipes not scanned: "])
             ..table.concat(ctx.missing,", ").."|r"
     elseif ctx.active then
-        parts[#parts+1]=S.hex.gold.."Skan aktywny - otworz okno profesji, aby odswiezyc receptury.|r"
+        parts[#parts+1]=S.hex.gold..L["Scan on - open a profession window to refresh its recipes."].."|r"
     end
-    if ctx.other>0 then parts[#parts+1]="Na innych postaciach do skanu: "..ctx.other end
+    if ctx.other>0 then parts[#parts+1]=L["To scan on other characters: %d"]:format(ctx.other) end
     pane.summary:SetText(table.concat(parts, "  ·  "))
     pane.summary:Show()
 
@@ -718,7 +718,7 @@ local function build(pane)
             T.refresh(pane)
         end
     end)
-    pane.updateGS=S.button(pane,"Aktualizuj GS",148,25)
+    pane.updateGS=S.button(pane,L["Update GS"],148,25)
     pane.updateGS:SetPoint("LEFT",pane.loadProfessions,"RIGHT",10,0)
     pane.updateGS:SetFrameLevel(pane:GetFrameLevel()+10)
     pane.updateGS:SetScript("OnClick",function()

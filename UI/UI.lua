@@ -2215,7 +2215,7 @@ local function help()
     print("  /innominate builder       Planer rajdow")
     print("  /innominate export        Eksport grup rajdowych na strone")
     print("  /innominate softres       SoftRes")
-    print("  /innominate loot          Podzial lupow | test: /inno loot test")
+    print("  /innominate loot          " .. L["Loot distribution | test: /inno loot test"])
     print("  /innominate gs            GearScore")
 end
 

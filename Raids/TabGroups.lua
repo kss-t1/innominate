@@ -277,7 +277,7 @@ local function memberTooltip(m, ordered)
         if offRole then tip:AddLine("Off spec: "..S.roleText(offRole),1,1,1) end
         if m.raidLeader then tip:AddLine("Raid Leader",1,0.3,0.3) end
         if m.snapshot and m.snapshot.gsSpec then
-            tip:AddLine("Przy zapisie: "..ns.GearProfiles.names[m.snapshot.gsSpec],1,.83,.4)
+            tip:AddLine(L["At signup: %s"]:format(ns.GearProfiles.name(m.snapshot.gsSpec)),1,.83,.4)
             ns.GS.signupTip(tip,m.snapshot)
         elseif ns.GS and ns.GS.tooltip then ns.GS.tooltip(tip, m.name) end
         tip:AddLine("Frekwencja (90 dni, zatwierdzone rajdy): " ..
@@ -354,7 +354,7 @@ local function memberRow(m, me, ordered, position)
     local role = displayRole(m)
     local offRole = m.raidOffRole
     local name = ns.UI.classColoured(m.name, m.class)
-    if m.snapshot and m.snapshot.gsSpec then name=name.."  |cffe4c46b"..ns.GearProfiles.names[m.snapshot.gsSpec].."|r" end
+    if m.snapshot and m.snapshot.gsSpec then name=name.."  |cffe4c46b"..ns.GearProfiles.name(m.snapshot.gsSpec).."|r" end
     if m.raidLeader then name = name .. " |cffff5555[Raid Leader]|r" end
     if isMe then
         name = name .. S.hex.dim .. " " .. L["(you)"] .. "|r"
@@ -426,7 +426,7 @@ local function headerRow(g, members, mine, canBuild, known, action)
         -- The title spans the icon, name, level and role columns (the list
         -- runs a cell over the nil cells after it); the counts sit on the
         -- right.
-        cells    = { title, nil, action and "" or nil, nil, "Ranga", "GS", "Frek. %", countsText(members, g.size, known) },
+        cells    = { title, nil, action and "" or nil, nil, L["Rank"], "GS", L["Att. %"], countsText(members, g.size, known) },
         selected = mine,
         noMark   = true,
         -- Explicit header fill replaces the globally-bright header band.
@@ -442,7 +442,7 @@ local function headerRow(g, members, mine, canBuild, known, action)
 
             if button == "RightButton" then
                 ns.UI.actionMenu(rowFrame, (g.displayTitle or ns.EventGroups.displayName(g.name)), {
-                    { label = "Zapros tylko te grupe", disabled = not action, onClick = action },
+                    { label = L["Invite only this group"], disabled = not action, onClick = action },
                     { label = L["Open in Raid Builder"], onClick = open },
                 })
             else
@@ -515,7 +515,7 @@ local function paintGroupCards(pane, blocks, rowCount)
         card.outline:SetFrameLevel(container:GetFrameLevel() + 4)
         if block.action then
             if not card.invite then
-                card.invite = S.button(card, "Zapros", 78, rowH-3)
+                card.invite = S.button(card, L["Invite"], 78, rowH-3)
                 card.invite:SetPoint("TOPLEFT", card, "TOPLEFT", 293, -2)
             end
             card.invite:SetFrameLevel(container:GetFrameLevel()+6)

@@ -3,6 +3,7 @@
 -- so no extra protocol kind and no unauthorized writes of other players.
 -- An entry is an expressed preference, NEVER an automatic loot transfer.
 local _, ns = ...
+local L = ns.L
 local SR = {}
 ns.SoftRes = SR
 local MAX_NOTE = 60
@@ -88,7 +89,7 @@ function SR.status(id, player)
     if ev.cancelled then return "unavailable", "anulowany rajd" end
     local f = ns.Config.item(ns.Config.finalKey(id))
     if f and f.final then return "unavailable", "rajd juz zatwierdzony" end
-    if SR.manualLock(id) then return "locked", "blokada Opiekuna lub Rady" end
+    if SR.manualLock(id) then return "locked", L["locked by the Opiekun or Rada"] end
     if SR.isLocked(ev) then
         return "locked", "raid sie rozpoczal"
     end
@@ -97,8 +98,8 @@ function SR.status(id, player)
     if assigned.reserve then return "unavailable", "jestes na rezerwie" end
     if not player or ns.Realms.same(player,ns.me()) then
         local signup=ev.mine and ev.mine.signup
-        if not signup or not signup.gsSpec then return "unavailable","uzupelnij specjalizacje i GS w zapisach na rajd" end
-        if not ns.Realms.same(signup.char,ns.me()) then return "unavailable","zaloguj sie na "..ns.shortName(signup.char) end
+        if not signup or not signup.gsSpec then return "unavailable",L["add your specialization and GS in the raid signup"] end
+        if not ns.Realms.same(signup.char,ns.me()) then return "unavailable",L["log in on %s"]:format(ns.shortName(signup.char)) end
     end
     return "open", nil, assigned
 end
@@ -110,10 +111,10 @@ end
 
 function SR.setLocked(id, wanted, cb)
     cb=cb or function() end
-    if not SR.canManageLock() then return cb(false,"Rezerwacje moze zablokowac Opiekun lub czlonek Rady z uprawnieniami rajdowymi.") end
+    if not SR.canManageLock() then return cb(false,L["Reservations can be locked by the Opiekun or a Rada member with raid rights."]) end
     local e=ns.Raids.event(id)
     if not e or e.cancelled then return cb(false,"Rajd nie istnieje.") end
-    if not SR.canToggle(e) then return cb(false,"Rajd zakonczony lub zatwierdzony.") end
+    if not SR.canToggle(e) then return cb(false,L["The raid has ended or been approved."]) end
     if not ns.Config.compared() then return cb(false,"Brak synchronizacji danych gildii.") end
     return ns.Raids.edit(id,{srLock=not not wanted},cb)
 end
@@ -162,10 +163,10 @@ function SR.save(id,first,second,cb)
     local allowed, reason = SR.canReserve(id, ns.me())
     if not allowed then
         return cb(false, reason == "raid sie rozpoczal" and "Rezerwacje dla tego rajdu zostaly zablokowane."
-            or reason == "blokada Opiekuna lub Rady" and "Rezerwacje zablokowane przez Opiekuna lub Rade."
+            or reason == L["locked by the Opiekun or Rada"] and L["Reservations locked by the Opiekun or Rada."]
             or reason == "nie ma Ciebie w grupie" and "Nie mozesz rezerwowac lupu, bo nie ma Ciebie w tej grupie rajdowej."
             or reason == "jestes na rezerwie" and "Nie mozesz rezerwowac lupu z grupy rezerwowej."
-            or reason or "Rezerwacje dla tego rajdu sa niedostepne.")
+            or reason or L["Reservations for this raid are unavailable."])
     end
     if not ns.Config.compared() then return cb(false,"Czekam na synchronizacje gildii.") end
     local x=(first=="" or first==nil) and 0 or SR.itemID(first)
@@ -174,8 +175,8 @@ function SR.save(id,first,second,cb)
     for _,item in ipairs({x,y}) do
         if item>0 then
             local quality=SR.quality(item)
-            if quality==5 then return cb(false,"Przedmiotow legendarnych nie mozna rezerwowac. Decyduje frekwencja z 90 dni.") end
-            if quality==nil then return cb(false,"Brak danych o jakosci #"..item..". Otworz link do przedmiotu i ponow zapis.") end
+            if quality==5 then return cb(false,L["Legendary items cannot be reserved. 90-day attendance decides."]) end
+            if quality==nil then return cb(false,L["No quality data for #%s. Open the item link and save again."]:format(item)) end
         end
     end
     if x~=0 and x==y then return cb(false,"Wybierz dwa rozne przedmioty.") end
@@ -198,7 +199,7 @@ local function priority(m)
 end
 function SR.priority(name)
     local m=ns.Store.member(name)
-    return priority(m), (m and ns.Store.isGM(name)) and "Opiekun" or (m and m.rankName or "Inna ranga")
+    return priority(m), (m and ns.Store.isGM(name)) and "Opiekun" or (m and m.rankName or L["Other rank"])
 end
 function SR.reservations(id,ev,groups)
     local out={}

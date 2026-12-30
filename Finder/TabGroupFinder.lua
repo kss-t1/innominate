@@ -534,7 +534,7 @@ local function playerMenu(anchor, pane, v, player)
 end
 
 local function playerRows(pane, v)
-    local rows = { { header = true, cells = { "", L["Player"], "LVL", L["Rank"], "GS", "Status" } } }
+    local rows = { { header = true, cells = { "", L["Player"], "LVL", L["Rank"], "GS", L["Status"] } } }
     local me = ns.me()
     local missing = dim("-")
     -- Only the visible listing. Reuse the guild roster and character GS cache.

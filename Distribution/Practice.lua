@@ -1,8 +1,9 @@
 -- Standalone fixtures, never sent to other clients. No access to game loot or saved settings.
 local _,ns=...
+local L=ns.L
 local D=ns.Distribution
 function D.practice()
-    local s={test=true,host=true,title="Barrow Deeps   /   Grupa BD-1",boss="Straznik Krypty",
+    local s={test=true,host=true,title="Barrow Deeps   /   "..L["Group BD-1"],boss=L["Crypt Warden"],
         index=1,me=1,players={},items={},choices={},view="player"}
     local sample={
         {"Ama Lwieserca","DRUID","D","Zdobywca",2},
@@ -21,17 +22,17 @@ function D.practice()
     local function drop(name,info,icon,sr,a)
         s.items[#s.items+1]={name=name,info=info,icon="Interface\\Icons\\"..icon,sr=sr,armor=a,rolls={}}
     end
-    drop("|cffc078ffSzpon Straznika|r","Pierscien   •   +18 Zrecznosci","INV_Jewelry_Ring_15",{[1]=true,[2]=true})
-    drop("|cffc078ffNaramienniki Krypty|r","Plyta   •   +20 Wytrzymalosci","INV_Shoulder_14",{[3]=true},4)
-    drop("|cff559effCalun Glebin|r","Plecy   •   +15 Zrecznosci","INV_Misc_Cape_18",{})
-    drop("|cffc078ffBerlo Zmierzchu|r","Bron glowna   •   +24 Intelektu","INV_Staff_13",{[6]=true})
+    drop("|cffc078ff"..L["Warden's Talon"].."|r",L["Ring   •   +18 Agility"],"INV_Jewelry_Ring_15",{[1]=true,[2]=true})
+    drop("|cffc078ff"..L["Crypt Pauldrons"].."|r",L["Plate   •   +20 Stamina"],"INV_Shoulder_14",{[3]=true},4)
+    drop("|cff559eff"..L["Shroud of the Depths"].."|r",L["Back   •   +15 Agility"],"INV_Misc_Cape_18",{})
+    drop("|cffc078ff"..L["Dusk Scepter"].."|r",L["Main hand   •   +24 Intellect"],"INV_Staff_13",{[6]=true})
     return s
 end
 
 function D.practiceWeapons()
     local s=D.practice()
-    s.title="Test priorytetow"
-    s.boss="Bron i pancerz"
+    s.title=L["Priority test"]
+    s.boss=L["Weapons and armor"]
     s.weapons=true
     s.players={
         {index=1,name="Ama Lwieserca",class="DRUID",role="D",rank="Towarzysz",build="Feral"},
@@ -42,16 +43,16 @@ function D.practiceWeapons()
         {index=6,name="Mirwen",class="PRIEST",role="H",rank="Bezimienny",answer="PPPN"},
         {index=7,name="Ogniu",class="MAGE",role="D",rank="Czeladnik",answer="PPPN"}}
     s.items={
-        {name="Luk zwiadowcy",weapon=2,info="Luk • DPS dystansowy",icon=132222,sr={[3]=true},rolls={}},
-        {name="Glewia lowcy",weapon=6,info="Polearm • +25 Agility",icon=135128,sr={},rolls={}},
-        {name="Rekawice tropiciela",armor=2,info="Leather • +16 Agility",icon=132939,sr={[4]=true},rolls={}},
-        {name="Pierscien uzdrowiciela",profile=2,info="Leczenie +45 • obrazenia +12",icon=133345,sr={},rolls={}}}
+        {name=L["Scout's Bow"],weapon=2,info=L["Bow • ranged DPS"],icon=132222,sr={[3]=true},rolls={}},
+        {name=L["Hunter's Glaive"],weapon=6,info="Polearm • +25 Agility",icon=135128,sr={},rolls={}},
+        {name=L["Tracker's Gloves"],armor=2,info="Leather • +16 Agility",icon=132939,sr={[4]=true},rolls={}},
+        {name=L["Healer's Ring"],profile=2,info=L["Healing +45 • damage +12"],icon=133345,sr={},rolls={}}}
     return s
 end
 
 function D.practiceReward()
     local s=D.practice()
-    s.reward,s.leader,s.title,s.boss,s.first,s.elite=true,2,"Test RL i legendy","RL • Nira",true,true
+    s.reward,s.leader,s.title,s.boss,s.first,s.elite=true,2,L["RL and legendary test"],"RL • Nira",true,true
     s.players={}
     for i,r in ipairs({"Opiekun","Rada","Rada","Rada","Rada","Pogromca","Bezimienny"}) do
         s.players[i]={index=i,name=({"Ama","Nira","Fudi","Ogniu","Elarion","Torwin","Mirwen"})[i],
@@ -59,15 +60,15 @@ function D.practiceReward()
         if i>1 then s.players[i].answer="SSNN" end
     end
     for i,it in ipairs(s.items) do
-        it.info="Pierscien • symulacja"
+        it.info=L["Ring • simulation"]
         it.icon=s.items[1].icon
         it.armor=nil
         it.sr={}
         if i<3 then
-            it.name="|cffc078ffRezerwacja "..i.."|r"
+            it.name="|cffc078ff"..L["Reservation %d"]:format(i).."|r"
             for k=1,#s.players do it.sr[k]=true end
-        elseif i==3 then it.name="|cffc078ffZwykly Need|r"
-        else it.name="|cffff922dLegenda Zakonu|r";it.legendary=true end
+        elseif i==3 then it.name="|cffc078ff"..L["Regular Need"].."|r"
+        else it.name="|cffff922d"..L["Legend of the Order"].."|r";it.legendary=true end
     end
     return s
 end

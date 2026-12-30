@@ -51,7 +51,9 @@ function D.guild(p,active,elite)
     if k=="bezimienny" then return 3 end
     return p.manualRank
 end
-D.profiles={"Ogolne","Leczenie","Tank","Fizyczne","Magia","Szkola / efekt"}
+D.profiles={ns.Lkey("General"),ns.Lkey("Healing"),"Tank",ns.Lkey("Physical"),ns.Lkey("Magic"),ns.Lkey("School / effect")}
+D.REVIEW=ns.Lkey("Fill in the ? fields • click a player's rank or fit")
+D.NO_ATTENDANCE=ns.Lkey("No 90-day attendance. Check the approved raids. Award on hold.")
 function D.rangedSecondary(it,p)
     local w=it.weapon
     return p.class=="HUNTER" and p.build=="Survival" and (w==2 or w==3 or w==18)
@@ -96,7 +98,7 @@ function D.item(id)
         sub,equip,icon,category,kind=detail or sub,slot or equip,tex or icon,cat or category,subID or kind
     end
     local color=({[2]="1eff00",[3]="559eff",[4]="c078ff",[5]="ff922d"})[q] or "eeeeee"
-    return {id=id,legendary=q==5,name="|cff"..color..(name or ("Przedmiot #"..id)).."|r",link=link,
+    return {id=id,legendary=q==5,name="|cff"..color..(name or ns.L["Item #%d"]:format(id)).."|r",link=link,
         icon=icon or 134400,info=(sub or typ or "")..(level and ("   •   ilvl "..level) or ""),
         weapon=category==2 and kind or nil,shield=category==4 and kind==6,
         armor=category==4 and slots[equip] and kind and kind>=1 and kind<=4 and kind or nil}
@@ -146,22 +148,22 @@ function D.standings(s,i)
         return a.p.name<b.p.name
     end)
     local contenders={}
-    if not s.closed then return list,nil,contenders,"Trwaja wybory" end
-    if missing then return list,nil,contenders,"Brak frekwencji z 90 dni. Sprawdz zatwierdzone rajdy. Przydzial wstrzymany." end
-    if review and list[1] and list[1].rank~=0 then return list,nil,contenders,"Uzupelnij pola ? • kliknij range lub dopasowanie gracza" end
-    if not list[1] or list[1].fit==3 then return list,nil,contenders,"Brak chetnych" end
-    if (not s.test or s.weapons or s.reward) and not it.checked then return list,nil,contenders,it.legendary and "Sprawdz frekwencje z 90 dni i zatwierdz priorytety." or "Sprawdz przeznaczenie, specjalizacje i rangi. Zatwierdz priorytety." end
+    if not s.closed then return list,nil,contenders,ns.L["Choosing in progress"] end
+    if missing then return list,nil,contenders,ns.L[D.NO_ATTENDANCE] end
+    if review and list[1] and list[1].rank~=0 then return list,nil,contenders,ns.L[D.REVIEW] end
+    if not list[1] or list[1].fit==3 then return list,nil,contenders,ns.L["No claimants"] end
+    if (not s.test or s.weapons or s.reward) and not it.checked then return list,nil,contenders,it.legendary and ns.L["Check 90-day attendance and approve priorities."] or ns.L["Check use, specializations and ranks. Approve priorities."] end
     for _,r in ipairs(list) do
         if r.rank==list[1].rank and (not it.pool or it.pool[r.p.index]) then contenders[#contenders+1]=r end
     end
-    if #contenders==1 then return list,contenders[1].p,contenders,it.legendary and "Frekwencja z 90 dni" or list[1].rank==0 and "SoftRes prowadzacego" or "Pierwszenstwo wedlug zasad lupu" end
+    if #contenders==1 then return list,contenders[1].p,contenders,it.legendary and ns.L["90-day attendance"] or list[1].rank==0 and ns.L["Leader's SoftRes"] or ns.L["Priority by the loot rules"] end
     for _,r in ipairs(contenders) do
-        if not r.roll then return list,nil,contenders,it.pool and "Czekam na /roll 1–100" or "Rowny priorytet • rozpocznij roll" end
+        if not r.roll then return list,nil,contenders,it.pool and ns.L["Waiting for /roll 1-100"] or ns.L["Equal priority • start a roll"] end
     end
     local tied={}
     for _,r in ipairs(contenders) do if r.roll==contenders[1].roll then tied[#tied+1]=r end end
-    if #tied>1 then return list,nil,tied,"Remis • ponow roll" end
-    return list,contenders[1] and contenders[1].p,contenders,"Wyzszy roll" 
+    if #tied>1 then return list,nil,tied,ns.L["Tie • roll again"] end
+    return list,contenders[1] and contenders[1].p,contenders,ns.L["Higher roll"]
 end
 function D.record(s,n,value)
     local it=s.rolling and s.items[s.rolling]

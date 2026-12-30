@@ -1448,7 +1448,7 @@ local function drawRaids(pane, state, raids)
     for i, x in ipairs(raids.past) do
         if x.final and (i == 1 or not raids.past[i - 1].final) then
             local count = #raids.past - i + 1
-            rows[#rows + 1] = { header = true, cells = { "ZATWIERDZONE RAJDY (" .. count .. ")" } }
+            rows[#rows + 1] = { header = true, cells = { L["APPROVED RAIDS (%d)"]:format(count) } }
         end
         rows[#rows + 1] = raidRow(x)
     end

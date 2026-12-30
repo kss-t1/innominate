@@ -1013,11 +1013,11 @@ local function finishManual(scan, serial)
         ns.db.professionRefreshAt = ns.db.professionRefreshAt or {}
         ns.db.professionRefreshAt[guid] = clock()
     end
-    ns.print(("%s - liczba zapisanych receptur: %d. %s")
+    ns.print(L["%s - recipes saved: %d. %s"]
         :format(profName(scan.prof) or tostring(scan.prof), scan.count or 0,
         ok and "Synchronizowane sa tylko zmiany." or "Synchronizacja oczekuje na dane gildii."), ns.C.ok)
     if not autoSession then
-        ns.print("Czas na kolejne okno profesji: "..math.ceil(manualUntil-GetTime()).." s.")
+        ns.print(L["Time left to open another profession window: %d s."]:format(math.ceil(manualUntil-GetTime())))
     end
 end
 

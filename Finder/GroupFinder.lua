@@ -298,7 +298,7 @@ function GF.announceGuild(message)
         return false, ("Poczekaj %d s przed kolejnym ogloszeniem."):format(math.ceil(30-(now-last)))
     end
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if type(send) ~= "function" then return false,"Czat gildyjny jest niedostepny." end
+    if type(send) ~= "function" then return false,L["Guild chat is unavailable."] end
     local ok, err = pcall(send, message, "GUILD")
     if not ok then return false,"Nie udalo sie wyslac ogloszenia: " .. tostring(err) end
     lastLocal = now

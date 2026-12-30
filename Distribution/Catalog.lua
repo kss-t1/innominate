@@ -51,10 +51,9 @@ local function index()
     end
     return indexed
 end
-local unknown={order=999,name="Poza katalogiem",raid=""}
 function D.sourceFor(id)
     index()
-    return byItem[id] or unknown
+    return byItem[id] or {order=999,name=ns.L["Not in the catalog"],raid=""}
 end
 
 local pending,repaint,queued={}
@@ -80,7 +79,7 @@ function D.catalog(pane)
         pending={}
         w.reset(f)
         w.strip(f,8,8,814,45,.045,.107,.077)
-        w.label(f,20,19,700,"KATALOG REZERWACJI",17)
+        w.label(f,20,19,700,ns.L["RESERVATION CATALOG"],17)
         w.button(f,770,16,38,"X",function() f:Hide() end,true,"danger")
         for i,a in ipairs(raids) do
             w.button(f,18+(i-1)*266,62,260,a.title,function()r=i;b=1;page=1;paint()end,true,r==i and "primary" or nil)
@@ -104,11 +103,11 @@ function D.catalog(pane)
                 end,not it.legendary)
             end
         end
-        w.label(f,19,551,479,"* Czesc dropow niepotwierdzona. SR 1 / SR 2 wstawia ID.")
-        w.label(f,19,576,740,"Zatwierdz przez „Zapisz rezerwacje” przy wybranym wydarzeniu.")
-        w.button(f,510,541,95,"Wstecz",function()page=page-1;paint()end,page>1)
-        w.button(f,613,541,95,"Odswiez",paint)
-        w.button(f,716,541,95,"Dalej",function()page=page+1;paint()end,page*8<#ids)
+        w.label(f,19,551,479,ns.L["* Some drops unconfirmed. SR 1 / SR 2 fills in the ID."])
+        w.label(f,19,576,740,ns.L["Confirm with \"Save reservations\" on the chosen event."])
+        w.button(f,510,541,95,ns.L["Previous"],function()page=page-1;paint()end,page>1)
+        w.button(f,613,541,95,ns.L["Refresh"],paint)
+        w.button(f,716,541,95,ns.L["Next"],function()page=page+1;paint()end,page*8<#ids)
         f:Show()
     end
     repaint=paint

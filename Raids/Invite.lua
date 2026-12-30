@@ -302,12 +302,12 @@ local function invite(names, label, scope)
     end
 
     if #queue > 0 and (scope or queuedScope) then
-        return false, "Trwaja zaproszenia do: " .. queuedFor .. ". Poczekaj na zakonczenie."
+        return false, L["Invites to %s are under way. Wait until they finish."]:format(queuedFor)
     end
     local plan
     if scope then
         plan = teamPlan(scope)
-        if not plan then return false, "Grupa lub uprawnienia zmienily sie. Odswiez liste." end
+        if not plan then return false, L["The group or permissions changed. Refresh the list."] end
     else
         plan = Invite.plan(names)
     end
@@ -394,15 +394,15 @@ function Invite.askTeam(g, eventId)
     local label = g.displayTitle or ns.EventGroups.displayName(g.name)
     if not leads() then ns.print(L[NOT_LEADING], ns.C.warn); return end
     local plan = teamPlan(scope)
-    if not plan then ns.print("Odswiez liste grup.", ns.C.warn); return end
+    if not plan then ns.print(L["Refresh the group list."], ns.C.warn); return end
     if #plan.invite == 0 then
-        ns.print("Brak osob online do zaproszenia: "..label, ns.C.warn)
+        ns.print(L["Nobody online to invite: %s"]:format(label), ns.C.warn)
         return
     end
     scope.targets = {}
     for _,name in ipairs(plan.invite) do scope.targets[name] = true end
-    ns.UI.ask(("Zaprosic tylko osoby z grupy %s?\nDo zaproszenia: %d"):format(label,#plan.invite),
-        "Zapros", function()
+    ns.UI.ask(L["Invite only the members of group %s?\nTo invite: %d"]:format(label,#plan.invite),
+        L["Invite"], function()
             local ok, msg = invite(nil, label, scope)
             ns.print(msg, not ok and ns.C.warn or nil)
         end)

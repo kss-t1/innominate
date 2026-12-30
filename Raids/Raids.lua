@@ -112,10 +112,10 @@ function Raids.levelError(e, name)
     if not Raids.requires60(e) then return end
     local level = Raids.raidLevel(ns.Store.member(name))
     if not level then
-        return ("%s: brak danych o poziomie. Wymagany poziom 60. Odswiez liste gildii."):format(ns.shortName(name))
+        return L["%s: no level data. Level 60 is required. Refresh the guild list."]:format(ns.shortName(name))
     end
     if level ~= 60 then
-        return ("%s ma poziom %d. Na ten rajd wymagany jest poziom 60."):format(ns.shortName(name), level)
+        return L["%s is level %d. This raid requires level 60."]:format(ns.shortName(name), level)
     end
 end
 
@@ -942,7 +942,7 @@ function Raids.edit(id, def, cb, scope)
     end
 
     if def.srLock ~= nil and (scope=="later" or not ns.SoftRes.canToggle(e)) then
-        return fail(cb, "Wybierz jeden aktywny rajd.")
+        return fail(cb, L["Choose one active raid."])
     end
     if def.signupLock ~= nil and (type(def.signupLock) ~= "boolean" or not ns.Store.isGM(ns.me())) then
         return fail(cb, "Tylko GM moze zamykac lub otwierac zapisy.")
@@ -1088,7 +1088,7 @@ function Raids.remove(id, cb, permanent)
             return true
         end
         -- The final may have arrived while the delete dialog was open.
-        return fail(cb, "Nie mozna usunac rajdu z zatwierdzona frekwencja.")
+        return fail(cb, L["A raid with approved attendance cannot be deleted."])
     end
 
     if ns.now() >= e.at and not ns.Store.isGM(ns.me()) then
@@ -1187,12 +1187,12 @@ function Raids.signUp(id, def, cb)
         if reason then return fail(cb, reason) end
         if def.srReplace then
             if not held or not held.gsSpec or held.bring~=me or held.note==WITHDRAW_MARK then
-                return fail(cb,"Najpierw zapisz sie na rajd ta postacia i wybierz specjalizacje.")
+                return fail(cb,L["First sign up for the raid on this character and choose a specialization."])
             end
             local active=Raids.event(id)
             local current=active and active.mine and active.mine.signup
             if not current or not ns.Realms.same(current.char,me) then
-                return fail(cb,"Edytuj SoftRes na postaci zapisanej na rajd.")
+                return fail(cb,L["Edit SoftRes on the character signed up for the raid."])
             end
             status,role,offRole=held.status,held.role,held.offRole
             -- With signups locked only the SR tag may change. Active group
@@ -1201,8 +1201,8 @@ function Raids.signUp(id, def, cb)
             spec,score,level,ench,fit=held.gsSpec,held.gsScore,held.gsLevel,held.gsEnchant,held.gsFit
         else
             spec=def.gsSpec
-            if not ns.GearProfiles.allowed(spec) then return fail(cb,"Wybierz specjalizacje swojej klasy.") end
-            if role~=ns.GearProfiles.role(spec) then return fail(cb,"Rola nie pasuje do specjalizacji.") end
+            if not ns.GearProfiles.allowed(spec) then return fail(cb,L["Choose a specialization of your class."]) end
+            if role~=ns.GearProfiles.role(spec) then return fail(cb,L["The role does not match the specialization."]) end
         end
     end
 

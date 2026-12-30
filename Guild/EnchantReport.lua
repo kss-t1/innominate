@@ -1,9 +1,11 @@
 -- Permanent enhancements only. Snapshot is tied to the same equipment as GS.
 local _,ns=...
+local L=ns.L
 local E={}
 ns.Enchants=E
 local slots={1,2,3,15,5,9,10,7,8,16,17,18}
-local names={"Glowa","Szyja","Ramiona","Plaszcz","Klatka","Nadgarstki","Rekawice","Nogi","Buty","Bron glowna","Druga reka","Dystans"}
+local names={ns.Lkey("Head"),ns.Lkey("Neck"),ns.Lkey("Shoulders"),ns.Lkey("Cloak"),ns.Lkey("Chest"),ns.Lkey("Wrists"),
+    ns.Lkey("Hands"),ns.Lkey("Legs"),ns.Lkey("Feet"),ns.Lkey("Main hand"),ns.Lkey("Off hand"),ns.Lkey("Ranged")}
 -- Pair two 3-bit grades per character. 0 excluded, 1 missing, 2 unknown,
 -- 3 unsuitable, 4 low, 5 suitable, 6 top tier, 7 reserved.
 local alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
@@ -128,26 +130,26 @@ local function summary(s)
             if g==0 then return end
             total=total+1
             local list=categories[g]
-            list[#list+1]=names[j]
+            list[#list+1]=L[names[j]]
         end
         add(a,2*i-1)
         add(b,2*i)
     end
     if total>0 then return total-#categories[1],total,categories end
 end
-local labels={"Brak","Bez oceny","Niedopasowane","Slabe","Poprawne","Maks. dla efektu"}
+local labels={ns.Lkey("Missing"),ns.Lkey("Not rated"),ns.Lkey("Unsuitable"),ns.Lkey("Weak"),ns.Lkey("Suitable"),ns.Lkey("Max for the effect")}
 local colors={"ff6868","b9b9b9","ff9944","ffda55","77baff","70eb84"}
 function E.tooltip(t,s)
     local n,count,rows=summary(s)
     if not n then
-        t:AddLine(s and "Enchanty: brak slotow do oceny" or "Enchanty: brak danych. Ponow zapis lub odczyt GS.",.7,.7,.7,true)
+        t:AddLine(s and L["Enchants: no slots to rate"] or L["Enchants: no data. Sign up again or re-read GS."],.7,.7,.7,true)
         return
     end
-    t:AddLine(("Enchanty: %d/%d  (%d%%)"):format(n,count,math.floor(n*100/count+.5)),1,.85,.4)
+    t:AddLine(L["Enchants: %d/%d  (%d%%)"]:format(n,count,math.floor(n*100/count+.5)),1,.85,.4)
     for _,i in ipairs({1,3,4,2,5,6}) do
         if #rows[i]>0 then
-            t:AddLine(("|cff%s%s (%d)|r  %s"):format(colors[i],labels[i],#rows[i],table.concat(rows[i],", ")),.91,.92,.9,true)
+            t:AddLine(("|cff%s%s (%d)|r  %s"):format(colors[i],L[labels[i]],#rows[i],table.concat(rows[i],", ")),.91,.92,.9,true)
         end
     end
-    t:AddLine("Procent oznacza kompletnosc. Ocena wg profilu GS.",.66,.73,.7,true)
+    t:AddLine(L["The percentage is completeness. Rated by the GS profile."],.66,.73,.7,true)
 end

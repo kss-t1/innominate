@@ -1,5 +1,6 @@
 -- INNOMINATE • guild raid preparation sheet. No inventory reads or network traffic.
 local _,ns=...
+local L=ns.L
 local S=ns.Skin
 local function profiles()
     local physical="Natural Aggression / Natural Precision"
@@ -40,7 +41,7 @@ local function profiles()
     local bm={"Natural Aggression / Distilled Wisdom",mongoose,agi,mageblood,"Juju Might",steak,manaOil,ranged,hunter}
     local rogue={physical,mongoose,agi,bear,strength,steak,"Deadly Poison IV + Instant Poison VI; "..stones,frenzy,"Thistle Tea; Juju Might; Dragonbreath Chili; "..sapper}
     local fire=magic("Elixir of Fire Power",fish,"Wizard Oil; Scroll of Imbue Greater Flame / Frost",caster,sapper.."; "..dynamite)
-    local lock=magic(shadow,fish,"Wizard Oil / Major Firestone lub Major Spellstone (wg Fire/Shadow Brand)",caster,mind.."; "..sapper)
+    local lock=magic(shadow,fish,L["Wizard Oil / Major Firestone or Major Spellstone (by Fire/Shadow Brand)"],caster,mind.."; "..sapper)
     local priest=heal()
     return {
         {"Warrior","c79c6e",{{"Arms","D",arms},{"Fury","D",arms},{"Protection","T",tank(shield.."; "..rage,juju..sapper)}}},
@@ -49,12 +50,12 @@ local function profiles()
             {"Protection","T",{"Supreme Power / of the Titans",arcane,arcLow,holy,"—",fish.." / "..turtle,wizard,spell,sapper.."; Juju Might"}},
             {"Retribution","D",{power,mongoose.." / "..arcane.." / "..holy,agi,bear,strength,"Lobster Stew","Shadow Oil / Brilliant Wizard Oil / "..stones,spell.."; "..frenzy,"Juju Power; ROIDS; "..sapper}}}},
         {"Hunter","abd473",{{"Beast Mastery","D",bm},{"Marksmanship","D",bm},
-            {"Survival","D",{physical.." / Distilled Wisdom (wariant melee)",mongoose,agi,bear,"Juju Might",steak,stones.." na bron wrecz (melee weave)",ranged,hunter}}}},
+            {"Survival","D",{physical.." / Distilled Wisdom "..L["(melee variant)"],mongoose,agi,bear,"Juju Might",steak,stones.." "..L["on the melee weapon (melee weave)"],ranged,hunter}}}},
         {"Rogue","fff569",{{"Assassination","D",rogue},{"Combat","D",rogue},{"Subtlety","D",rogue}}},
         {"Priest","ffffff",{{"Holy","H",priest},{"Discipline","H",priest},{"Shadow","D",magic(shadow,fish,wizard,spell,mind)}}},
         {"Shaman","0070de",{
-            {"Elemental","D",magic(nature,fish,wizard,caster,rune.."; Elixir of Sages / Sages (jesli wskazany w zestawie)")},
-            {"Enhancement","D",{power.." / "..physical,mongoose,agi,bear,strength,"Bat Hachee / "..steak,"Windfury / Rockbiter (wg broni i grupy); stone/oil, jesli kompatybilne",ranged,"Juju Power; ROIDS; Juju Might; "..sapper}},
+            {"Elemental","D",magic(nature,fish,wizard,caster,rune.."; Elixir of Sages / Sages "..L["(if listed in the set)"])},
+            {"Enhancement","D",{power.." / "..physical,mongoose,agi,bear,strength,"Bat Hachee / "..steak,L["Windfury / Rockbiter (by weapon and group); stone/oil, if compatible"],ranged,"Juju Power; ROIDS; Juju Might; "..sapper}},
             {"Restoration","H",heal()}}},
         {"Mage","69ccf0",{{"Arcane","D",magic("Elixir of the Owl",lobster,wizard,caster,rune.."; "..sapper.."; "..dynamite)},{"Fire","D",fire},{"Frost","D",fire}}},
         {"Warlock","9482c9",{{"Affliction","D",lock},{"Demonology","D",lock},{"Destruction","D",lock}}},
@@ -76,9 +77,9 @@ local function build(pane)
         o:ClearAllPoints()
         o:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y)
     end
-    local title=S.heading(pane,"Wymogi na rajd",18)
+    local title=S.heading(pane,L["Raid requirements"],18)
     anchor(title,pane,4,4)
-    local intro=S.text(pane,"Wybierz klase i specjalizacje",true)
+    local intro=S.text(pane,L["Choose a class and specialization"],true)
     intro:SetPoint("TOPRIGHT",pane,"TOPRIGHT",-10,-8)
     local feed=CreateFrame("ScrollFrame",nil,pane)
     local body=CreateFrame("Frame",nil,feed)
@@ -107,7 +108,7 @@ local function build(pane)
     local name=S.heading(body,"",16)
     local divider=S.rule(body)
     local rows={}
-    for i,l in ipairs({"Flask","Eliksiry","Eliksir 1","Eliksir 2","Jedzenie","Olej / kamien / imbue","Mikstury","Dodatkowo"}) do
+    for i,l in ipairs({"Flask",L["Elixirs"],L["Elixir 1"],L["Elixir 2"],L["Food"],L["Oil / stone / imbue"],L["Potions"],L["Extras"]}) do
         local bg=body:CreateTexture(nil,"BACKGROUND")
         bg:SetColorTexture(.12,.26,.19,i==2 and .55 or i%2==0 and .28 or .14)
         rows[i]={bg=bg,label=l,left=text(),a=text(),b=text()}
@@ -156,7 +157,7 @@ local function build(pane)
             local h=field(r.left,"|cffffd476"..r.label.."|r",10,y+10,x-17)
             if i>=2 and i<=4 then
                 local a,b
-                if i==2 then a,b="|cff94e4aeOptymalnie / stack|r","|cff9ecbffBudzetowo|r"
+                if i==2 then a,b="|cff94e4ae"..L["Optimal / stack"].."|r","|cff9ecbff"..L["Budget"].."|r"
                 else a,b=values[i*2-4],values[i*2-3] end
                 h=math.max(h,field(r.a,a,x,y+10,half-14),field(r.b,b,x+half,y+10,half-10))
             else
@@ -169,7 +170,7 @@ local function build(pane)
             y=y+h+3
         end
         y=y+10
-        local note="|cffabbeb3Znak / oddziela warianty. Kreska oznacza brak podanego zamiennika budzetowego.|r"
+        local note="|cffabbeb3"..L["The / sign separates variants. A dash means no budget substitute is given."].."|r"
         y=y+field(footer,note,6,y,width-12)
         body:SetHeight(y+14)
         S.scrollTo(feed,0)
@@ -192,5 +193,5 @@ local function build(pane)
     pane:HookScript("OnShow",render)
     render()
 end
-ns.UI.registerTab({id="raidPrep",label="Wymogi na rajd",short="Wymogi",group="rules",order=3,
+ns.UI.registerTab({id="raidPrep",label=ns.Lkey("Raid requirements"),short="Wymogi",group="rules",order=3,
     icon="Interface\\Icons\\INV_Potion_76",build=build,refresh=function() end})

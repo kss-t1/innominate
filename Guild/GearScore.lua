@@ -1,5 +1,6 @@
 -- INNOMINATE GS v5. Local profile adjustment, one compact guild report.
 local _, ns = ...
+local L = ns.L
 local G = {}
 ns.GS = G
 G.dataRevision = 0
@@ -45,10 +46,10 @@ end
 
 function G.signupTip(t,r)
     if r.gsFit then
-        t:AddLine("GS Classic: "..r.gsScore.." / ilvl "..r.gsLevel,1,.84,.4)
-        if r.gsFit>0 then t:AddLine("Ocena INNOMINATE dla profilu: "..r.gsFit,.76,.91,.78) end
+        t:AddLine(L["GS Classic: %d / ilvl %d"]:format(r.gsScore,r.gsLevel),1,.84,.4)
+        if r.gsFit>0 then t:AddLine(L["INNOMINATE rating for the profile: %d"]:format(r.gsFit),.76,.91,.78) end
     else
-        t:AddLine("Stary GS v4: "..r.gsScore..". Ponow zapis, aby przeliczyc GS.",1,.74,.35,true)
+        t:AddLine(L["Old GS v4: %d. Sign up again to recalculate GS."]:format(r.gsScore),1,.74,.35,true)
     end
     ns.Enchants.tooltip(t,r.gsEnchant)
 end
@@ -131,12 +132,12 @@ end
 function G.tooltip(tip, name)
     local entry = G.get(name)
     if not entry then
-        tip:AddLine("INNOMINATE GS: brak danych. Aktualizacja przy zapisie lub w Moje postacie.", 0.7, 0.7, 0.7, true)
+        tip:AddLine(L["INNOMINATE GS: no data. Updated on signup or in My Characters."], 0.7, 0.7, 0.7, true)
         return
     end
-    tip:AddLine("GS Classic: "..entry.score.." | sredni ilvl: "..entry.ilvl, 0.92, 0.75, 0.36)
-    tip:AddLine("Profil GS v5: "..entry.profile,0.8,0.9,0.8)
-    if entry.fit and entry.fit>0 then tip:AddLine("Ocena INNOMINATE dla profilu: "..entry.fit,.76,.91,.78) end
+    tip:AddLine(L["GS Classic: %d | average ilvl: %d"]:format(entry.score,entry.ilvl), 0.92, 0.75, 0.36)
+    tip:AddLine(L["GS v5 profile: %s"]:format(entry.profile),0.8,0.9,0.8)
+    if entry.fit and entry.fit>0 then tip:AddLine(L["INNOMINATE rating for the profile: %d"]:format(entry.fit),.76,.91,.78) end
     ns.Enchants.tooltip(tip,entry.ench)
     local seconds = math.max(0, now() - (tonumber(entry.at) or now()))
     local ago = seconds < 3600 and (math.floor(seconds/60).." min temu")
@@ -231,7 +232,7 @@ local function scanUnit(unit,selected)
     add(17)
     for _,spec in ipairs(SLOTS) do if spec[1]~=17 then add(spec[1]) end end
     local score=math.floor(total)
-    if score<1 then return nil,nil,"Brak przedmiotow punktowanych w GS Classic." end
+    if score<1 then return nil,nil,L["No items that score in GS Classic."] end
     local fit=rated and math.min(MAX_SCORE,math.floor(adjusted+.5)) or 0
     local ilvl=math.floor(weightedLevels/levelWeight+0.5)
     return math.min(MAX_SCORE,score),math.min(MAX_ILVL,ilvl),nil,profile,ns.Enchants.pack(grades),fit
@@ -253,13 +254,13 @@ end
 -- No timer, login, equipment or combat-end scans. Signup uses the chosen
 -- raid profile without changing the character's normal profile preference.
 function G.forSignup(code)
-    if not profiles.allowed(code) then return nil,"Wybierz specjalizacje swojej klasy." end
-    if ns.settings and ns.settings.gsShare==false then return nil,"Udostepnianie GS wylaczone. Wpisz /inno gs on." end
-    if ns.NetworkControl and not ns.NetworkControl.canSend() then return nil,"Wlacz wymiane danych przed zapisem." end
-    if ns.Performance.inCombat() then return nil,"Zapis wymaga aktualnego GS. Sprobuj po walce." end
+    if not profiles.allowed(code) then return nil,L["Choose a specialization of your class."] end
+    if ns.settings and ns.settings.gsShare==false then return nil,L["GS sharing is off. Type /inno gs on."] end
+    if ns.NetworkControl and not ns.NetworkControl.canSend() then return nil,L["Turn on data exchange before signing up."] end
+    if ns.Performance.inCombat() then return nil,L["Signing up needs a current GS. Try after combat."] end
     profiles.resetCache()
     local score,ilvl,why,_,ench,fit=scanUnit("player",code)
-    if not score or score<1 or not ilvl or ilvl<1 then return nil,why or "Nie udalo sie przeliczyc GS." end
+    if not score or score<1 or not ilvl or ilvl<1 then return nil,why or L["Could not recalculate GS."] end
     return score,ilvl,ench,fit
 end
 
@@ -271,24 +272,24 @@ function G.recordSignup(item)
 end
 
 function G.manual()
-    if ns.Performance.inCombat() then return false,"Aktualizacja GS dostepna po walce." end
+    if ns.Performance.inCombat() then return false,L["GS update is available after combat."] end
     local me=ns.me()
-    if not me or not ns.Store.member(me) then return false,"Czekam na spis gildii." end
+    if not me or not ns.Store.member(me) then return false,L["Waiting for the guild roster."] end
     profiles.resetCache()
     local profile=profiles.detect("player")
     local score,ilvl,why,_,ench,fit=scanUnit("player",profile)
-    if not score or score<1 or not ilvl or ilvl<1 then return false,why or "Brak GS." end
+    if not score or score<1 or not ilvl or ilvl<1 then return false,why or L["No GS."] end
     save(me,score,ilvl,"self",profile,nil,ench,fit)
     local stamp=now()
-    local msg="GS "..score.." / ilvl "..ilvl.." / "..profiles.names[profile]
+    local msg=("GS %d / ilvl %d / %s"):format(score,ilvl,profiles.name(profile))
     if not lastSent or stamp-lastSent>=120 then
         if messageSend(table.concat({WIRE_VERSION,score,ilvl,profile,ench,fit},";")) then
             lastSent=stamp
-            return true,msg.." - wyslano do gildii."
+            return true,L["%s - sent to the guild."]:format(msg)
         end
-        return true,msg.." - zapis lokalny."
+        return true,L["%s - saved locally."]:format(msg)
     end
-    return true,msg.." - lokalnie, limit wysylki 120 s."
+    return true,L["%s - local only, sending is limited to once per 120 s."]:format(msg)
 end
 
 -- Optional explicit inspection of a nearby guild member. Automatic roster
@@ -360,9 +361,9 @@ if ns.UI and ns.UI.command then
             ns.print("Udostepnianie INNOMINATE GS wylaczone.")
         elseif action=="on" or action=="wlacz" then
             ns.settings.gsShare=true
-            ns.print("Udostepnianie GS wlaczone.")
+            ns.print(L["GS sharing on."])
         elseif action=="sync" then
-            ns.print("Synchronizacja calej gildii wylaczona. Uzyj /inno gs lub Moje postacie.")
+            ns.print(L["Guild-wide sync is off. Use /inno gs or My Characters."])
         elseif action=="inspect" or action=="sprawdz" then
             local ok,msg=G.inspectTarget()
             ns.print(msg, ok and ns.C.ok or ns.C.warn)

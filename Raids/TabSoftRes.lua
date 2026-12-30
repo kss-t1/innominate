@@ -1,5 +1,6 @@
 -- INNOMINATE / Przypisz swoj lup -- two synced NEED picks per raid.
 local _, ns = ...
+local L = ns.L
 local S, UI, SR = ns.Skin, ns.UI, ns.SoftRes
 local T = {}
 local selectedId, shownEvent, chosenGroup = nil, nil, nil
@@ -35,7 +36,7 @@ local function groupOptions(ev)
     return out
 end
 local function itemLabel(id)
-    if not id then return "|cffffcf70Wpisz ID lub link przedmiotu|r" end
+    if not id then return "|cffffcf70"..L["Type an item ID or link"].."|r" end
     local it=ns.Distribution.item(id)
     if not it.link then waiting[id]=true end
     return ("|T%s:18:18:0:0:64:64:4:60:4:60|t  %s"):format(it.icon,it.name)
@@ -64,7 +65,7 @@ local function drawClaims(pane,ev,positions)
         for _,r in ipairs(players) do
             local pos=positions[r.key]
             if chosenGroup=="all" or (pos and chosenGroup==pos.groupId) then
-                r.group=pos and pos.group or "Bez grupy"
+                r.group=pos and pos.group or L["No group"]
                 keep[#keep+1]=r
             end
         end
@@ -82,7 +83,7 @@ local function drawClaims(pane,ev,positions)
     end
     table.sort(ordered,function(a,b)return a.src.order<b.src.order end)
     if not buckets[bossKey] then bossKey=0 end
-    pane.boss:SetText(bossKey==0 and "Wszyscy bossowie" or buckets[bossKey].src.name)
+    pane.boss:SetText(bossKey==0 and L["All bosses"] or buckets[bossKey].src.name)
     pane.boss:SetEnabled(#ordered>0)
     pane.sources=ordered
     local rows={}
@@ -96,7 +97,7 @@ local function drawClaims(pane,ev,positions)
             end)
             rows[#rows+1]={header=true,fillColor={0.31,0.24,0.09,0.58},
                 cells={src.name.."    |cffb1bda8"..src.raid.."|r",nil,
-                    [3]="Przedmioty: "..#bucket.items,[4]="Rezerwacje: "..bucket.count}}
+                    [3]=L["Items: %d"]:format(#bucket.items),[4]=L["Reservations: %d"]:format(bucket.count)}}
             for j,entry in ipairs(bucket.items) do
                 local id,n=entry.id,#entry.players
                 local label=itemLabel(id)
@@ -115,16 +116,16 @@ local function drawClaims(pane,ev,positions)
                             if tip.SetHyperlink then pcall(tip.SetHyperlink,tip,"item:"..id) end
                             tip:AddLine(src.name.."   /   #"..id,1,0.82,0.35)
                             tip:AddLine(lead..name.."   /   "..r.group.."   /   SR "..r.slot,1,1,1)
-                            tip:AddLine("Frekwencja z 90 dni: "..pct,0.65,0.85,0.68)
+                            tip:AddLine(L["90-day attendance: %s"]:format(pct),0.65,0.85,0.68)
                         end}
                 end
             end
         end
     end
     if #rows>0 then
-        table.insert(rows,1,{header=true,cells={"Przedmiot","Chetnych","Gracz / frekwencja 90 dni","Ranga","Grupa / SR"}})
+        table.insert(rows,1,{header=true,cells={L["Item"],L["Claims"],L["Player / 90-day attendance"],L["Rank"],L["Group / SR"]}})
     else
-        rows[1]={cells={ev and "Brak rezerwacji w wybranej grupie." or "Brak dostepnych rajdow."}}
+        rows[1]={cells={ev and L["No reservations in the chosen group."] or L["No raids available."]}}
     end
     pane.list:SetRows(rows)
 end
@@ -134,7 +135,7 @@ local function refresh(pane)
     local id=ev and ev.id
     waiting={}
     pane.raidTitle=ev and ev.title
-    pane.scanMode:SetText(ns.Distribution.autoScan() and "Skan RL: AUTO" or "Skan RL: RECZNY")
+    pane.scanMode:SetText(ns.Distribution.autoScan() and L["RL scan: AUTO"] or L["RL scan: MANUAL"])
     local positions=ev and ns.EventGroups.players(ev) or {}
     if shownEvent ~= id then
         shownEvent=id
@@ -159,11 +160,11 @@ local function refresh(pane)
     local canManage=SR.canManageLock()
     pane.lock:SetShown(canManage)
     pane.lock:SetEnabled(ready and SR.canToggle(ev))
-    pane.lock:SetText(SR.isLocked(ev) and "Odblokuj zmiany" or "Blokuj zmiany")
+    pane.lock:SetText(SR.isLocked(ev) and L["Unlock changes"] or L["Lock changes"])
     pane.status:SetText(status)
-    pane.note:SetText("Wybierz do 2 roznych przedmiotow przed blokada rezerwacji. Oba pola SR maja ten sam priorytet.")
+    pane.note:SetText(L["Choose up to 2 different items before reservations lock. Both SR slots have the same priority."])
     local own=assigned or positions[ns.Store.bare(ns.Alts.playerOf(ns.me())) or ""]
-    local ownGroup=own and own.group or "brak przydzialu"
+    local ownGroup=own and own.group or L["not assigned"]
     pane.raidDetails:SetText(ev and ("RAJD: "..ev.title.."  /  "..ns.Time.format(ev.at)..
         "    |    FILTR: "..activeGroup.label.."  |  TWOJA: "..ownGroup) or "Brak wybranego rajdu")
     local stateText
@@ -194,21 +195,21 @@ local function build(pane)
         b:SetScript("OnClick",fn)
         return b
     end
-    tool("Katalog lupow",-284,function() ns.Distribution.catalog(pane) end)
-    pane.scanMode=tool("Skan RL",-142,function()
+    tool(L["Loot catalog"],-284,function() ns.Distribution.catalog(pane) end)
+    pane.scanMode=tool(L["RL scan"],-142,function()
         ns.Distribution.toggleScan()
         UI.refresh()
     end)
     pane.scanMode:HookScript("OnEnter",function(self)
         GameTooltip:SetOwner(self,"ANCHOR_TOP")
-        GameTooltip:SetText("Skanowanie lupu: RL + Master Looter")
-        GameTooltip:AddLine("AUTO: otwarcie lupu pokazuje wybor raidu.",1,1,1)
-        GameTooltip:AddLine("RECZNY: kliknij przycisk przy lupie lub wpisz /inno loot scan.",1,1,1)
-        GameTooltip:AddLine("Kliknij, aby zmienic tryb. Ustawienie zostanie zapisane.",1,0.83,0.4)
+        GameTooltip:SetText(L["Loot scan: RL + Master Looter"])
+        GameTooltip:AddLine(L["AUTO: opening the loot shows the raid choice."],1,1,1)
+        GameTooltip:AddLine(L["MANUAL: click the button by the loot or type /inno loot scan."],1,1,1)
+        GameTooltip:AddLine(L["Click to change the mode. The setting is saved."],1,0.83,0.4)
         GameTooltip:Show()
     end)
     pane.scanMode:HookScript("OnLeave",function()GameTooltip:Hide()end)
-    tool("Podzial lupow",0,function() ns.Distribution.open("",selectedId) end)
+    tool(L["Loot distribution"],0,function() ns.Distribution.open("",selectedId) end)
     pane.choose=S.button(pane,"Wybierz rajd",350,24)
     pane.choose:SetPoint("TOPLEFT",pane.title,"BOTTOMLEFT",0,-12)
     pane.choose:SetScript("OnClick",function(self)
@@ -232,7 +233,7 @@ local function build(pane)
         end
         UI.actionMenu(self,"Filtr grup rajdowych",options)
     end)
-    pane.boss=S.button(pane,"Wszyscy bossowie",212,24)
+    pane.boss=S.button(pane,L["All bosses"],212,24)
     pane.boss:SetPoint("LEFT",pane.group,"RIGHT",8,0)
     pane.boss:SetScript("OnClick",function(self)
         local function choose(key)
@@ -240,14 +241,14 @@ local function build(pane)
             pane.list:ScrollToTop()
             UI.refresh()
         end
-        local opts={{label="Wszyscy bossowie",onClick=function()choose(0)end}}
+        local opts={{label=L["All bosses"],onClick=function()choose(0)end}}
         for _,b in ipairs(pane.sources or {}) do
             local src=b.src
             opts[#opts+1]={label=src.name.."  /  "..src.raid.."  ("..b.count..")",onClick=function()choose(src.order)end}
         end
-        UI.actionMenu(self,"Bossowie z rezerwacjami",opts)
+        UI.actionMenu(self,L["Bosses with reservations"],opts)
     end)
-    pane.explain=S.text(pane,"Wybierz przedmiot z katalogu lub kliknij pole i uzyj Shift+klik, wklej link albo wpisz ID.",true)
+    pane.explain=S.text(pane,L["Pick an item from the catalog, or click the field and Shift+click, paste a link or type an ID."],true)
     pane.explain:SetPoint("TOPLEFT",pane.choose,"BOTTOMLEFT",0,-13)
     pane.explain:SetPoint("RIGHT",pane,"RIGHT",-6,0)
     pane.explain:SetWordWrap(false)
@@ -320,7 +321,7 @@ local function build(pane)
     pane.lock=S.button(pane,"Blokuj zmiany",148,25,"danger")
     pane.lock:SetPoint("LEFT",pane.clear,"RIGHT",8,0)
     -- Both controls are visible without opening the loot window.
-    local request=S.button(pane,"Gracz: /inno loot request",196,25,"primary")
+    local request=S.button(pane,L["Player: /inno loot request"],196,25,"primary")
     request:SetPoint("LEFT",pane.lock,"RIGHT",10,0)
     request:SetScript("OnClick",function() ns.Distribution.request() end)
     local scan=S.button(pane,"RL: /inno loot scan",170,25,"primary")
@@ -330,9 +331,9 @@ local function build(pane)
         local ev=selectedEvent(eligible())
         if not ev then return end
         local wanted=not SR.isLocked(ev)
-        UI.confirm((wanted and "Zablokowac" or "Odblokowac").." rezerwacje dla rajdu '"..ev.title.."' dla wszystkich aktywnych grup?",function()
+        UI.confirm((wanted and L["Lock reservations for the raid '%s' for all active groups?"] or L["Unlock reservations for the raid '%s' for all active groups?"]):format(ev.title),function()
             SR.setLocked(ev.id,wanted,function(ok,why)
-                status=ok and (wanted and "Opiekun lub Rada – rezerwacje zablokowane." or "Opiekun lub Rada – rezerwacje odblokowane.") or (why or "Blad blokady.")
+                status=ok and (wanted and L["Opiekun or Rada - reservations locked."] or L["Opiekun or Rada - reservations unlocked."]) or (why or L["Lock error."])
                 UI.refresh()
             end)
         end)

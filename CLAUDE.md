@@ -98,7 +98,8 @@ command is unfamiliar, ask instead of guessing.
   `ns.LITE` flag and its code paths for now (we may remove them later).
 - The addon is shown in Polish without diacritics (the Forever client's fonts
   lack them). Visible text goes through `L["English key"]` with the Polish in
-  `Locales/pl/Polski.lua`; don't hard-code display strings. Adding a language is
+  `Locales/pl/Polski.lua`; don't hard-code display strings. A key already in
+  `Polski.lua` keeps its Polish: if you need different text, pick another key. Adding a language is
   described in the header of `Locales/Locale.lua`.
 - No changelog files in the repo. Releases are git tags `vX.Y.Z` (matching
   `## Version:` in `Innominate.toc`); the annotated tag message is the

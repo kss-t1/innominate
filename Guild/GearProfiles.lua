@@ -1,5 +1,6 @@
 -- Local GS v5 tuning. Short profile IDs are part of the wire format.
 local _,ns=...
+local L=ns.L
 local P={known={UNK=true}}
 ns.GearProfiles=P
 local trees={
@@ -65,17 +66,17 @@ end
 function P.choose(arg)
     local list,class=options("player")
     local me=ns.me()
-    if not me or not ns.db or not list then return "Brak danych postaci." end
+    if not me or not ns.db or not list then return L["No character data."] end
     local choice=arg:upper()
     ns.db.gsProfiles=ns.db.gsProfiles or {}
     local db=ns.db.gsProfiles
     local valid=choice=="AUTO" or (class=="DRUID" and choice=="BEAR")
     for _,p in ipairs(list) do if p==choice then valid=true end end
     if not valid then
-        return "Profil: "..(db[me] or "AUTO")..". /inno gs profile AUTO, "..table.concat(list,", ")..(class=="DRUID" and ", BEAR" or "")
+        return L["Profile: %s. /inno gs profile AUTO, %s"]:format(db[me] or "AUTO",table.concat(list,", ")..(class=="DRUID" and ", BEAR" or ""))
     end
     db[me]=choice
-    return "Profil GS: "..choice,true
+    return L["GS profile: %s"]:format(choice),true
 end
 function P.detect(unit)
     local list,class=options(unit)
@@ -186,8 +187,9 @@ P.names={
  ARC="Arcane",FIR="Fire",FRO="Frost",HPL="Holy",PPL="Protection",RET="Retribution",
  DIS="Discipline",HPR="Holy",SHA="Shadow",ASS="Assassination",COM="Combat",SUB="Subtlety",
  ELE="Elemental",ENH="Enhancement",RSH="Restoration",AFF="Affliction",DEM="Demonology",DES="Destruction",
- ARM="Arms",FUR="Fury",PRO="Protection",UNK="Nieustalona"
+ ARM="Arms",FUR="Fury",PRO="Protection",UNK="Undetermined"
 }
+function P.name(code) return L[P.names[code]] end
 function P.choices()
     local list,class=options("player")
     if class=="DRUID" then return {"BAL","CAT","BEAR","RST"} end

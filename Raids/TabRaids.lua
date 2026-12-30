@@ -143,8 +143,8 @@ local TEXT = localized({
     newEvent      = ns.Lkey("New event"),
     past          = ns.Lkey("Past raids"),
     event         = ns.Lkey("Event"),
-    role          = "Rola",
-    offRole       = "Off role",
+    role          = ns.Lkey("Role"),
+    offRole       = ns.Lkey("Off role"),
     lineup        = "Sklad rajdu",
     unassigned    = "Bez przydzialu",
     save          = ns.Lkey("Save"),
@@ -165,7 +165,7 @@ local TEXT = localized({
     noneBench     = ns.Lkey("Nobody on the Bench."),
     noPast        = ns.Lkey("No past raids in your copy."),
     noUpcoming    = ns.Lkey("No raids coming up."),
-    pick          = "Wybierz Przyjde lub Chetny na rezerwe, wybierz specjalizacje i kliknij Zapisz. GS zostanie przeliczony." ,
+    pick          = ns.Lkey("Choose Coming or Bench, choose a specialization and click Save. GS will be recalculated."),
     unsaved       = ns.Lkey("Not saved yet: Save signs you up."),
     asking        = ns.Raids.ASKING,
     empty         = ns.Raids.EMPTY,
@@ -912,7 +912,7 @@ local function saveSignup(ev)
         return
     end
     if not ns.GearProfiles.allowed(d.gsSpec) or not d.role then
-        setStatus("Wybierz specjalizacje postaci.", false, ev.id)
+        setStatus(ns.L["Choose the character's specialization."], false, ev.id)
         redraw()
         return
     end
@@ -928,7 +928,7 @@ local function saveSignup(ev)
         end
         local record=ns.Config.item(ns.Config.signupKey(ev.id,ns.me()))
         if record and record.gsScore then
-            text=short(ns.me()).." / "..ns.GearProfiles.names[record.gsSpec].." / GS "..record.gsScore.." - "..STATUS[d.status].word
+            text=short(ns.me()).." / "..ns.GearProfiles.name(record.gsSpec).." / GS "..record.gsScore.." - "..STATUS[d.status].word
         end
         setStatus(text, true, ev.id)
     else
@@ -1514,12 +1514,12 @@ end
 function T.raidCharacterTip(t, player, name, signup)
     name = name or player
     t:AddLine(short(name), 1, 1, 1)
-    if bare(name) ~= bare(player) then t:AddLine("Main: " .. short(player)) end
-    t:AddLine("Poziom postaci na rajd: " .. tostring(ns.Raids.raidLevel(ns.Store.member(name)) or "-"))
+    if bare(name) ~= bare(player) then t:AddLine(ns.L["Main: %s"]:format(short(player))) end
+    t:AddLine(ns.L["Raid character level: %s"]:format(tostring(ns.Raids.raidLevel(ns.Store.member(name)) or "-")))
     if signup and signup.gsSpec then
-        t:AddLine("Przy zapisie: "..ns.GearProfiles.names[signup.gsSpec],1,.83,.4)
+        t:AddLine(ns.L["At signup: %s"]:format(ns.GearProfiles.name(signup.gsSpec)),1,.83,.4)
         ns.GS.signupTip(t,signup)
-    elseif signup then t:AddLine("Brak danych. Gracz musi ponowic zapis z wybrana specjalizacja.",1,.78,.3,true)
+    elseif signup then t:AddLine(ns.L["No data. The player must sign up again with a specialization."],1,.78,.3,true)
     elseif ns.GS and ns.GS.tooltip then ns.GS.tooltip(t, name) end
 end
 
@@ -1530,9 +1530,9 @@ local function nameCell(player, extras, gearCharacter, role, offRole, raidLeader
     -- Keep the signup snapshot ahead of optional rank/OS/level in narrow rows.
     local badge
     if signup and signup.gsSpec then
-        badge="|cffe4c46b"..ns.GearProfiles.names[signup.gsSpec]..(signup.gsFit and ("  GS "..signup.gsScore) or "  GS v4*").."|r"
+        badge="|cffe4c46b"..ns.GearProfiles.name(signup.gsSpec)..(signup.gsFit and ("  GS "..signup.gsScore) or "  GS v4*").."|r"
     elseif signup then
-        badge="|cffddaa66Brak spec/GS|r"
+        badge="|cffddaa66"..ns.L["No spec/GS"].."|r"
     else
         badge="GS "..ns.GS.format(name)
     end
@@ -2364,7 +2364,7 @@ local function build(pane)
 
     v.bring = S.button(v, "", BRING_W, BOX_H)
     v.bring:Hide()
-    v.bringLabel = label(v, "Specjalizacja")
+    v.bringLabel = label(v, ns.L["Specialization"])
     v.bringButtons = {}
     v.bringScroll = CreateFrame("ScrollFrame", nil, v)
     v.bringChild = CreateFrame("Frame", nil, v.bringScroll)
@@ -2396,7 +2396,7 @@ local function build(pane)
     end)
 
     v.save = S.button(v, TEXT.save, SAVE_W, BOX_H, "primary")
-    tip(v.save,"Przelicz GS i zapisz aktualnie zalogowana postac. Zaloz ekwipunek na rajd.")
+    tip(v.save,ns.L["Recalculate GS and sign up the logged-in character. Put on your raid gear."])
     v.save:SetScript("OnClick", function()
         letGo(v.note)
         local ev = selectedId and ns.Raids.event(selectedId)
@@ -3468,15 +3468,15 @@ local function drawEvent(w, ev, L, ready, manage, list, rosters)
     local d = draftFor(ev)
     if levelError then
         local lvl=Raids.raidLevel(ns.Store.member(me))
-        v.gsHint:SetText("|cffff926bWymagany poziom 60  /  Twoj poziom: "..(lvl or "?").."|r")
+        v.gsHint:SetText("|cffff926b"..ns.L["Level 60 required  /  Your level: %s"]:format(lvl or "?").."|r")
     elseif not ready then
-        v.gsHint:SetText("Trwa synchronizacja gildii...")
+        v.gsHint:SetText(ns.L["Guild sync in progress..."])
     elseif ev.signupLocked or not open then
-        v.gsHint:SetText("Zapisy zamkniete")
+        v.gsHint:SetText(ns.L["Signups closed"])
     elseif not d.gsSpec then
-        v.gsHint:SetText("Wybierz specjalizacje. GS przeliczy sie przy zapisie.")
+        v.gsHint:SetText(ns.L["Choose a specialization. GS is recalculated when you sign up."])
     else
-        v.gsHint:SetText("|cffe4c46b"..ns.GearProfiles.names[d.gsSpec].."|r  /  Zapisz przeliczy GS z zalozonego sprzetu.")
+        v.gsHint:SetText("|cffe4c46b"..ns.GearProfiles.name(d.gsSpec).."|r  /  "..ns.L["Save recalculates GS from the gear you wear."])
     end
     for key, c in pairs(v.choices) do
         c:SetEnabled(writable)
@@ -3510,7 +3510,7 @@ local function drawEvent(w, ev, L, ready, manage, list, rosters)
                 v.bringButtons[i]=b
             end
             b.specCode=m
-            local text=ns.GearProfiles.names[m]
+            local text=ns.GearProfiles.name(m)
             local bw=math.min(width,math.max(96,textWidth(text,"GameFontNormalSmall")+22))
             if x>0 and x+bw>width then x=0; y=y+BOX_H+4 end
             b:SetText(text); b.label:SetWidth(math.max(1,bw-12))
@@ -3581,11 +3581,11 @@ local function drawEvent(w, ev, L, ready, manage, list, rosters)
     elseif levelError then
         text,colour=levelError,ns.C.warn
     elseif ev.mine and ev.mine.signup and not ns.Realms.same(ev.mine.signup.char,me) then
-        text,colour="Zapis: "..short(ev.mine.signup.char)..". Zapisz jako "..short(me).." - zastapisz poprzednia postac.",S.hex.gold
+        text,colour=ns.L["Signed up: %s. Save as %s to replace that character."]:format(short(ev.mine.signup.char),short(me)),S.hex.gold
     elseif d.status and not d.gsSpec then
-        text,colour="Wybierz specjalizacje dla "..short(me)..". GS przeliczy sie przy zapisie.",S.hex.gold
+        text,colour=ns.L["Choose a specialization for %s. GS is recalculated when you sign up."]:format(short(me)),S.hex.gold
     elseif d.status then
-        text,colour=short(me).." / "..ns.GearProfiles.names[d.gsSpec].." - Zapisz przeliczy GS z zalozonego ekwipunku.",S.hex.gold
+        text,colour=ns.L["%s / %s - Save recalculates GS from the gear you wear."]:format(short(me),ns.GearProfiles.name(d.gsSpec)),S.hex.gold
     elseif not d.status then
         text = TEXT.pick
     end
