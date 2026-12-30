@@ -3,7 +3,7 @@
 ## Notes: INNOMINATE 1.14.0-beta36 - Alliance Head of Onyxia SoftRes fix.
 ## Notes-plPL: INNOMINATE. Lista czlonkow, rozbudowane Moje postacie, sprawdzanie altow w rankingach.
 ## Author: Malietho Solin
-## Version: 1.14.0-beta36
+## Version: 1.14.0
 ## X-Website: https://www.innominate.eu
 ## SavedVariables: ForeverGuildDB
 ## IconTexture: Interface\AddOns\Innominate\Assets\PhoenixIcon.tga

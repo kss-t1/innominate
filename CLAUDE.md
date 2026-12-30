@@ -116,13 +116,15 @@ command is unfamiliar, ask instead of guessing.
   release plus their changes). To merge it: diff each file against the repo
   ignoring line endings, copy only the files whose content differs and the
   new ones (never delete repo-only files such as this one), run the checks
-  below, and commit it as one commit. Its `## Version:` is theirs; keep it.
+  below, and commit it as one commit. Keep its `## Version:` in that commit.
 - Players install from CurseForge (another developer uploads there), not
   from our GitHub tags: compatibility with "older clients" means the
   version on CurseForge (check it), not every tag we made. The project is
   "Innominate Zakon" (curseforge.com/wow/addons/innominate-zakon); the
   `/wow/addons/innominate` page is a different, unused project.
-- The latest release is v1.13.4. The next release bumps `## Version:` in
+- Release numbers follow our own tags (`vX.Y.Z`, semver from the last
+  tag), never the zip developer's numbering or `-beta` suffixes.
+- The latest release is v1.14.0. The next release bumps `## Version:` in
   `Innominate.toc`; its notes cover the changes since the previous tag.
 - Code lives in feature folders (`Core/`, `UI/`, `Data/`, `Raids/`,
   `Distribution/`, `Professions/`, `Guild/`, `Finder/`), a feature's logic and its tab
