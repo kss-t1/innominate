@@ -331,7 +331,7 @@ end
 --- { ... }, next }, each { id, title, at, dur, team, state = "soon" |
 --- "live" | "ended", final, corrected, recorded }. Live: from SOON before
 --- the start to the end, soonest first. Past: held in the last LIST_DAYS
---- days, newest first. Cancelled raids never; a final whose raid this
+--- days, unfinished first, newest first within each section. Cancelled raids never; a final whose raid this
 --- copy lacks, from what the final says. For the pane with nothing to
 --- show: next, the soonest raid still to come (title, at), and older,
 --- whether any raid was held before those days.
@@ -402,6 +402,7 @@ local function raidList(now)
         return a.id < b.id
     end)
     table.sort(past, function(a, b)
+        if a.final ~= b.final then return not a.final end
         if a.at ~= b.at then
             return a.at > b.at
         end
@@ -629,6 +630,7 @@ end
 --- Everyone on raid d's Confirmed who can come.
 -- GM-only permanent deletion (event and associated attendance records)
 local function deleteRaid(d)
+    if d.final then return end
     local id=d.id
     -- Linked groups have their own guild-wide Config slots. Remove only
     -- groups with the unique event identifier; a legacy title-only match
@@ -1244,7 +1246,8 @@ local function drawActions(detail, d, r)
     detail.approveAll:SetShown(manage)
     local gm = ns.Store.isGM(ns.me())
     detail.force:SetShown(manage and gm)
-    detail.delete:SetShown(manage and gm)
+    local canDelete = manage and gm and not d.final and not (r and r.final) and d.event ~= nil
+    detail.delete:SetShown(canDelete)
     detail.note:SetShown(not manage)
 
     if not manage then
@@ -1281,7 +1284,7 @@ local function drawActions(detail, d, r)
     detail.approveAll.tip = why or "Potwierdz uczestnikow z grup, zapisow i listy potwierdzonych; bez rezerwy."
     detail.force:SetEnabled(gm and why == nil and d.event ~= nil)
     detail.force.tip = "Tylko GM: wymus zatwierdzenie frekwencji w dowolnym momencie, takze przed startem."
-    detail.delete:SetEnabled(gm and why == nil and d.event ~= nil)
+    detail.delete:SetEnabled(canDelete and why == nil)
     detail.delete.tip = "Tylko GM: trwale usun rajd i jego dane."
 
     -- Confirmed present: only for a raid nobody recorded (the records say
@@ -1439,8 +1442,14 @@ local function drawRaids(pane, state, raids)
             rows[#rows + 1] = raidRow(x)
         end
     end
-    rows[#rows + 1] = { header = true, cells = { L["Past raids"] } }
-    for _, x in ipairs(raids.past) do
+    if #raids.past == 0 or not raids.past[1].final then
+        rows[#rows + 1] = { header = true, cells = { L["Past raids"] } }
+    end
+    for i, x in ipairs(raids.past) do
+        if x.final and (i == 1 or not raids.past[i - 1].final) then
+            local count = #raids.past - i + 1
+            rows[#rows + 1] = { header = true, cells = { L["APPROVED RAIDS (%d)"]:format(count) } }
+        end
         rows[#rows + 1] = raidRow(x)
     end
     if #raids.past == 0 then

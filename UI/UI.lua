@@ -117,7 +117,7 @@ end
 local ORDER = {
     news = -1, statistics = 0, characters = 1, roster = 2, groupfinder = 3, professions = 4, rankings = 5,
     raids = 1, groups = 2, builder = 3, attendance = 4, softres = 5, bossProgress = 6, loot = 7,
-    rulesTree = 0, guildCode = 1,
+    rulesTree = 0, guildCode = 1, lootRules = 2, raidPrep = 3,
     transfer = 0, recruitment = 1, manager = 2, optimization = 3, news_publish = 3.5, settings = 4,
 }
 
@@ -1828,7 +1828,6 @@ local function build()
                 ns.Performance.defer("wake-background-statistics", function()
                     if ns.UI.isWindowVisible() then
                         if ns.Rankings and ns.Rankings.refreshSelf then ns.Rankings.refreshSelf(false) end
-                        if ns.GS and ns.GS.refreshSelf then ns.GS.refreshSelf(false) end
                     end
                 end)
             end
@@ -2216,7 +2215,7 @@ local function help()
     print("  /innominate builder       Planer rajdow")
     print("  /innominate export        Eksport grup rajdowych na strone")
     print("  /innominate softres       SoftRes")
-    print("  /innominate loot          Historia lupow")
+    print("  /innominate loot          " .. L["Loot distribution | test: /inno loot test"])
     print("  /innominate gs            GearScore")
 end
 

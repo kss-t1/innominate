@@ -1,4 +1,4 @@
--- Recruitment, welcome messages and guild chat badges.
+-- Recruitment and guild chat badges.
 -- All management settings are GM-authored and mirrored over GUILD addon messages.
 -- Saved ad macros are local to the player's account, not broadcast.
 local _, ns = ...
@@ -6,7 +6,6 @@ local R = {}
 ns.Recruitment = R
 
 local PREFIX = "INNOREC27"
-local DEFAULT_WELCOME = "Welcome %s to the guild!"
 R.ADVERT_MAX = 255 -- single SendChatMessage, also WoW Forever macro character limit
 local ICONS = {
     GM = "GM_Icon.blp", OFFICER = "Officer1_Icon.blp", GUILD = "GF_Icon.blp",
@@ -16,7 +15,7 @@ local ICONS = {
 }
 R.icons = ICONS
 R.iconOrder = { "NONE", "GM", "OFFICER", "GUILD", "FOUND", "LEVEL", "SKULL", "QUILL", "COUNCIL_O", "MASTER_CRAFTER", "RANK_R", "POGROMCA" }
-local KEYS = { accessRank = true, welcome = true, welcomeText = true, icons = true, altIcons = true }
+local KEYS = { accessRank = true, icons = true, altIcons = true }
 for i=0,9 do KEYS["badge"..i] = true end
 local function sameGuild() return ns.Access and ns.Access.allowed() and ns.guildKey() ~= nil end
 local function isGM() return sameGuild() and ns.Store and ns.Store.isGM(ns.me()) == true end
@@ -30,14 +29,13 @@ local function guildStore()
     ns.db.innoRecruitment = type(ns.db.innoRecruitment) == "table" and ns.db.innoRecruitment or {}
     local key = ns.guildKey()
     if type(ns.db.innoRecruitment[key]) ~= "table" then
-        ns.db.innoRecruitment[key] = { accessRank=1, welcome=false, welcomeText=DEFAULT_WELCOME,
+        ns.db.innoRecruitment[key] = { accessRank=1,
             icons=true, altIcons=true, badges={ [0]="GM", [1]="OFFICER" }, stamps={} }
     end
     local s = ns.db.innoRecruitment[key]
     s.badges = type(s.badges) == "table" and s.badges or {}
     s.stamps = type(s.stamps) == "table" and s.stamps or {}
     if s.accessRank == nil then s.accessRank=1 end
-    if s.welcomeText == nil then s.welcomeText=DEFAULT_WELCOME end
     if s.altIcons == nil then s.altIcons=true end
     if s.iconBadgeRev ~= 30 and ns.Store and ns.Store.isGM(ns.me()) then
         for _, rank in ipairs(ns.Store.ranks() or {}) do
@@ -81,16 +79,10 @@ local function validate(key,value)
         if not n or n ~= math.floor(n) or n<0 or n>9 then return nil end
         return n
     end
-    if key == "welcome" or key == "icons" or key == "altIcons" then
+    if key == "icons" or key == "altIcons" then
         if value==true or value=="1" then return true end
         if value==false or value=="0" then return false end
         return nil
-    end
-    if key == "welcomeText" then
-        if type(value)~="string" then return nil end
-        value=tidy(value,180)
-        if value=="" or value:find("[|\n\r]") then return nil end
-        return value
     end
     if key:match("^badge%d$") then
         if type(value)=="string" and ICONS[value] ~= nil then return value end
@@ -266,62 +258,6 @@ local function badgeFilter(_,event,message,author,...)
 end
 local CHAT_EVENTS={"CHAT_MSG_GUILD", "CHAT_MSG_OFFICER", "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_PARTY", "CHAT_MSG_RAID", "CHAT_MSG_WHISPER"}
 
--- Roster change tracking. First roster read initializes baseline; never
--- welcome every character from a 300+ member guild at login.
-local previousGuild, previousRoster, lastWelcomes, lastSent = nil,nil,{},0
-local function electedGreeter(list)
-    if not R.canUse() then return false end
-    local settings = guildStore()
-    local limit = tonumber(settings and settings.accessRank) or 1
-    local bestName, bestRank
-    for _, m in ipairs(list) do
-        local rank = tonumber(m.rankIndex)
-        if m.online and rank and rank <= limit then
-            if not bestRank or rank < bestRank or (rank == bestRank and m.name < bestName) then
-                bestName, bestRank = m.name, rank
-            end
-        end
-    end
-    return bestName ~= nil and bestName == ns.me()
-end
-local previousRevision
-local function rosterChanged()
-    if not sameGuild() then previousGuild=nil; previousRoster=nil; previousRevision=nil; return end
-    local key=ns.guildKey()
-    local revision=ns.Store and ns.Store.rosterRevision and ns.Store.rosterRevision()
-    if revision ~= nil and previousGuild == key and previousRoster and previousRevision == revision then return end
-    local current={}; local members=ns.Store and ns.Store.members() or {}
-    if #members==0 then return end
-    previousRevision=revision
-    for _,m in ipairs(members) do current[m.name]=true end
-    if previousGuild~=key or not previousRoster then
-        previousGuild=key; previousRoster=current; return
-    end
-    local newNames={}
-    for name in pairs(current) do
-        if not previousRoster[name] then newNames[#newNames+1]=name end
-    end
-    previousRoster=current
-    if #newNames==0 or not R.canUse() or not guildStore().welcome then return end
-    if not electedGreeter(members) then return end
-    table.sort(newNames)
-    for _,name in ipairs(newNames) do
-        local now=time()
-        if now-lastSent>=5 and now-(lastWelcomes[name] or 0)>3600 then
-            lastWelcomes[name]=now; lastSent=now
-            local first=ns.Store.bare(name)
-            local text=(guildStore().welcomeText or DEFAULT_WELCOME):gsub("%%s",function() return first end)
-            if type(SendChatMessage)=="function" then pcall(SendChatMessage,tidy(text,240),"GUILD") end
-            break -- do not flood chat when the roster receives a batch update
-        end
-    end
-end
-local scanQueued=false
-local function scanSoon()
-    if scanQueued then return end
-    scanQueued=true
-    ns.Performance.after("Timer Recruitment:316", 1.5,function() scanQueued=false; rosterChanged() end)
-end
 ns.UI.command("ikony",function()
     local gm=isGM()
     local ok=gm and publishBadges() or (not gm and sendWire("Q2"))
@@ -330,6 +266,18 @@ end)
 local lastBadgeReply, lastFullReply = 0, 0
 local gotBadgeSnapshot=false
 ns.on("PLAYER_LOGIN",function()
+    -- Drop retired settings from older versions once at login.
+    local stores = ns.db and ns.db.innoRecruitment
+    if type(stores) == "table" then
+        for _, settings in pairs(stores) do
+            if type(settings) == "table" then
+                settings.welcome, settings.welcomeText = nil, nil
+                if type(settings.stamps) == "table" then
+                    settings.stamps.welcome, settings.stamps.welcomeText = nil, nil
+                end
+            end
+        end
+    end
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
         C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
     elseif RegisterAddonMessagePrefix then
@@ -339,7 +287,6 @@ ns.on("PLAYER_LOGIN",function()
         for _,ev in ipairs(CHAT_EVENTS) do ChatFrame_AddMessageEventFilter(ev,badgeFilter) end
     end
     ns.Performance.after("Timer Recruitment:335", 4,function()
-        scanSoon()
         if sameGuild() then
             if isGM() then publishBadges() else sendWire("Q"); sendWire("Q2") end
         end
@@ -351,8 +298,6 @@ ns.on("PLAYER_LOGIN",function()
         end
     end)
 end)
-ns.on("GUILD_ROSTER_UPDATE",scanSoon)
-ns.on("PLAYER_GUILD_UPDATE",scanSoon)
 ns.on("CHAT_MSG_ADDON",function(prefix,payload,distribution,sender)
     if ns.NetworkControl and not ns.NetworkControl.canReceive() then return end
     if prefix~=PREFIX or distribution~="GUILD" or not sameGuild() or type(payload)~="string" then return end

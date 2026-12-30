@@ -137,20 +137,7 @@ end
 --- alone on your own realm (the server rejects "Name Surname-OwnRealm"),
 --- with the realm for anyone else's.
 function ns.addressName(name)
-    if not name then
-        return name
-    end
-
-    if Ambiguate then
-        return Ambiguate(name, "none")
-    end
-
-    local suffix = "-" .. ns.realm()
-    if name:sub(-#suffix) == suffix then
-        return name:sub(1, -#suffix - 1)
-    end
-
-    return name
+    return ns.inviteTarget(name)
 end
 
 -- Address an invitation without changing stored roster identities.

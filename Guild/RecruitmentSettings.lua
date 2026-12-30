@@ -83,6 +83,6 @@ local function register(sec)
             btn:SetEnabled(R.isGM())
         end)
     end
-    sec.hint("Rekrutacja: makra osobiste, powitanie synchronizowane, ikony widoczne tylko z INNOMINATE.")
+    sec.hint(ns.L["Recruitment: personal macros, icons shown only with INNOMINATE."])
 end
 ns.Settings.section("recruitment", "Rekrutacja i ikonki rang", 45, register)

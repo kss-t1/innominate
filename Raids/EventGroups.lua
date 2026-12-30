@@ -174,16 +174,18 @@ function G.setLeader(ev,id,player)
     end
     return false,"Nie znaleziono grupy."
 end
-function G.players(ev)
+function G.players(ev,withLeader)
     local result, active = {}, false
     for _, group in ipairs(G.forEvent(ev)) do
         if not group.reserve then active=true end
+        local lead=withLeader and not group.reserve and G.leaderOf(group.group)
+        local leaderKey=lead and ns.Store.bare(ns.Alts.playerOf(ns.Store.canonical(lead)))
         for member in pairs(group.group.members or {}) do
             local player=ns.Alts.playerOf(ns.Store.canonical(member))
             local key=ns.Store.bare(player)
             local prev=result[key]
             if not (ev.withdrawnPlayers and ev.withdrawnPlayers[key]) and (not prev or (prev.reserve and not group.reserve)) then
-                result[key]={player=player, reserve=group.reserve, group=group.label}
+                result[key]={player=player, reserve=group.reserve, group=group.label,groupId=group.id,raidLeader=leaderKey==key}
             end
         end
     end
@@ -224,7 +226,7 @@ function G.roster(ev, linkedGroups)
                     (src.signup.t or 0) > (g.group.t or 0))) or false
                 local p = {player=player, signup=src and src.signup, role=src and src.role or (m and m.tag and m.tag.role),
                     offRole=src and src.offRole, cant=cant, by=src and src.by or g.group.by,
-                    lane=g.reserve and "b" or "c", raidLeader=not g.reserve and leaderKey==k, groupId=g.id}
+                    lane=g.reserve and "b" or "c", raidLeader=not g.reserve and leaderKey==k, groupId=g.id, storedName=leaderKey==k and leader or name}
                 r.assigned[k] = g
                 rows[#rows+1] = p
                 if g.reserve then r.reserve[#r.reserve+1] = p

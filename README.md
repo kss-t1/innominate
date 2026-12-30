@@ -6,8 +6,9 @@ liter, których nie ma w czcionkach klienta).
 
 Zawiera m.in.: listę członków, Moje postacie i alty, profesje i receptury,
 rankingi, statystyki, szukanie drużyny (grupy na dungeony, levelowanie i PvP
-z zapisami), zapisy na rajdy, grupy rajdowe, planer rajdów, frekwencję, SoftRes, historię łupów, postępy bossów,
-GearScore, rekrutację, kodeks i drzewo rang, aktualności Zakonu oraz zarząd
+z zapisami), zapisy na rajdy, grupy rajdowe, planer rajdów, frekwencję, SoftRes, podział łupów, postępy bossów,
+GearScore z raportem enchantów, rekrutację, kodeks, drzewo rang, zasady
+rozdawania łupu i wymogi na rajd, aktualności Zakonu oraz zarząd
 gildii.
 
 ## Instalacja
@@ -45,9 +46,13 @@ Lista zmian każdej wersji jest w opisie jej wydania.
 | `/inno builder` | Planer rajdów |
 | `/inno attendance` | Frekwencja |
 | `/inno softres` | SoftRes |
-| `/inno loot` | Historia łupów |
+| `/inno loot` | Podział łupów |
+| `/inno loot test` | Próba podziału łupów bez prawdziwego łupu |
+| `/inno loot scan` / `resend` / `stop` / `reset` | RL + Master Looter: skan łupu, ponowna wysyłka, koniec sesji, reset okna |
+| `/inno loot request` / `status` | Gracz: poproś RL o okno wyborów; stan sesji |
 | `/inno export` | Eksport grup rajdowych na stronę |
 | `/inno gs` | GearScore |
+| `/inno gs profile [spec]` | Profil specjalizacji do oceny GS |
 | `/inno manager` | Zarząd gildii |
 | `/inno optimization` | Optymalizacja |
 | `/inno settings` | Ustawienia |
@@ -63,7 +68,7 @@ Lista zmian każdej wersji jest w opisie jej wydania.
 
 - Kod jest w folderach według funkcji: `Core/` (przestrzeń nazw, roster,
   synchronizacja), `UI/` (okno, skórka, ustawienia, zarząd), `Data/`,
-  `Raids/`, `Loot/`, `Professions/`, `Guild/`, `Finder/`, a do tego
+  `Raids/`, `Distribution/` (podział łupów), `Professions/`, `Guild/`, `Finder/`, a do tego
   `Locales/` i `Assets/`. `Innominate.toc` w katalogu głównym określa
   kolejność ładowania; nowy plik dopisz do niego, inaczej gra go nie wczyta.
 - Synchronizacja przez kanał GUILD: prefiks `ForeverGuild`, protokół 4,

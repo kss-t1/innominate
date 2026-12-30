@@ -179,6 +179,7 @@ end
 
 local function whisper(name)
     local target = ns.addressName(name)
+    if not target then return end
     if ChatFrame_SendTell then
         ChatFrame_SendTell(target)
     elseif ChatFrame_OpenChat then

@@ -159,7 +159,7 @@ function Invite.plan(names)
                         local target
                         for _, c in ipairs(chars) do
                             local m = Store.member(c)
-                            if m and m.online then
+                            if m and m.online and (not bring or ns.Realms.same(c,bring)) then
                                 target = m.name
                                 break
                             end
@@ -168,7 +168,7 @@ function Invite.plan(names)
                         if target then
                             out.invite[#out.invite + 1] = target
                         else
-                            out.offline[#out.offline + 1] = who
+                            out.offline[#out.offline + 1] = bring or who
                         end
                     end
                 end
@@ -199,23 +199,70 @@ local function skipped(plan)
     return text .. "."
 end
 
---- The online members of raid group id we would invite: one character
---- each (alt-aware), not us, not already with us; by role, then name.
-function Invite.candidates(id)
-    local names = {}
-    for _, m in ipairs(ns.Store.groupMembers(id)) do
-        names[#names + 1] = m.name
-    end
-
-    return Invite.plan(names).invite
+-- Scope invitations to the saved characters of one team. Never substitute
+-- another online character or fall back to the event-wide signup list.
+local queuedScope
+function Invite.canTeam(g)
+    if not g or g.virtual or not g.id or g.id <= 0 then return false end
+    local _, number = ns.EventGroups.parseName(g.name)
+    if number == 999 or g.name:match(" / Rezerwa$") then return false end
+    local me = ns.me()
+    if not me then return false end
+    if ns.Store.can(me,"build") then return true end
+    if not g.visible then return false end
+    if ns.Store.can(me,"raids") then return true end
+    local leader = ns.EventGroups.leaderOf(ns.Config.groupView(g.id))
+    return leader and ns.Realms.same(me,leader)
 end
 
-local function groupNamed(id)
-    for _, g in ipairs(ns.Store.groups(true)) do
-        if g.id == tonumber(id) then
-            return g
+local function teamPlan(scope)
+    local g = ns.Config.groupView(scope.id)
+    if not g or g.name ~= scope.name then return end
+    local def
+    for _, team in ipairs(ns.Store.groups(true)) do
+        if team.id == scope.id then def = team; break end
+    end
+    if not Invite.canTeam(def) then return end
+    local allowed
+    if scope.event then
+        local ev = ns.Raids.event(scope.event)
+        if not ev or ev.state == "cancelled" then return end
+        allowed = {}
+        for _, row in ipairs(ns.EventGroups.roster(ev).rows[scope.id] or {}) do
+            if not row.cant and row.lane == "c" then
+                allowed[ns.Realms.key(row.player)] = row.signup and row.signup.bring or true
+            end
         end
     end
+    local out = {invite={},offline={},already={}}
+    local seen, guids = {}, groupGUIDs()
+    local mine = ns.Realms.key(ns.Alts.playerOf(ns.me()))
+    for _, m in ipairs(ns.Store.groupMembers(scope.id)) do
+        local key = ns.Realms.key(ns.Alts.playerOf(m.name))
+        local signed=allowed and allowed[key]
+        local target=m
+        if type(signed)=="string" then
+            target=ns.Store.member(signed)
+            if target and ns.Realms.key(ns.Alts.playerOf(target.name))~=key then target=nil end
+        end
+        if g.members[m.name] and key and key~=mine and not seen[key] and target
+            and (not allowed or signed) and (not scope.targets or scope.targets[target.name]) then
+            if target.online then
+                seen[key]=true
+                local list=withUs(target.name,guids) and out.already or out.invite
+                list[#list+1]=target.name
+            else
+                out.offline[#out.offline+1]=target.name
+            end
+        end
+    end
+    return out
+end
+
+function Invite.candidates(id)
+    local g = ns.Config.groupView(id)
+    local plan = g and teamPlan({id=id,name=g.name})
+    return plan and plan.invite or {}
 end
 
 local function drainQueue()
@@ -227,9 +274,19 @@ local function drainQueue()
         return
     end
 
+    local valid
+    if queuedScope then
+        valid = {}
+        local plan = leads() and teamPlan(queuedScope)
+        if plan then
+            for _, name in ipairs(plan.invite) do valid[name] = true end
+        end
+    end
     local submitted, failed = 0, 0
     for _, name in ipairs(queue) do
-        if inviteName(name) then submitted = submitted + 1 else failed = failed + 1 end
+        if not valid or valid[name] then
+            if inviteName(name) then submitted = submitted + 1 else failed = failed + 1 end
+        end
     end
     ns.print(L["invited %d more for %s."]:format(submitted, queuedFor or L["the raid"]))
     if failed > 0 then ns.print("Nie wyslano zaproszen: " .. failed, ns.C.warn) end
@@ -239,18 +296,28 @@ end
 --- The invites themselves, for whoever may send them (Invite.players,
 --- Invite.group): leading the group, then as the header
 --- says.
-local function invite(names, label)
+local function invite(names, label, scope)
     if not leads() then
         return false, L[NOT_LEADING]
     end
 
-    local plan = Invite.plan(names)
+    if #queue > 0 and (scope or queuedScope) then
+        return false, L["Invites to %s are under way. Wait until they finish."]:format(queuedFor)
+    end
+    local plan
+    if scope then
+        plan = teamPlan(scope)
+        if not plan then return false, L["The group or permissions changed. Refresh the list."] end
+    else
+        plan = Invite.plan(names)
+    end
     local list = plan.invite
     if #list == 0 then
         return false, L["Nobody in %s is online to invite."]:format(label) .. skipped(plan)
     end
 
     local room = PARTY_SIZE - groupSize()
+    queuedScope = scope
     local now  = list
     wipe(queue)
 
@@ -280,7 +347,7 @@ local function invite(names, label)
     if submitted == 0 and #queue == 0 then
         return false, "Nie wyslano zaproszen. Sprawdz komunikaty klienta WoW."
     end
-    sendChat(L["%s going out for %s (%d online)."]:format(L["Raid invites"], label, submitted + #queue), "GUILD")
+    if not scope or scope.announce then sendChat(L["%s going out for %s (%d online)."]:format(L["Raid invites"], label, submitted + #queue), "GUILD") end
 
     local msg = L["invited %d for %s."]:format(submitted, label)
     if failed > 0 then msg = msg .. " Nie wyslano: " .. failed .. "." end
@@ -316,29 +383,29 @@ function Invite.event(id)
     return Invite.players(ns.Raids.invitees(id), e.title)
 end
 
---- Invite every online member of raid group id. A builder's. Returns ok
---- and what was done (or why not), worded for chat.
 function Invite.group(id)
-    local me = ns.me()
-    if not (me and ns.Store.can(me, "build")) then
-        return false, L[NOT_BUILDER]
-    end
+    local g = ns.Config.groupView(id)
+    if not g then return false, L["That raid group doesn't exist."] end
+    return invite(nil, ns.EventGroups.displayName(g.name), {id=id,name=g.name,announce=true})
+end
 
-    local g = groupNamed(id)
-    if not g then
-        return false, L["That raid group doesn't exist."]
+function Invite.askTeam(g, eventId)
+    local scope = {id=g.id, name=g.name, event=eventId}
+    local label = g.displayTitle or ns.EventGroups.displayName(g.name)
+    if not leads() then ns.print(L[NOT_LEADING], ns.C.warn); return end
+    local plan = teamPlan(scope)
+    if not plan then ns.print(L["Refresh the group list."], ns.C.warn); return end
+    if #plan.invite == 0 then
+        ns.print(L["Nobody online to invite: %s"]:format(label), ns.C.warn)
+        return
     end
-
-    if not leads() then
-        return false, L[NOT_LEADING]
-    end
-
-    local names = {}
-    for _, m in ipairs(ns.Store.groupMembers(id)) do
-        names[#names + 1] = m.name
-    end
-
-    return invite(names, g.name)
+    scope.targets = {}
+    for _,name in ipairs(plan.invite) do scope.targets[name] = true end
+    ns.UI.ask(L["Invite only the members of group %s?\nTo invite: %d"]:format(label,#plan.invite),
+        L["Invite"], function()
+            local ok, msg = invite(nil, label, scope)
+            ns.print(msg, not ok and ns.C.warn or nil)
+        end)
 end
 
 -- Someone joined: convert if we can, and send the rest once we're a raid.

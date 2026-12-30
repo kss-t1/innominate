@@ -21,8 +21,7 @@
   A hidden raid team's name shows only to builders, and Announce never
   puts it in guild chat.
 
-  THE SIGNUP BAR starts from this account's newest signup for the event
-  (any of its characters); changes are a draft per event until Save.
+  THE SIGNUP BAR only edits the current character. Linked alts share one place.
 
   THE FORM (New event / Edit): title, date, time, length, size, team,
   note and, for a new event, Repeat weekly (1 to 8). Editing a series
@@ -144,8 +143,8 @@ local TEXT = localized({
     newEvent      = ns.Lkey("New event"),
     past          = ns.Lkey("Past raids"),
     event         = ns.Lkey("Event"),
-    role          = "Main spec",
-    offRole       = "Off spec",
+    role          = ns.Lkey("Role"),
+    offRole       = ns.Lkey("Off role"),
     lineup        = "Sklad rajdu",
     unassigned    = "Bez przydzialu",
     save          = ns.Lkey("Save"),
@@ -166,7 +165,7 @@ local TEXT = localized({
     noneBench     = ns.Lkey("Nobody on the Bench."),
     noPast        = ns.Lkey("No past raids in your copy."),
     noUpcoming    = ns.Lkey("No raids coming up."),
-    pick          = "Wybierz Przyjde lub Chetny na rezerwe, ustaw Main spec i kliknij Zapisz." ,
+    pick          = ns.Lkey("Choose Coming or Bench, choose a specialization and click Save. GS will be recalculated."),
     unsaved       = ns.Lkey("Not saved yet: Save signs you up."),
     asking        = ns.Raids.ASKING,
     empty         = ns.Raids.EMPTY,
@@ -235,13 +234,6 @@ end
 
 local function dim(text)
     return S.hex.dim .. tostring(text) .. "|r"
-end
-
---- A name in the class colour the roster has for it.
-local function coloured(name)
-    local m = ns.Store.member(name)
-
-    return UI.classColoured(name, m and m.class)
 end
 
 --- This account's characters here, names without realm -> true: the
@@ -670,6 +662,7 @@ function T.layout(W, H, opts)
         x = x + w + STEP
     end
 
+    L.gsHint={x=x+6,y=y1+6,w=math.max(1,W-x-6),h=LINE_H}
     -- Row 2: main spec and off spec side by side.
     local y2 = y1 + CHOICE_H + 8
     local roleLabelW = 60
@@ -690,10 +683,10 @@ function T.layout(W, H, opts)
         offX = offX + ROLE_W + STEP
     end
 
-    -- Row 3: full visible list of characters to bring.
+    -- Row 3: explicit class specialization of the logged-in character.
     local y3 = y2 + CHOICE_H + 10
-    L.bringLabel = { x = x0, y = y3 + 3, w = 46, h = LINE_H }
-    L.bringButtons = { x = x0 + 52, y = y3, w = rw - 52, h = BOX_H*2+4 }
+    L.bringLabel = { x = x0, y = y3 + 3, w = 94, h = LINE_H }
+    L.bringButtons = { x = x0 + 98, y = y3, w = rw - 98, h = BOX_H*2+4 }
 
     -- Row 4: note and Save.
     local y4 = y3 + BOX_H*2 + 12
@@ -860,31 +853,6 @@ local function defaultRole(me)
     return cache.lastRole or nil
 end
 
---- The characters this one may bring (as Raids checks it): itself, this
---- account's characters in the guild, those linked to its player; on the
---- roster. Members, this character first.
-local function bringChoices()
-    local Store, Alts, me = ns.Store, ns.Alts, ns.me()
-    local out, seen = {}, {}
-    local function add(name)
-        local m = type(name) == "string" and Store.member(name)
-        if m and not seen[bare(m.name)] then
-            seen[bare(m.name)] = true
-            out[#out + 1] = m
-        end
-    end
-
-    add(me)
-    for _, c in ipairs(Alts.mine()) do
-        add(c.name)
-    end
-    for _, c in ipairs(Alts.charactersOf(Alts.playerOf(me))) do
-        add(c)
-    end
-
-    return out
-end
-
 --- The signup bar's draft for an event: what was chosen and not saved,
 --- else the signup as held (see THE SIGNUP BAR): the newest of this
 --- account's for it, the one that counts and your pill shows, whichever
@@ -898,11 +866,11 @@ local function draftFor(ev)
     local me = ns.me()
     local held = ev.mine and ev.mine.signup
     d = { id = ev.id, dirty = false }
-    if held then
+    if held and ns.Realms.same(held.char,me) and ns.Realms.same(held.bring or held.char,me) then
         d.status, d.role, d.offRole, d.note = held.status, held.role, held.offRole, held.note or ""
-        d.bring = held.bring or held.char
+        d.gsSpec = held.gsSpec
     else
-        d.role, d.offRole, d.bring, d.note = nil, nil, me, ""
+        d.note = ""
     end
     drafts[ev.id] = d
 
@@ -943,19 +911,13 @@ local function saveSignup(ev)
     if not (d and d.status) then
         return
     end
-    if not d.role then
-        setStatus("Wybierz Main spec przed zapisem.", false, ev.id)
+    if not ns.GearProfiles.allowed(d.gsSpec) or not d.role then
+        setStatus(ns.L["Choose the character's specialization."], false, ev.id)
         redraw()
         return
     end
-
-    local me = ns.me()
-    local bring = d.bring
-    if bring == nil or bare(bring) == bare(me) then
-        bring = false
-    end
-
-    local ok, why = ns.Raids.signUp(ev.id, { status = d.status, role = d.role or false, offRole = d.offRole or false, bring = bring, note = d.note or "" })
+    local ok,why=ns.Raids.signUp(ev.id,{status=d.status,role=d.role,offRole=d.offRole or false,
+        gsSpec=d.gsSpec,note=d.note or ""})
     if ok then
         d.dirty = false
         local text
@@ -963,6 +925,10 @@ local function saveSignup(ev)
             text = L["Signed up for %s: %s (%s)."]:format(ev.title, STATUS[d.status].word, S.roleLabel[d.role])
         else
             text = L["Signed up for %s: %s."]:format(ev.title, STATUS[d.status].word)
+        end
+        local record=ns.Config.item(ns.Config.signupKey(ev.id,ns.me()))
+        if record and record.gsScore then
+            text=short(ns.me()).." / "..ns.GearProfiles.name(record.gsSpec).." / GS "..record.gsScore.." - "..STATUS[d.status].word
         end
         setStatus(text, true, ev.id)
     else
@@ -1532,10 +1498,9 @@ local function payload(id, player, role, from)
     return { name = player, player = player, role = role, class = m and m.class, from = from, event = id }
 end
 
---- "Mirelle Hart (you)  · on Ostrik Fell · note": the player first, what
---- else there is dim after them (cut by the cell's ellipsis; the tooltip
---- has it whole).
+--- Show the raid character first. Placement, rank and attendance stay player-based.
 local RAID_RANK_COLORS = {
+    pogromca="ff8585",arcyrzemieslnik="ff8585",["arcyrzemieślnik"]="ff8585",czempion="ff8585",champion="ff8585",
     ["bezimienny"]="ffff00", ["towarzysz"]="44dd55",
     ["zdobywca"]="d87919", ["straznik"]="d87919", ["strażnik"]="d87919", ["czeladnik"]="d87919",
     ["rada"]="bd77ed", ["opiekun"]="b52b35",
@@ -1546,28 +1511,48 @@ local function rolePairText(role, offRole)
     return #bits > 0 and table.concat(bits, " ") or nil
 end
 
-local function nameCell(player, extras, gearCharacter, role, offRole, raidLeader)
-    local cell = coloured(player)
-    if raidLeader then cell = cell .. " |cffff5555[Raid Leader]|r" end
+function T.raidCharacterTip(t, player, name, signup)
+    name = name or player
+    t:AddLine(short(name), 1, 1, 1)
+    if bare(name) ~= bare(player) then t:AddLine(ns.L["Main: %s"]:format(short(player))) end
+    t:AddLine(ns.L["Raid character level: %s"]:format(tostring(ns.Raids.raidLevel(ns.Store.member(name)) or "-")))
+    if signup and signup.gsSpec then
+        t:AddLine(ns.L["At signup: %s"]:format(ns.GearProfiles.name(signup.gsSpec)),1,.83,.4)
+        ns.GS.signupTip(t,signup)
+    elseif signup then t:AddLine(ns.L["No data. The player must sign up again with a specialization."],1,.78,.3,true)
+    elseif ns.GS and ns.GS.tooltip then ns.GS.tooltip(t, name) end
+end
+
+local function nameCell(player, extras, gearCharacter, role, offRole, raidLeader, signup)
+    local name = gearCharacter or player
+    local character = ns.Store.member(name)
+    local cell = UI.classColoured(name, character and character.class)
+    -- Keep the signup snapshot ahead of optional rank/OS/level in narrow rows.
+    local badge
+    if signup and signup.gsSpec then
+        badge="|cffe4c46b"..ns.GearProfiles.name(signup.gsSpec)..(signup.gsFit and ("  GS "..signup.gsScore) or "  GS v4*").."|r"
+    elseif signup then
+        badge="|cffddaa66"..ns.L["No spec/GS"].."|r"
+    else
+        badge="GS "..ns.GS.format(name)
+    end
+    cell=badge.."   "..cell
+    if raidLeader then cell="|cffff5555RL|r "..cell end
     local specText = rolePairText(role, offRole)
     if specText then cell = cell .. "  |cffc8e6c9" .. specText .. "|r" end
-    local character = ns.Store.member(gearCharacter or player)
-    local level = character and tonumber(character.level)
+    local level = ns.Raids.raidLevel(character)
     cell = cell .. (level and level > 0 and (" |cffffffffLv %d|r"):format(level) or " |cff879387Lv -|r")
-    local member = ns.Store.member(player)
+    local member = character
+    if bare(name) ~= bare(player) then
+        cell = cell .. dim(" (main: " .. short(player) .. ")")
+        member = ns.Store.member(player)
+    end
     local rank = member and member.rankName
     if type(rank) == "string" and rank ~= "" then
         local color = RAID_RANK_COLORS[rank:lower()] or "aab7aa"
         cell = cell .. " |cff" .. color .. rank .. "|r"
     end
     if isMine(player) then cell = cell .. dim(L[" (you)"]) end
-    local get = ns.GS and ns.GS.get
-    local data = get and (get(gearCharacter or player) or get(player)) or nil
-    if data and data.score then
-        cell = cell .. "  |cffe4c46bGS " .. tostring(data.score) .. "|r"
-    else
-        cell = cell .. "  |cff879387GS -|r"
-    end
     cell = cell .. "  |cffb0d3a9Fr " .. (ns.SoftRes and ns.SoftRes.attendanceText(player) or "—") .. "|r"
     if extras and #extras > 0 then
         cell = cell .. S.hex.dim .. "  ·  " .. table.concat(extras, "  ·  ") .. "|r"
@@ -1578,10 +1563,7 @@ end
 local function signupTooltip(s, statusWord)
     return function(t)
         local text, dimC = S.colour.text, S.colour.dim
-        t:AddLine(short(s.player), 1, 1, 1)
-        local character = ns.Store.member(s.bring or s.char or s.player)
-        t:AddLine("Poziom postaci na rajd: " .. tostring(character and character.level or "-"))
-        if ns.GS and ns.GS.tooltip then ns.GS.tooltip(t, s.bring or s.char or s.player) end
+        T.raidCharacterTip(t, s.player, s.bring or s.char, s)
         local specLine = statusWord .. (s.role and (" · MS: " .. S.roleLabel[s.role]) or "") .. (s.offRole and (" · OS: " .. S.roleLabel[s.offRole]) or "")
         t:AddLine(specLine, text[1], text[2], text[3])
         if bare(s.char) ~= bare(s.player) then
@@ -1607,9 +1589,6 @@ local function signupRow(s, ev, edit, statusWord)
     if s.via == "site" then
         extras[#extras + 1] = TEXT.site
     end
-    if s.bring and bare(s.bring) ~= bare(s.player) then
-        extras[#extras + 1] = L["on %s"]:format(short(s.bring))
-    end
     if s.late then
         extras[#extras + 1] = L["late signup"]
     end
@@ -1618,7 +1597,7 @@ local function signupRow(s, ev, edit, statusWord)
     end
 
     return {
-        cells   = { S.roleIcon(s.role), nameCell(s.player, extras, s.bring or s.char, s.role, s.offRole) },
+        cells   = { S.roleIcon(s.role), nameCell(s.player, extras, s.bring or s.char, s.role, s.offRole,nil,s) },
         tooltip = signupTooltip(s, statusWord),
         onClick = edit and laneMenu(ev.id, s.player, "s") or nil,
         drag    = edit and payload(ev.id, s.player, s.role, "s") or nil,
@@ -1741,9 +1720,6 @@ local function placeRow(p, ev, edit)
     if sgn and sgn.via == "site" then
         extras[#extras + 1] = TEXT.site
     end
-    if sgn and sgn.bring and bare(sgn.bring) ~= bare(p.player) then
-        extras[#extras + 1] = L["on %s"]:format(short(sgn.bring))
-    end
     if not sgn then
         extras[#extras + 1] = L["not signed up"]
     elseif sgn.status ~= "y" and not p.cant then
@@ -1754,15 +1730,12 @@ local function placeRow(p, ev, edit)
     end
 
     return {
-        cells   = { S.roleIcon(p.role), nameCell(p.player, extras, sgn and (sgn.bring or sgn.char) or p.player, p.role, p.offRole, p.raidLeader), p.cant and "" or nil },
+        cells   = { S.roleIcon(p.role), nameCell(p.player, extras, sgn and (sgn.bring or sgn.char) or p.player, p.role, p.offRole, p.raidLeader,sgn), p.cant and "" or nil },
         pill    = p.cant and { text = TEXT.cantCome, colour = "olympus" } or nil,
         cant    = p.cant,
         tooltip = function(t)
             local text, dimC = S.colour.text, S.colour.dim
-            t:AddLine(short(p.player), 1, 1, 1)
-            local character = ns.Store.member(sgn and (sgn.bring or sgn.char) or p.player)
-            t:AddLine("Poziom postaci na rajd: " .. tostring(character and character.level or "-"))
-            if ns.GS and ns.GS.tooltip then ns.GS.tooltip(t, sgn and (sgn.bring or sgn.char) or p.player) end
+            T.raidCharacterTip(t, p.player, sgn and (sgn.bring or sgn.char), sgn)
             local specLine = (p.lane == "c" and "Sklad rajdu" or "Rezerwa") .. (p.role and (" · MS: " .. S.roleLabel[p.role]) or "") .. (p.offRole and (" · OS: " .. S.roleLabel[p.offRole]) or "")
             t:AddLine(specLine, text[1], text[2], text[3])
             if p.raidLeader then t:AddLine("Raid Leader",1,0.3,0.3) end
@@ -1871,7 +1844,7 @@ local function newGroupBox(parent)
     box.pill = S.pill(box, "", "dim")
     box.pill:SetPoint("LEFT", box.title, "RIGHT", GAP, 0)
     box.list = withPills(UI.newList(box))
-    box.list:SetColumns({ S.ROLE_COLUMN, { fill = true }, { width = pillWidth(TEXT.cantCome) + CELL_GAP } })
+    box.list:SetColumns({ S.ROLE_COLUMN, { fill = true } })
     box.list.drag = function(data)
         return rowPayload and rowPayload(data) or nil
     end
@@ -2324,6 +2297,7 @@ local function build(pane)
         end)
     end)
     -- The signup bar.
+    v.gsHint=label(v,"")
     v.choices = {}
     for _, key in ipairs(STATUS_ORDER) do
         local st = STATUS[key]
@@ -2357,6 +2331,7 @@ local function build(pane)
             if d then
                 -- The role picked again: none.
                 d.role = d.role ~= self.role and self.role or nil
+                if d.gsSpec and ns.GearProfiles.role(d.gsSpec)~=d.role then d.gsSpec=nil end
                 d.dirty = true
                 setStatus(nil)
                 redraw()
@@ -2389,7 +2364,7 @@ local function build(pane)
 
     v.bring = S.button(v, "", BRING_W, BOX_H)
     v.bring:Hide()
-    v.bringLabel = label(v, "Postac")
+    v.bringLabel = label(v, ns.L["Specialization"])
     v.bringButtons = {}
     v.bringScroll = CreateFrame("ScrollFrame", nil, v)
     v.bringChild = CreateFrame("Frame", nil, v.bringScroll)
@@ -2416,11 +2391,12 @@ local function build(pane)
             d.note, d.dirty = self:GetText() or "", true
             -- Save at once, not at the next refresh: a note alone is a
             -- change to save.
-            v.save:SetEnabled(v.writable == true and d.status ~= nil and d.role ~= nil)
+            v.save:SetEnabled(v.writable == true and d.status ~= nil and d.role ~= nil and d.gsSpec~=nil)
         end
     end)
 
     v.save = S.button(v, TEXT.save, SAVE_W, BOX_H, "primary")
+    tip(v.save,ns.L["Recalculate GS and sign up the logged-in character. Put on your raid gear."])
     v.save:SetScript("OnClick", function()
         letGo(v.note)
         local ev = selectedId and ns.Raids.event(selectedId)
@@ -2440,6 +2416,7 @@ local function build(pane)
     -- The columns.
     v.signedTitle = columnTitle(v, TEXT.signedUp)
     v.signedCount = S.text(v, "", true)
+    v.signedCount:SetTextColor(unpack(S.colour.gold))
     v.signedCount:SetPoint("LEFT", v.signedTitle, "RIGHT", GAP, 0)
     v.signed = UI.newList(v)
     v.signed:SetColumns({ S.ROLE_COLUMN, { fill = true } })
@@ -2458,10 +2435,11 @@ local function build(pane)
             selectedGroupByEvent[ev.id] = "all"
             redraw()
         end } }
-        local known = raidGroupsFor(ev)
+        local roster = ns.EventGroups.roster(ev)
+        local known = roster.groups
         for _, g in ipairs(known) do
             local gid, label = g.id, g.label
-            entries[#entries + 1] = { label = label .. " (" .. tostring(g.count) .. "/" .. tostring(g.size) .. ")",
+            entries[#entries + 1] = { label = label .. " (" .. tostring(#roster.rows[g.id]) .. "/" .. tostring(g.size) .. ")",
                 onClick = function() selectedGroupByEvent[ev.id] = gid; redraw() end }
         end
         if #known > 0 then
@@ -2729,6 +2707,7 @@ function T.apply(pane, opts)
     local extraH = L.bench.h + TITLE_H + GAP
     if mode == "signup" then
         for key, c in pairs(v.choices) do c:Show(); place(c, L.choices[key], root) end
+        v.gsHint:Show(); place(v.gsHint,L.gsHint,root)
         v.roleLabel:Show(); place(v.roleLabel, L.roleLabel, root)
         for role, r in pairs(v.roles) do r:Show(); place(r, L.roles[role], root) end
         v.offLabel:Show(); place(v.offLabel, L.offLabel, root)
@@ -2743,7 +2722,7 @@ function T.apply(pane, opts)
         v.note:Show(); place(v.note, L.noteBox, root)
         v.save:Show(); place(v.save, L.save, root)
 
-        local signedW = math.floor((L.rw - LIST_GAP) * 0.60)
+        local signedW = math.floor((L.rw - LIST_GAP) * 0.50)
         local confW = L.rw - LIST_GAP - signedW
         local signedX = L.x0
         local confX = L.x0 + signedW + LIST_GAP
@@ -2770,6 +2749,7 @@ function T.apply(pane, opts)
         v.groupsBar:SetPoint("TOPRIGHT", root, "TOPLEFT", confX + confW, -(listY))
         v.groupsBar:SetHeight(L.confirmed.h + extraH)
     else
+        v.gsHint:Hide()
         for _, c in pairs(v.choices) do c:Hide() end
         v.roleLabel:Hide(); for _, r in pairs(v.roles) do r:Hide() end
         v.offLabel:Hide(); for _, r in pairs(v.offRoles) do r:Hide() end
@@ -2778,18 +2758,27 @@ function T.apply(pane, opts)
 
         local bodyTop = L.details.y + LINE_H + GAP + 44
         local titleY = bodyTop
-        local signedW = math.floor((L.rw - LIST_GAP) * 0.62)
+        local signedW = math.floor((L.rw - LIST_GAP) * 0.54)
         local manageW = L.rw - LIST_GAP - signedW
         local manageX = L.x0 + signedW + LIST_GAP
-        local signedRect = { x = L.x0, y = titleY + TITLE_H + 4, w = signedW, h = H - (titleY + TITLE_H + 4) - LINE_H }
+        -- Reserve actions occupy their own line, independent of the number of signups.
+        local headingH = math.max(TITLE_H, v.signedTitle:GetStringHeight(), v.signedCount:GetStringHeight())
+        local actionsY = titleY + math.ceil(headingH) + 6
+        local actionsH = math.max(22, math.ceil(math.max(v.clearReserve.label:GetStringHeight(), v.reserveRemaining.label:GetStringHeight())) + 8)
+        local actionsGap = 6
+        local clearW = math.floor((signedW - actionsGap) * 0.38)
+        local signedY = actionsY + actionsH + 5
+        local signedRect = { x = L.x0, y = signedY, w = signedW, h = math.max(1, H - signedY - LINE_H) }
         v.signedTitle:ClearAllPoints()
         v.signedTitle:SetPoint("TOPLEFT", root, "TOPLEFT", L.x0, -titleY)
         place(v.signed.frame, signedRect, root)
         v.reserveRemaining:ClearAllPoints()
-        v.reserveRemaining:SetPoint("TOPRIGHT", root, "TOPLEFT", L.x0 + signedW, -titleY + 3)
+        v.reserveRemaining:SetSize(signedW - clearW - actionsGap, actionsH)
+        v.reserveRemaining:SetPoint("TOPRIGHT", root, "TOPLEFT", L.x0 + signedW, -actionsY)
         v.reserveRemaining:Show()
         v.clearReserve:ClearAllPoints()
-        v.clearReserve:SetPoint("RIGHT",v.reserveRemaining,"LEFT",-5,0)
+        v.clearReserve:SetSize(clearW, actionsH)
+        v.clearReserve:SetPoint("TOPLEFT", root, "TOPLEFT", L.x0, -actionsY)
         v.clearReserve:Show()
 
         v.makeGroups:Show()
@@ -3072,37 +3061,42 @@ assignToRaidGroup = function(ev, player, targetId)
     local target
     for _, entry in ipairs(choices) do if entry.id == targetId then target = entry end end
     if not target then return false,"Wybrana grupa juz nie istnieje." end
-    local already = false
-    for name, yes in pairs(target.group.members or {}) do
-        if yes and ns.Realms.key(ns.Alts.playerOf(name)) == playerKey then already = true; break end
-    end
-    -- The target keeps only the members its box shows: a hidden one (withdrawn,
-    -- an alt twice, placed in another group) would hold a place nobody sees.
-    local shownRows = ns.EventGroups.roster(ev, choices).rows[targetId] or {}
-    if not already and #shownRows >= target.size then
+    local roster = ns.EventGroups.roster(ev, choices)
+    local current = roster.assigned[playerKey]
+    if current ~= target and #roster.rows[targetId] >= target.size then
         return false,"Grupa jest pelna. Zmien rozmiar w Planerze."
     end
-    local shownKeys = {}
-    for _, p in ipairs(shownRows) do shownKeys[ns.Realms.key(p.player)] = true end
     local changes = {}
     for _, entry in ipairs(choices) do
         local g = entry.group
         local copy, changed = {}, false
-        for name, yes in pairs(g.members or {}) do
-            if yes then
-                local key = ns.Realms.key(ns.Alts.playerOf(ns.Store.canonical(name) or name))
-                if ns.Realms.key(ns.Alts.playerOf(name)) == playerKey then
-                    if entry.id == targetId and name == canonical then copy[name] = true else changed = true end
-                elseif entry.id == targetId and not shownKeys[key] then changed = true
+        local leader = ns.EventGroups.leaderOf(g)
+        if entry == target then
+            -- Config enforces the physical size too. Rebuild only the edited
+            -- destination from the same unique, non-withdrawn rows as the UI.
+            for _, row in ipairs(roster.rows[targetId]) do
+                if ns.Realms.key(row.player) == playerKey then
+                    if row.raidLeader then leader = canonical end
                 else
-                    copy[name] = true
-                    if entry.id == targetId then shownKeys[key] = nil end
+                    copy[row.storedName] = true
+                end
+            end
+            copy[canonical] = true
+            changed = not (g.members and g.members[canonical])
+            for name, yes in pairs(g.members or {}) do
+                if yes and not copy[name] then changed = true; break end
+            end
+        else
+            for name, yes in pairs(g.members or {}) do
+                if yes then
+                    if ns.Realms.key(ns.Alts.playerOf(ns.Store.canonical(name) or name)) == playerKey then
+                        changed = true
+                    else copy[name] = true end
                 end
             end
         end
-        if entry.id == targetId and not copy[canonical] then copy[canonical] = true; changed = true end
         if changed then changes[#changes+1] = {id=entry.id, expected={t=g.t, by=g.by},
-            def={name=g.name,size=g.size,visible=g.visible,members=copy}} end
+            def={name=g.name,size=g.size,visible=g.visible,members=copy,raidLeader=leader or false}} end
     end
     if #changes == 0 then return true,"Gracz juz nalezy do wybranej grupy." end
     local refused, reason
@@ -3168,13 +3162,13 @@ moveToRaidGroup = function(ev, player, targetId)
         local fresh = ns.Raids.event(ev.id)
         local canonical = ns.Store.canonical(player)
         if not fresh or not canonical then return false, "Nieznana postac lub wydarzenie." end
-        local target
-        for _, entry in ipairs(raidGroupsFor(fresh)) do if entry.id == targetId then target = entry; break end end
-        if not target then return false, "Wybrana grupa juz nie istnieje." end
         local roster = ns.EventGroups.roster(fresh)
+        local target
+        for _, entry in ipairs(roster.groups) do if entry.id == targetId then target = entry; break end end
+        if not target then return false, "Wybrana grupa juz nie istnieje." end
         local key = ns.Realms.key(ns.Alts.playerOf(canonical))
         local current = roster.assigned[key]
-        if (not current or current.id ~= targetId) and #(roster.rows[targetId] or {}) >= target.size then
+        if (not current or current.id ~= targetId) and #roster.rows[targetId] >= target.size then
             return false, "Grupa jest pelna. Zmien rozmiar w Planerze."
         end
         -- Each active group is a separate raid. Only the destination's
@@ -3234,6 +3228,14 @@ local function drawOfficerGroups(v, ev, edit, roster, other)
         box.list.frame:ClearAllPoints()
         box.list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 6, -24)
         box.list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -6, 6)
+        local needsPill=false
+        for _,row in ipairs(rows) do if row.pill then needsPill=true;break end end
+        if needsPill~=box.reservePill then
+            box.reservePill=needsPill
+            local cols={S.ROLE_COLUMN,{fill=true}}
+            if needsPill then cols[3]={width=pillWidth(TEXT.cantCome)+CELL_GAP} end
+            box.list:SetColumns(cols)
+        end
         box.list:SetRows(rows)
         box.dropFn = edit and dropFn or nil
         if not box.dropBound then
@@ -3435,7 +3437,8 @@ local function drawEvent(w, ev, L, ready, manage, list, rosters)
     local roster = rosters[ev.id] or ns.EventGroups.roster(ev)
     rosters[ev.id] = roster
     w.editable = edit and ev.id or nil
-    v.writable = writable
+    local levelError=onRoster and Raids.levelError(ev,me)
+    v.writable = writable and not levelError
     v.withdraw:SetEnabled(writable and ev.mine ~= nil and (ev.mine.signup ~= nil or ev.mine.lane ~= nil))
 
     -- The header: the title as wide as its text, within its room, so the
@@ -3463,6 +3466,18 @@ local function drawEvent(w, ev, L, ready, manage, list, rosters)
 
     -- The signup bar.
     local d = draftFor(ev)
+    if levelError then
+        local lvl=Raids.raidLevel(ns.Store.member(me))
+        v.gsHint:SetText("|cffff926b"..ns.L["Level 60 required  /  Your level: %s"]:format(lvl or "?").."|r")
+    elseif not ready then
+        v.gsHint:SetText(ns.L["Guild sync in progress..."])
+    elseif ev.signupLocked or not open then
+        v.gsHint:SetText(ns.L["Signups closed"])
+    elseif not d.gsSpec then
+        v.gsHint:SetText(ns.L["Choose a specialization. GS is recalculated when you sign up."])
+    else
+        v.gsHint:SetText("|cffe4c46b"..ns.GearProfiles.name(d.gsSpec).."|r  /  "..ns.L["Save recalculates GS from the gear you wear."])
+    end
     for key, c in pairs(v.choices) do
         c:SetEnabled(writable)
         c:SetSelected(d.status == key)
@@ -3478,7 +3493,7 @@ local function drawEvent(w, ev, L, ready, manage, list, rosters)
     if raidSubview ~= "manage" or not manage then
         local width = math.max(1, v.bringScroll:GetWidth())
         local x,y=0,0
-        local choices=bringChoices()
+        local choices=ns.GearProfiles.choices()
         for i,m in ipairs(choices) do
             local b=v.bringButtons[i]
             if not b then
@@ -3486,20 +3501,21 @@ local function drawEvent(w, ev, L, ready, manage, list, rosters)
                 b.label:SetWordWrap(false)
                 b:SetScript("OnClick",function(self)
                     local draft=barDraft()
-                    if draft and self.character then
-                        draft.bring,draft.dirty=self.character,true
+                    if draft and self.specCode then
+                        draft.gsSpec,draft.dirty=self.specCode,true
+                        draft.role=ns.GearProfiles.role(self.specCode)
                         setStatus(nil); redraw()
                     end
                 end)
                 v.bringButtons[i]=b
             end
-            b.character=m.name
-            local text=short(m.name)
+            b.specCode=m
+            local text=ns.GearProfiles.name(m)
             local bw=math.min(width,math.max(96,textWidth(text,"GameFontNormalSmall")+22))
             if x>0 and x+bw>width then x=0; y=y+BOX_H+4 end
             b:SetText(text); b.label:SetWidth(math.max(1,bw-12))
             place(b,{x=x,y=y,w=bw,h=BOX_H},v.bringChild)
-            b:SetEnabled(writable); S.setSelected(b,bare(d.bring or me)==bare(m.name)); b:Show()
+            b:SetEnabled(writable); S.setSelected(b,d.gsSpec==m); b:Show()
             x=x+bw+4
         end
         for i=#choices+1,#v.bringButtons do v.bringButtons[i]:Hide() end
@@ -3516,14 +3532,14 @@ local function drawEvent(w, ev, L, ready, manage, list, rosters)
     end
     setBox(v.note, d.note)
     v.note:SetEnabled(writable)
-    v.save:SetEnabled(writable and d.dirty and d.status ~= nil and d.role ~= nil)
+    v.save:SetEnabled(v.writable and d.status ~= nil and d.role ~= nil and d.gsSpec~=nil)
 
     -- The columns / subviews.
     local other = Raids.displayAssignments(ev, list, rosters)
     local rows = signedRows(ev, edit, roster, other)
     local waiting = 0
     for _, row in ipairs(rows) do if row.drag or row.tooltip and not row.header and not row.unanswered then waiting=waiting+1 end end
-    v.signedCount:SetText(waiting > 0 and (("%d"):format(waiting)) or "")
+    v.signedCount:SetText(tostring(waiting))
     v.signed:SetRows(rows)
 
     local mode = (manage and raidSubview == "manage") and "manage" or "signup"
@@ -3562,8 +3578,14 @@ local function drawEvent(w, ev, L, ready, manage, list, rosters)
         text = TEXT.over
     elseif ev.signupLocked then
         text, colour = "Zapisy zamkniete przez GM.", ns.C.warn
-    elseif d.dirty and d.status then
-        text, colour = TEXT.unsaved, S.hex.gold
+    elseif levelError then
+        text,colour=levelError,ns.C.warn
+    elseif ev.mine and ev.mine.signup and not ns.Realms.same(ev.mine.signup.char,me) then
+        text,colour=ns.L["Signed up: %s. Save as %s to replace that character."]:format(short(ev.mine.signup.char),short(me)),S.hex.gold
+    elseif d.status and not d.gsSpec then
+        text,colour=ns.L["Choose a specialization for %s. GS is recalculated when you sign up."]:format(short(me)),S.hex.gold
+    elseif d.status then
+        text,colour=ns.L["%s / %s - Save recalculates GS from the gear you wear."]:format(short(me),ns.GearProfiles.name(d.gsSpec)),S.hex.gold
     elseif not d.status then
         text = TEXT.pick
     end
