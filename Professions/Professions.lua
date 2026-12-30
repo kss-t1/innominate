@@ -992,6 +992,10 @@ local function manualActive()
     return GetTime() < manualUntil
 end
 
+function Professions.scanStatus()
+    return scanRevision, math.max(0, math.ceil(manualUntil-GetTime()))
+end
+
 local function finishManual(scan, serial)
     if serial ~= manualSerial or not manualActive() or combat() then
         manualBusy = false
@@ -1009,10 +1013,12 @@ local function finishManual(scan, serial)
         ns.db.professionRefreshAt = ns.db.professionRefreshAt or {}
         ns.db.professionRefreshAt[guid] = clock()
     end
-    ns.print(("Profesja %s: zapisano %d znanych receptur. %s")
+    ns.print(("%s - liczba zapisanych receptur: %d. %s")
         :format(profName(scan.prof) or tostring(scan.prof), scan.count or 0,
         ok and "Synchronizowane sa tylko zmiany." or "Synchronizacja oczekuje na dane gildii."), ns.C.ok)
-    if not autoSession then ns.print("Mozesz otworzyc kolejna profesje przez najblizsze 4 minuty.") end
+    if not autoSession then
+        ns.print("Czas na kolejne okno profesji: "..math.ceil(manualUntil-GetTime()).." s.")
+    end
 end
 
 local tryManualScan
@@ -1144,6 +1150,10 @@ function Professions.refreshMine()
     autoSession = false
     manualSerial = manualSerial + 1
     manualUntil = GetTime() + MANUAL_WINDOW
+    local deadline=manualUntil
+    ns.Performance.after("Koniec skanu profesji",MANUAL_WINDOW+0.1,function()
+        if manualUntil==deadline and ns.notify then ns.notify("stats") end
+    end)
     manualSeen, manualFailures, manualBusy = {}, 0, false
     retries, lastPublishError = 0, nil
     ns.print("Wczytywanie profesji: otworz kolejno okna receptur w ciagu 4 minut. Po zakonczeniu skanowanie zostanie wylaczone.", ns.C.ok)

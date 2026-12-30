@@ -83,6 +83,42 @@ local function storedType(e)
     -- Anywhere in the note: 1.12.0 appends its lock marks after the tag.
     return e.raidType or (e.note or ""):match("#RT:([BHO])")
 end
+-- A missing roster level may still be available for a visible unit.
+-- Require a matching GUID, never resolve a name through the linked main.
+function Raids.raidLevel(m)
+    if not m then return nil end
+    local level = tonumber(m.level)
+    if level and level > 0 then return level end
+    if m.guid and UnitTokenFromGUID and UnitGUID and UnitLevel then
+        local unit = UnitTokenFromGUID(m.guid)
+        if ns.usable(unit) and unit then
+            local guid = UnitGUID(unit)
+            if ns.usable(guid) and guid == m.guid then
+                local value = UnitLevel(unit)
+                level = ns.usable(value) and tonumber(value)
+                if level and level > 0 then return level end
+            end
+        end
+    end
+end
+
+-- Explicit type only. typeOf also infers types from free-form titles.
+function Raids.requires60(e)
+    local code = storedType(e)
+    return code == "B" or code == "H" or code == "O"
+end
+
+function Raids.levelError(e, name)
+    if not Raids.requires60(e) then return end
+    local level = Raids.raidLevel(ns.Store.member(name))
+    if not level then
+        return ("%s: brak danych o poziomie. Wymagany poziom 60. Odswiez liste gildii."):format(ns.shortName(name))
+    end
+    if level ~= 60 then
+        return ("%s ma poziom %d. Na ten rajd wymagany jest poziom 60."):format(ns.shortName(name), level)
+    end
+end
+
 local function plainNote(note)
     return (note or ""):gsub("%s*#RT:[BHO]","")
 end
@@ -379,6 +415,7 @@ end
 
 local function signupEntry(player, n, e)
     return {
+        gsSpec=n.gsSpec, gsScore=n.gsScore, gsLevel=n.gsLevel, gsEnchant=n.gsEnchant, gsFit=n.gsFit,
         player = player, char = n.char, bring = n.bring or n.char, role = n.role, offRole = n.offRole, note = n.note or "",
         status = n.status, signed = n.signed, late = n.signed ~= nil and n.signed > e.at, t = n.t,
         via = n.via, by = n.by,
@@ -484,7 +521,7 @@ local function view(e, signups, places, now, ctx)
     -- Hide this control marker from all ordinary raid descriptions.
     ev.signupLocked = hasSignupLock(e)
     ev.raidType = storedType(e)
-    ev.note = plainNote(ev.note):gsub("%s*SRLOCK1", ""):gsub("%s*RAIDLOCK1", "")
+    ev.note = plainNote(ev.note):gsub("%s*SRLOCK1", ""):gsub("%s*SROPEN1", ""):gsub("%s*RAIDLOCK1", "")
     ev.state = Raids.stateOf(e, now)
     ev.ends = e.at + e.dur * 60
 
@@ -751,7 +788,7 @@ local function fields(def, base)
     end
 
     if def.note ~= nil then
-        out.note = plainNote(Store.clean(def.note, NOTE_MAX))
+        out.note = plainNote(Store.clean(def.note, NOTE_MAX)):gsub("%s*SROPEN1",""):gsub("%s*SRLOCK1","")
     else
         out.note = plainNote(base.note)
     end
@@ -904,6 +941,9 @@ function Raids.edit(id, def, cb, scope)
         return fail(cb, "Tylko GM lub Rada z prawami rajdowymi moze blokowac rezerwacje NEED.")
     end
 
+    if def.srLock ~= nil and (scope=="later" or not ns.SoftRes.canToggle(e)) then
+        return fail(cb, "Wybierz jeden aktywny rajd.")
+    end
     if def.signupLock ~= nil and (type(def.signupLock) ~= "boolean" or not ns.Store.isGM(ns.me())) then
         return fail(cb, "Tylko GM moze zamykac lub otwierac zapisy.")
     end
@@ -936,17 +976,19 @@ function Raids.edit(id, def, cb, scope)
         end
 
         -- Ordinary form edits cannot accidentally remove a shared SoftRes lock.
-        -- Explicit srLock is accepted only from a GM in this file.
+        local reopened = target.note and target.note:find("SROPEN1",1,true)
+        if def.srLock ~= nil then reopened = not def.srLock end
+        reopened = reopened and g.at==target.at and Raids.stateOf(target,now)=="live"
         local locked = type(target.note) == "string" and target.note:find("SRLOCK1", 1, true) ~= nil
         if def.srLock ~= nil then locked = def.srLock end
         local signupLocked = hasSignupLock(target)
         if def.signupLock ~= nil then signupLocked = def.signupLock end
-        g.note = tostring(g.note or ""):gsub("%s*SRLOCK1", ""):gsub("%s*RAIDLOCK1", "")
-        if locked then
-            if #g.note > NOTE_MAX - 9 then
+        g.note = tostring(g.note or ""):gsub("%s*SRLOCK1", ""):gsub("%s*SROPEN1", ""):gsub("%s*RAIDLOCK1", "")
+        if locked or reopened then
+            if #g.note > NOTE_MAX - 8 then
                 return fail(cb, "Za dluga notatka rajdu do zapisania blokady. Skroc notatke.")
             end
-            g.note = g.note .. " SRLOCK1"
+            g.note = g.note .. (locked and " SRLOCK1" or " SROPEN1")
         end
         if signupLocked then
             if #g.note > NOTE_MAX - #LOCK_MARK then
@@ -1024,10 +1066,7 @@ function Raids.cancel(id, cb, scope)
     return Config.putMany(list, cb)
 end
 
---- Ordinary planning deletion must NEVER delete a finalised attendance record.
---- Approved events already disappear from the planning view; only the GM's
---- explicit 'Usuń rajd' within Attendance may permanently erase that record.
---- The permanent flag is deliberately restricted to GM.
+--- Finalized events are already archived for planning. Reject explicit deletion even for GM.
 function Raids.remove(id, cb, permanent)
     cb = cb or noop
 
@@ -1048,9 +1087,8 @@ function Raids.remove(id, cb, permanent)
             cb(true)
             return true
         end
-        if not ns.Store.isGM(ns.me()) then
-            return fail(cb, "Tylko GM moze trwale usunac zatwierdzona frekwencje.")
-        end
+        -- The final may have arrived while the delete dialog was open.
+        return fail(cb, "Nie mozna usunac rajdu z zatwierdzona frekwencja.")
     end
 
     if ns.now() >= e.at and not ns.Store.isGM(ns.me()) then
@@ -1083,35 +1121,6 @@ local function defaultRole(me)
     return newest and newest.role or nil
 end
 
---- The characters this one may bring: itself, this account's characters
---- in the guild, and those linked to its player; on the roster. Name
---- without realm -> the roster's full name.
-local function bringable(me)
-    local Store, Alts = ns.Store, ns.Alts
-    local out = {}
-    local function add(name)
-        local m = name and Store.member(name)
-        if m then
-            out[bare(m.name)] = m.name
-        end
-    end
-
-    add(me)
-    for _, c in ipairs(Alts.mine()) do
-        add(c.name)
-    end
-    for _, c in ipairs(Alts.charactersOf(Alts.playerOf(me))) do
-        add(c)
-    end
-
-    return out
-end
-
---- Sign this character up for event id: def = { status = "y" | "m" | "l"
---- | "n" (coming, tentative, late, can't), role ("T", "H", "D"; false for
---- none), bring (a full name: one of the player's characters; false for
---- itself), note }. What is left out stays as it was signed, or takes its
---- default (see the header). cb(ok, why).
 function Raids.signUp(id, def, cb)
     cb = cb or noop
 
@@ -1169,17 +1178,32 @@ function Raids.signUp(id, def, cb)
         return fail(cb, Raids.BAD_ROLE)
     end
 
-    local bring = def.bring
-    if bring == false or bring == "" then
-        bring = me
-    elseif bring == nil then
-        bring = held and held.bring or me
-    else
-        local full = type(bring) == "string" and bringable(me)[bare(bring)]
-        if not full then
-            return fail(cb, Raids.BAD_BRING)
+    local withdraw=def.withdraw and status=="n" and def.note==WITHDRAW_MARK
+    local bring=me
+    local spec,score,level,ench,fit
+    if not withdraw then
+        if def.bring and def.bring~=me then return fail(cb,Raids.BAD_BRING) end
+        local reason = Raids.levelError(e, me)
+        if reason then return fail(cb, reason) end
+        if def.srReplace then
+            if not held or not held.gsSpec or held.bring~=me or held.note==WITHDRAW_MARK then
+                return fail(cb,"Najpierw zapisz sie na rajd ta postacia i wybierz specjalizacje.")
+            end
+            local active=Raids.event(id)
+            local current=active and active.mine and active.mine.signup
+            if not current or not ns.Realms.same(current.char,me) then
+                return fail(cb,"Edytuj SoftRes na postaci zapisanej na rajd.")
+            end
+            status,role,offRole=held.status,held.role,held.offRole
+            -- With signups locked only the SR tag may change. Active group
+            -- assignment determines loot eligibility even for a reserve signup.
+            if status=="n" and not hasSignupLock(e) and ns.SoftRes.canReserve(id,me) then status="y" end
+            spec,score,level,ench,fit=held.gsSpec,held.gsScore,held.gsLevel,held.gsEnchant,held.gsFit
+        else
+            spec=def.gsSpec
+            if not ns.GearProfiles.allowed(spec) then return fail(cb,"Wybierz specjalizacje swojej klasy.") end
+            if role~=ns.GearProfiles.role(spec) then return fail(cb,"Rola nie pasuje do specjalizacji.") end
         end
-        bring = full
     end
 
     local note = def.note
@@ -1210,10 +1234,15 @@ function Raids.signUp(id, def, cb)
         end
     end
 
+    if not withdraw and not def.srReplace then
+        score,level,ench,fit=ns.GS.forSignup(spec)
+        if not score then return fail(cb,level) end
+    end
     local _, places = partsOf(id)
     local p = placesByPlayer(places[id])[bare(ns.Alts.playerOf(me))]
     local dismissed = p and p.item.lane=="x" and (not held or held.t<=p.item.t) and p.item.t
     return Config.put(key, {
+        gsSpec=spec, gsScore=score, gsLevel=level, gsEnchant=ench, gsFit=fit,
         afterDismissal = dismissed or nil, status = status, role = role, offRole = offRole, bring = bring, note = ns.Store.clean(note, SIGNUP_NOTE), at = e.at,
     }, cb)
 end
@@ -1244,13 +1273,27 @@ end
 -- The lineup
 -- ---------------------------------------------------------------------
 
+-- Planner writes may add multiple players. Fold their signups once.
+function Raids.checkAddedLevels(e, added)
+    if not Raids.requires60(e) then return end
+    local records = {}
+    ns.Config.each("N", function(_, n) records[#records + 1] = n end, e.id)
+    local byPlayer = signupsByPlayer(records)
+    for k, name in pairs(added) do
+        local entry = byPlayer[k]
+        local signup = entry and entry.item
+        local reason = Raids.levelError(e, signup and (signup.bring or signup.char) or name)
+        if reason then return reason end
+    end
+end
+
 --- The lane a player holds now, all of their places folded (nil: none).
-local function laneOf(id, player, clearing)
+local function laneOf(id, player, needSignup)
     local signups, places = partsOf(id)
-    local k=bare(player)
-    local p = placesByPlayer(places[id])[k]
-    local signup=clearing and signupsByPlayer(signups[id])[k]
-    return p and p.item.lane or nil, signup and signup.item.t
+    local k=ns.Realms.key(player)
+    local p = placesByPlayer(places[id])[bare(player)]
+    local signup=needSignup and signupsByPlayer(signups[id])[k]
+    return p and p.item.lane or nil, signup and signup.item
 end
 
 --- Place a player in event id's lineup: lane "c" (Confirmed), "b"
@@ -1288,12 +1331,18 @@ function Raids.setLane(id, player, lane, cb)
     end
     local who = ns.Alts.playerOf(m.name)
 
+    local checkLevel = lane == "c" and Raids.requires60(e)
+    local now, signup = laneOf(id, who, lane=="-" or checkLevel)
+    local signupT = lane=="-" and signup and signup.t or nil
+    if checkLevel then
+        local reason = Raids.levelError(e, signup and (signup.bring or signup.char) or m.name)
+        if reason then return fail(cb, reason) end
+    end
     if lane=="c" then
         local conflict=Raids.otherGroup(e,who)
         if conflict then return fail(cb,conflict) end
     end
     -- Already there (or never placed, and going back to signed up).
-    local now, signupT = laneOf(id, who, lane=="-")
     if now == lane and lane ~= "-" then
         cb(true)
 
@@ -1352,7 +1401,7 @@ function Raids.confirmAll(id, withLate, cb)
     local other=Raids.otherGroups(ev)
     for _, s in ipairs(candidates) do
         if confirmed >= capacity then break end
-        local conflict=Raids.otherGroup(ev,s.player,other)
+        local conflict=Raids.levelError(ev, s.bring or s.char or s.player) or Raids.otherGroup(ev,s.player,other)
         if conflict then return fail(cb,conflict) end
         confirmed = confirmed + 1
         list[#list + 1] = { Config.musterKey(id, s.player), { lane = "c", at = ev.at } }

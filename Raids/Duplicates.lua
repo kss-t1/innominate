@@ -186,6 +186,8 @@ function G.checkNewMembers(item,current)
         if eligible(e) and G.parseName(G.reserveName(e))==tag then event=e end
     end)
     if event and instance(event) then
+        local reason=R.checkAddedLevels(event,added)
+        if reason then return reason end
         local found=R.otherGroups(event)
         for _,name in pairs(added) do
             local why=R.otherGroup(event,name,found)

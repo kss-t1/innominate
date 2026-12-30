@@ -51,8 +51,7 @@
   (while ownRole) or a role editor; E M F a Raid leader; W its recorder
   while a Raid leader; N L S the character itself (a site signup: a Raid
   leader); D Z their author while a Raid leader; U Q any Raid leader; O I
-  the requester / crafter; C Y the lister / player, ranked Towarzysz or
-  above. An author is judged by the rank they held at
+  the requester / crafter; C Y the lister / player. An author is judged by the rank they held at
   the item's stamp (Store's rank history) under the perms in force now.
   A refused item is held aside and retried when the roster, the rank
   history or the perms change. The GM's client makes over in its own
@@ -247,7 +246,6 @@ Raid.More = {
     FIND_ACTS    = 5,           -- dungeons, zones or battlegrounds one listing names
     FIND_NOTE    = 60,
     FIND_OPEN    = 5,           -- listings one player may have shown (put's own rule)
-    FIND_RANK    = "Towarzysz", -- the lowest rank that may list or join
     SECTIONS     = { d = true, l = true, b = true },
 
     -- The 64 digits of a bitset (a recipe catalogue): six
@@ -286,7 +284,6 @@ Raid.More = {
     TOO_MANY_OPEN = ns.Lkey("You have 5 craft requests open already. Mark one Done or Cancel it first."),
     NOT_LISTER    = ns.Lkey("Only the member who listed it can change a group listing."),
     NOT_JOINER    = ns.Lkey("Only that character can change its own place in a group."),
-    LOW_RANK      = ns.Lkey("Group listings are for the rank Towarzysz and above."),
     GONE_FIND     = ns.Lkey("That group listing is over, so it can't be changed any more."),
     TOO_MANY_FIND = ns.Lkey("You have 5 group listings already. Cancel one first."),
     HELD_MOVE     = ns.Lkey("Kept back: a player moves between this group and one that couldn't be saved."),
@@ -1115,6 +1112,12 @@ local function normalize(key, raw, wire)
             local offRole = raw.offRole or tagged
             if offRole and not ROLES[offRole] then return nil end
             if offRole and #note > Raid.SIGNUP_NOTE - 7 then return nil end
+            if raw.gsSpec or raw.gsScore or raw.gsLevel then
+                if site or not ns.GearProfiles or not ns.GearProfiles.known[raw.gsSpec] or raw.gsSpec=="UNK"
+                    or (raw.gsFit~=nil and not isInt(raw.gsFit,0,10000))
+                    or not isInt(raw.gsScore,1,10000) or not isInt(raw.gsLevel,1,999)
+                    or not role or (raw.bring and not sameName(raw.bring,char)) then return nil end
+            end
             local signed = raw.signed ~= nil and tonumber(raw.signed) or nil
             local bring = (raw.bring == nil or site) and char or raw.bring
             if not Raid.STATUS[status] or (role ~= nil and not ROLES[role]) or not (validName(bring) or bring == char)
@@ -1128,6 +1131,8 @@ local function normalize(key, raw, wire)
 
             return {
                 id = which, char = char, at = at, signed = signed, status = status, role = role, offRole = offRole,
+                gsSpec=raw.gsSpec, gsScore=raw.gsScore, gsLevel=raw.gsLevel, gsFit=raw.gsSpec and raw.gsFit or nil,
+                gsEnchant=raw.gsSpec and ns.Enchants and ns.Enchants.valid(raw.gsEnchant) and raw.gsEnchant or nil,
                 bring = bring, note = note, via = site and "site" or nil, t = t, by = raw.by,
             }
         end
@@ -1288,7 +1293,9 @@ function Raid.encodeRaid(kind, item, t, by, nm)
         return table.concat({ "N", item.id, t, signed, item.status,
             item.role or "-", ("%d"):format(item.at - created),
             item.signed and ("%d"):format(item.t - item.signed) or "-", item.bring == item.char and "-" or nm(item.bring),
-            (item.note or "") .. (item.offRole and ((item.note and item.note ~= "" and " " or "") .. "(OS:" .. item.offRole .. ")") or "") }, ",")
+            (item.note or "") .. (item.gsEnchant and ("(E1:"..item.gsEnchant..")") or "") .. (item.offRole and ((item.note and item.note ~= "" and " " or "") .. "(OS:" .. item.offRole .. ")") or "")
+            .. (item.gsFit and ("(GS5:%s:%d:%d:%d)"):format(item.gsSpec,item.gsScore,item.gsLevel,item.gsFit)
+                or item.gsSpec and ("(GS4:%s:%d:%d)"):format(item.gsSpec,item.gsScore,item.gsLevel) or "") }, ",")
     end
 
     if kind == "M" then
@@ -1485,11 +1492,30 @@ function Raid.decodeRaid(kind, rest)
             return nil
         end
 
+        -- Strip the extension before the note limit and the original OS parser.
+        local code,score,level=note:match("%(GS4:(%u+):(%d+):(%d+)%)$")
+        if code then note=note:gsub("%(GS4:%u+:%d+:%d+%)$","") end
+        local fit
+        if not code then
+            code,score,level,fit=note:match("%(GS5:(%u+):(%d+):(%d+):(%d+)%)$")
+            if code then note=note:gsub("%(GS5:%u+:%d+:%d+:%d+%)$","") end
+        end
+        local ench
+        if code then
+            local base,os=note:match("^(.-)( ?%(OS:[THD]%))$")
+            base=base or note
+            local tag=base:match("%(E1:([%w_-]+)%)$")
+            if ns.Enchants and ns.Enchants.valid(tag) then
+                ench=tag
+                note=base:sub(1,-12)..(os or "")
+            end
+        end
         local key = Raid.signupKey(id, site and named or by)
 
         return key, normalize(key, {
             t = t, by = by, status = status, role = role ~= "-" and role or nil, at = Raid.startOf(at, id),
             signed = before ~= "-" and (tonumber(t) - tonumber(before)) or nil, bring = bring ~= "-" and bring or nil,
+            gsSpec=code,gsScore=tonumber(score),gsLevel=tonumber(level),gsFit=tonumber(fit),gsEnchant=ench,
             note = note, via = site and "site" or nil, char = site and named or nil,
         }, true)
     end
@@ -1893,14 +1919,31 @@ function Raid.More.normalize(key, kind, which, who, raw, t)
         end
         local acts = More.idList(raw.acts, More.FIND_ACTS)
         if not More.SECTIONS[raw.section] or #acts == 0 or type(raw.acts) ~= "table" or #acts ~= #raw.acts
-            or not size or not isInt(size, 2, More.FIND_SIZE) or total > size
+            or not size or not isInt(size, 1, More.FIND_SIZE) or total > size
             or not start or not isInt(start, created, created + More.FIND_AHEAD) then
             return nil
         end
 
+        -- Solo offers use one occupied role in C, without a separate Y signup.
+        if raw.solo and (size ~= 1 or total ~= 1 or raw.party ~= nil) then return nil end
+        -- A lister's party snapshot is part of C, never a signup authored by another player.
+        local party
+        if raw.party ~= nil then
+            if type(raw.party) ~= "table" or #raw.party > 4 or raw.section ~= "d" then return nil end
+            local seen = { [who] = true }
+            party = {}
+            for i, entry in ipairs(raw.party) do
+                if type(entry) ~= "table" or not Raid.validBare(entry.name)
+                    or seen[entry.name] or not ROLES[entry.role] then return nil end
+                seen[entry.name] = true
+                party[i] = { name = entry.name, role = entry.role }
+            end
+            if #party == 0 then party = nil end
+        end
+
         return {
             created = created, lister = raw.by, section = raw.section, acts = acts, start = start, size = size,
-            slots = need, out = Raid.bareList(raw.out, nil, More.FIND_SIZE), cancelled = raw.cancelled and true or false,
+            slots = need, solo = raw.solo and true or nil, party = party, out = Raid.bareList(raw.out, nil, More.FIND_SIZE), cancelled = raw.cancelled and true or false,
             note = clean(raw.note, More.FIND_NOTE), t = t, by = raw.by,
         }
     end
@@ -2040,10 +2083,20 @@ function Raid.More.encode(kind, item, t, by)
             acts[i] = ("%d"):format(n)
         end
 
+        -- Distinct states keep old clients from showing imported seats as free.
+        local state, extra = item.cancelled and "x" or "o", ""
+        if item.solo then
+            state = item.cancelled and "z" or "s"
+        elseif item.party and #item.party > 0 then
+            local roster = {}
+            for i, m in ipairs(item.party) do roster[i] = m.role .. m.name end
+            state = item.cancelled and "q" or "p"
+            extra = table.concat(roster, "~") .. ","
+        end
         return table.concat({ "C", ("%d"):format(item.created), ("%d"):format(item.t - item.created), by,
-            item.cancelled and "x" or "o", item.section, table.concat(acts, "~"), ("%d"):format(item.start - item.created),
+            state, item.section, table.concat(acts, "~"), ("%d"):format(item.start - item.created),
             ("%d"):format(item.size), ("%d"):format(item.slots.T), ("%d"):format(item.slots.H), ("%d"):format(item.slots.D),
-            table.concat(item.out, "~"), item.note or "" }, ",")
+            table.concat(item.out, "~"), extra .. (item.note or "") }, ",")
     end
 
     if kind == "Y" then
@@ -2188,16 +2241,27 @@ function Raid.More.decode(kind, rest)
 
     if kind == "C" then
         local created, after, by, state, section, acts, start, size, tanks, heals, dps, out, note =
-            rest:match("^([1-9]%d*),(%d+),([^,]+),([ox]),([dlb]),([^,]+),(%d+),(%d+),(%d+),(%d+),(%d+),([^,]*),(.*)$")
+            rest:match("^([1-9]%d*),(%d+),([^,]+),([oxpqsz]),([dlb]),([^,]+),(%d+),(%d+),(%d+),(%d+),(%d+),([^,]*),(.*)$")
         local list = created and listOf(acts, More.FIND_ACTS, function(n) return n:match("^[1-9]%d*$") and tonumber(n) end)
         local names = list and listOf(out, More.FIND_SIZE, function(n) return n end)
         if not names then
             return nil
         end
+        local party
+        if state == "p" or state == "q" then
+            local snapshot, text = note:match("^([^,]+),(.*)$")
+            if not snapshot then return nil end
+            party = listOf(snapshot, 4, function(entry)
+                return { role = entry:sub(1, 1), name = entry:sub(2) }
+            end)
+            if not party then return nil end
+            note = text
+        end
         local key = "C:" .. created .. ":" .. bare(by)
 
         return key, normalize(key, {
-            t = tonumber(created) + tonumber(after), by = by, cancelled = state == "x", section = section, acts = list,
+            t = tonumber(created) + tonumber(after), by = by, cancelled = state == "x" or state == "q" or state == "z",
+            solo = state == "s" or state == "z", party = party, section = section, acts = list,
             start = tonumber(created) + tonumber(start), size = size, slots = { T = tanks, H = heals, D = dps },
             out = names, note = note,
         }, true)
@@ -3402,9 +3466,6 @@ function Raid.More.mayAuthor(kind, which, who, by, item, rights)
         if bare(by) ~= own then
             return false, kind == "C" and More.NOT_LISTER or More.NOT_JOINER
         end
-        if not Store.atLeast(by, More.FIND_RANK) then
-            return false, More.LOW_RANK
-        end
 
         return true
     end
@@ -3461,10 +3522,13 @@ function Raid.dropEventChildren(id)
 end
 
 local function setItem(key, item)
+    local previous=items[key]
     local before = key == PERMS and resetAt() or nil
     items[key] = item
     Raid.noteMade(key, item)
     invalidate(key)
+    if item.gsSpec and ns.GS and (not previous or not Raid.sameSignupExceptLoot(previous,item)
+        or previous.note==item.note) then ns.GS.recordSignup(item) end
 
     if key == PERMS then
         applyReset()
@@ -6200,6 +6264,7 @@ end
 
 function Raid.sameSignupExceptLoot(a,b)
     return a and b and a.status==b.status and a.role==b.role and a.offRole==b.offRole
+        and a.gsSpec==b.gsSpec and a.gsScore==b.gsScore and a.gsFit==b.gsFit and a.gsLevel==b.gsLevel and a.gsEnchant==b.gsEnchant
         and a.bring==b.bring and a.at==b.at and a.via==b.via
         and Raid.signupBody(a.note)==Raid.signupBody(b.note)
 end
@@ -6680,7 +6745,7 @@ Config.finderShown = Raid.More.shown
 --- The finder's limits, for its form.
 Config.finderLimits = {
     ahead = Raid.More.FIND_AHEAD, size = Raid.More.FIND_SIZE,
-    acts = Raid.More.FIND_ACTS, note = Raid.More.FIND_NOTE, rank = Raid.More.FIND_RANK,
+    acts = Raid.More.FIND_ACTS, note = Raid.More.FIND_NOTE,
 }
 
 --- A new craft request's id for ns.me(), as newLootSession.

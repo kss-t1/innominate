@@ -14,7 +14,6 @@ GF.ROLES = { "T", "H", "D" }
 
 -- English keys, translated where they are shown.
 GF.TEXT = {
-    LOW_RANK   = ns.Lkey("Group listings are for the rank Towarzysz and above."),
     NO_LISTING = ns.Lkey("That group listing is gone."),
     NO_PLACE   = ns.Lkey("There's no free place for that role."),
     REMOVED    = ns.Lkey("The lister removed you from this group."),
@@ -58,7 +57,7 @@ function GF.activityNames(section, acts, short)
     local names = {}
     for _, n in ipairs(acts) do
         local a = GF.activity(section, n)
-        if a then names[#names + 1] = short and a.short or L[a.name] end
+        if a then names[#names + 1] = short and (a.short or a.name) or L[a.name] end
     end
     return table.concat(names, " / ")
 end
@@ -72,7 +71,6 @@ end
 function GF.block()
     local me = ns.me()
     if not (me and ns.Store.member(me)) then return TEXT.READING end
-    if not ns.Store.rankAtLeast(me, LIM.rank) then return TEXT.LOW_RANK end
 end
 
 local function fail(cb, why)
@@ -104,15 +102,32 @@ local function view(item, id)
         size = item.size, slots = item.slots, note = item.note or "", players = {},
         mine = mine ~= nil and bare(item.lister) == mine,
     }
+    if item.solo then
+        v.solo = true
+        v.role = item.slots.T == 1 and "T" or (item.slots.H == 1 and "H" or "D")
+        v.players[1] = { player = item.lister, role = v.role, t = item.created }
+        count(v)
+        return v
+    end
     local out = {}
     for _, n in ipairs(item.out) do out[n] = true end
     v.removedMe = mine ~= nil and out[mine] == true
+    local recorded = {}
     Config.each("Y", function(_, y, _, who)
+        recorded[who] = true
         if not y.withdrawn and not out[who] then
             v.players[#v.players + 1] = { player = y.player, role = y.role, t = y.t }
             if who == mine then v.myRole = y.role end
         end
     end, id)
+    -- An explicit signup or withdrawal always overrides the leader's snapshot.
+    for _, m in ipairs(item.party or {}) do
+        if not recorded[m.name] and not out[m.name] then
+            local player = ns.Store.canonical and ns.Store.canonical(m.name) or m.name
+            v.players[#v.players + 1] = { player = player, role = m.role, t = item.created, imported = true }
+            if m.name == mine then v.myRole = m.role end
+        end
+    end
     table.sort(v.players, function(a, b)
         if a.t ~= b.t then return a.t < b.t end
         return a.player < b.player
@@ -141,6 +156,7 @@ end
 
 --- Is there a place for role in v, not counting our own?
 function GF.roleOpen(v, role)
+    if v.solo then return false end
     local others = { size = v.size, slots = v.slots, players = {} }
     for _, p in ipairs(v.players) do
         if bare(p.player) ~= bare(ns.me() or "") then others.players[#others.players + 1] = p end
@@ -173,9 +189,9 @@ function GF.create(def, role, cb)
     if def.now then def.start = Config.splitId(lid) end
     local list = { { Config.finderKey(lid), {
         section = def.section, acts = def.acts, start = def.start, size = def.size, slots = def.slots,
-        note = def.note, out = {},
+        solo = def.solo, note = def.note, party = def.party, out = {},
     } } }
-    if role then list[2] = { Config.finderJoinKey(lid, ns.me()), { role = role } } end
+    if role and not def.solo then list[2] = { Config.finderJoinKey(lid, ns.me()), { role = role } } end
     return Config.putMany(list, function(ok, err)
         if cb then cb(ok, err, lid) end
     end)
@@ -193,6 +209,7 @@ function GF.edit(id, def, cb)
     if why then return fail(cb, why) end
     local key, item = own(id, cb)
     if not key then return false end
+    if (item.solo or false) ~= (def.solo or false) then return fail(cb, TEXT.NO_LISTING) end
     why = checked(def, item.created, item.start)
     if why then return fail(cb, why) end
     item.acts, item.start, item.size, item.slots, item.note = def.acts, def.start, def.size, def.slots, def.note
@@ -210,6 +227,7 @@ end
 function GF.remove(id, player, cb)
     local key, item = own(id, cb)
     if not key then return false end
+    if item.solo then return fail(cb, TEXT.NOT_IN) end
     item.out[#item.out + 1] = bare(player)
     return Config.put(key, item, cb)
 end
@@ -235,6 +253,16 @@ local ROLE_WORD = { T = "Tank", H = "Healer", D = "DPS" }
 
 --- The /g line for a listing: "[INNOMINATE] LFM: <where>, <when> - <looking for>: ...".
 function GF.announcement(v)
+    if v.solo then
+        local function line(short)
+            return ("[INNOMINATE] LFG: %s, %s - %s%s"):format(
+                GF.activityNames(v.section, v.acts, short), ns.Time.format(v.start, true),
+                L["Role: "], ROLE_WORD[v.role])
+        end
+        local msg = line(false)
+        if #msg > 255 then msg = line(true) end
+        return msg
+    end
     local wanted = {}
     for _, role in ipairs(GF.ROLES) do
         local n = v.slots[role] - v.counts[role]
@@ -269,8 +297,9 @@ function GF.announceGuild(message)
     if last and now >= last and now-last < 30 then
         return false, ("Poczekaj %d s przed kolejnym ogloszeniem."):format(math.ceil(30-(now-last)))
     end
-    if type(SendChatMessage) ~= "function" then return false,"Czat gildyjny jest niedostepny." end
-    local ok, err = pcall(SendChatMessage, message, "GUILD")
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if type(send) ~= "function" then return false,"Czat gildyjny jest niedostepny." end
+    local ok, err = pcall(send, message, "GUILD")
     if not ok then return false,"Nie udalo sie wyslac ogloszenia: " .. tostring(err) end
     lastLocal = now
     if ns.db then ns.db.finderLastGuildAnnouncement = now end
@@ -283,7 +312,7 @@ Config.onTaken(function(key, before, after, live)
     local me = ns.me()
     if not me or bare(after.by) == bare(me) or after.lister ~= bare(me) then return end
     local item = Config.item(Config.finderKey(select(2, Config.keyKind(key))))
-    if not item or not shown(item) then return end
+    if not item or item.solo or not shown(item) then return end
     local where = GF.activityNames(item.section, item.acts, true)
     if not after.withdrawn and (not before or before.withdrawn or before.role ~= after.role) then
         ns.print(L["%s joined your group %s as %s."]:format(bare(after.by), where, L[ROLE_WORD[after.role]]), ns.C.ok)

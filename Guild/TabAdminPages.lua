@@ -153,7 +153,7 @@ local function buildOptimization(pane)
     pauseHidden:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -53)
     pane.pauseHidden = pauseHidden
     local pauseDesc = line(panel,
-        "Wstrzymuje wymiane danych oraz automatyczne odczyty rankingow, GS i wyszukiwania. Lokalna obserwacja online nadal dziala, bez dodatkowych odczytow gildii.",40,88)
+        "Wstrzymuje wymiane danych oraz automatyczne odczyty rankingow i wyszukiwania. Lokalna obserwacja online nadal dziala, bez dodatkowych odczytow gildii.",40,88)
     pauseDesc:SetHeight(52)
     local fullStop = S.checkbox(panel, "Calkowicie wylacz wymiane danych addonu (nawet przy otwartym oknie)",
         function() return ns.settings.disableAllTransfers == true end,

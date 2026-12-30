@@ -478,6 +478,10 @@ local function characterRows(e, ctx)
         tooltip = characterTip(e, m, ctx.hereName, ctx.mainName),
     }
 
+    local gear=ns.GS.get(e.name)
+    rows[#rows+1]={cells={"GearScore",gear and ("GS "..gear.score.."  /  ilvl "..gear.ilvl.."  /  "..(ns.GearProfiles.names[gear.profile] or "-")) or "Brak danych",
+        e.here and "Aktualizuj GS dla tej postaci" or "Zaloguj sie na te postac, aby zaktualizowac GS"},
+        tooltip=function(tip) ns.GS.tooltip(tip,e.name) end}
     local link = linkText(e, ctx.hereName)
     if link ~= "" then
         rows[#rows + 1] = { cells = { S.hex.dim .. L["Link"] .. "|r", S.hex.dim .. link .. "|r" } }
@@ -485,12 +489,23 @@ local function characterRows(e, ctx)
 
     -- Professions: skill and cap; a reminder, or the cooldowns.
     local profs = professionsOf(e.name, ctx.direct)
+    local saved=ns.db and ns.db.localProfessionScans
+    local localScans=saved and saved[e.guid]
     if #profs > 0 then
         for i, prof in ipairs(profs) do
             local right
-            if not prof.scanned and ns.RecipeData and ns.RecipeData.professions[prof.prof] then
-                right = S.hex.gold .. "Wczytanie profesji, potem otworz jej okno" .. "|r"
-                ctx.unscanned = ctx.unscanned + 1
+            local localOnly=not prof.scanned and localScans and localScans[prof.prof]
+            if localOnly then
+                right="Receptury zapisane lokalnie"
+            elseif not prof.scanned and ns.RecipeData and ns.RecipeData.professions[prof.prof] then
+                local name=L[prof.name]
+                if e.here then
+                    ctx.missing[#ctx.missing+1]=name
+                    right=S.hex.gold..(ctx.active and ("Otworz teraz okno "..name) or "Kliknij Wczytanie profesji i otworz "..name).."|r"
+                else
+                    right=S.hex.dim.."Zaloguj sie na te postac i otworz "..name.." po wlaczeniu skanu.|r"
+                    ctx.other=ctx.other+1
+                end
             else
                 right = cooldownText(prof)
             end
@@ -499,7 +514,9 @@ local function characterRows(e, ctx)
                 tooltip = function(tip)
                     tip:AddLine(L[prof.name], 1, 1, 1)
                     addLine(tip, prof.max and L["Skill %d of %d."]:format(prof.skill, prof.max) or ("Skill: " .. prof.skill .. " (max: ?)"), S.colour.text)
-                    if not prof.scanned and ns.RecipeData and ns.RecipeData.professions[prof.prof] then
+                    if localOnly then
+                        addLine(tip,"Receptury zapisane lokalnie.",S.colour.dim)
+                    elseif not prof.scanned and ns.RecipeData and ns.RecipeData.professions[prof.prof] then
                         addLine(tip, L["Not scanned yet: open this profession's window on %s and its recipes are shared with the guild."]
                             :format(ns.shortName(e.name)), S.colour.text, true)
                     elseif prof.scanned then
@@ -587,7 +604,7 @@ local function drawMine(pane, list)
     end
 
     local ctx = {
-        hereName = hereName, mainName = mainName, direct = {}, unscanned = 0,
+        hereName = hereName, mainName = mainName, direct = {}, missing = {}, other=0, active=pane.scanActive,
     }
 
     local rows, pick = {}, nil
@@ -610,10 +627,14 @@ local function drawMine(pane, list)
     pane.list:SetRows(rows)
 
     local parts = { #list == 1 and L["1 character"] or L["%d characters"]:format(#list) }
-    if ctx.unscanned > 0 then
-        parts[#parts + 1] = ns.C.warn .. (ctx.unscanned == 1 and L["1 profession not scanned yet"]
-            or L["%d professions not scanned yet"]:format(ctx.unscanned)) .. "|r"
+    if #ctx.missing>0 then
+        parts[#parts+1]=(ctx.active and S.hex.gold or ns.C.warn)
+            ..(ctx.active and "Skan aktywny - otworz okno: " or "Brak skanu receptur: ")
+            ..table.concat(ctx.missing,", ").."|r"
+    elseif ctx.active then
+        parts[#parts+1]=S.hex.gold.."Skan aktywny - otworz okno profesji, aby odswiezyc receptury.|r"
     end
+    if ctx.other>0 then parts[#parts+1]="Na innych postaciach do skanu: "..ctx.other end
     pane.summary:SetText(table.concat(parts, "  ·  "))
     pane.summary:Show()
 
@@ -649,7 +670,12 @@ function T.refresh(pane)
     local transfer = not ns.NetworkControl or ns.NetworkControl.canTransfer()
     local stamp = tostring(gk) .. ":" .. tostring(rev) .. ":" .. tostring(cfg)
         .. ":" .. tostring(main) .. ":" .. tostring(transfer)
-    stamp = stamp .. ":" .. tostring(ns.Rankings and ns.Rankings.dataRevision or 0)
+    stamp = stamp .. ":" .. tostring(ns.GS.dataRevision) .. ":" .. tostring(ns.Rankings and ns.Rankings.dataRevision or 0)
+    if ns.Professions and ns.Professions.scanStatus then
+        local revision,left=ns.Professions.scanStatus()
+        pane.scanActive=left>0
+        stamp=stamp..":"..revision..":"..tostring(pane.scanActive)
+    end
     local now = GetTime()
     if pane._mineStamp == stamp and now - (pane._minePainted or 0) < 30 then return end
     pane._mineStamp, pane._minePainted = stamp, now
@@ -691,6 +717,15 @@ local function build(pane)
             pane._mineStamp = nil
             T.refresh(pane)
         end
+    end)
+    pane.updateGS=S.button(pane,"Aktualizuj GS",148,25)
+    pane.updateGS:SetPoint("LEFT",pane.loadProfessions,"RIGHT",10,0)
+    pane.updateGS:SetFrameLevel(pane:GetFrameLevel()+10)
+    pane.updateGS:SetScript("OnClick",function()
+        local ok,msg=ns.GS.manual()
+        ns.print(msg,ok and ns.C.ok or ns.C.warn)
+        pane._mineStamp=nil
+        T.refresh(pane)
     end)
     pane.summary = S.text(pane, "", true)
     pane.summary:SetPoint("TOPLEFT", pane, "TOPLEFT", 62, -32)
