@@ -372,7 +372,7 @@ function D.open(mode,id)
     UI.confirm("Odczytac otwarty lup i rozpoczac sesje?\n"..(ev and ev.title or "Bez rezerwacji • wybierz wydarzenie w zakladce SoftRes, aby uzyc SR."),function() D.start(id) end)
 end
 UI.command("loot",function(arg)
-    if arg=="request" then D.request() elseif arg=="status" then D.status() elseif arg=="reset" then D.resetScan() elseif arg=="scan" then D.scanRaidLoot() elseif arg=="resend" then D.resend() elseif arg=="stop" and D.s then D.finish() else D.open(arg) end
+    if arg=="request" then D.request() elseif arg=="status" then D.status() elseif arg=="reset" then D.resetScan() elseif arg=="scan" then D.scanRaidLoot() elseif arg=="resend" then D.resend() elseif arg=="stop" then if D.s then D.finish() end else D.open(arg) end
 end)
 
 -- One reusable, movable foreground window. No countdown, polling or saved history.

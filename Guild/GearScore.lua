@@ -352,7 +352,7 @@ if ns.UI and ns.UI.command then
     ns.UI.command("gs",function(rest)
         local action=(rest or ""):lower():match("^%s*(.-)%s*$")
         if action=="profile" or action:match("^profile%s") then
-            local msg,changed=profiles.choose(action:match("^profile%s*(.*)$"))
+            local msg=profiles.choose(action:match("^profile%s*(.*)$"))
             ns.print(msg)
 
         elseif action=="off" or action=="wylacz" then

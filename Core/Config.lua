@@ -81,6 +81,7 @@
     R,<t>,<by>,<T|H|D|->,<name>
     E,<id>,<t>,<by>,<start>,<dur>,<size>,<team|->,<c|o>,<series|->[~<site>],<creator|->,<title>,<note>
     N,<id>,<t>,<by>,<y|m|l|n>,<role|->,<start>,<t-signed|->,<bring|->,<note>
+      note ends [(E1:<enchants>)][ (OS:<T|H|D>)][(GS5:<spec>:<gs>:<ilvl>:<fit>) | (GS4:<spec>:<gs>:<ilvl>)]
     M,<id>,<t>,<by>,<c|b|->,<start>,<player>
     W,<id>,<t>,<by>,<start>,<n>,<first:last|->,<Name=first:last:count~...>
     F,<id>,<t>,<by>,<start>,<team|->,<1|0>,<marks>,<fixes>,<title>
@@ -92,7 +93,8 @@
     S,<t>,<by>,<prof>,<skill>,<max>,<known|->,<extra>,<cooldowns>
     O,<created>,<t>,<by>,<o|d|c>,<prof|->,<recipe|->,<item|->,<qty>,<h|n>,<tip>,<note>
     I,<created>,<requester>,<t>,<by>,<c|w>
-    C,<created>,<t>,<by>,<o|x>,<d|l|b>,<acts>,<start>,<size>,<T>,<H>,<D>,<out>,<note>
+    C,<created>,<t>,<by>,<o|x|s|z|p|q>,<d|l|b>,<acts>,<start>,<size>,<T>,<H>,<D>,<out>,[<party>,]<note>
+      s/z solo (open/cancelled), p/q with <party> = <role><name>~...; 1.13.4 drops s z p q
     Y,<created>,<lister>,<t>,<by>,<T|H|D|w>
 
   Times inside an item are written relative to its created or start to
