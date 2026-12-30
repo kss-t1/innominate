@@ -44,8 +44,8 @@ function D.practiceWeapons()
         {index=7,name="Ogniu",class="MAGE",role="D",rank="Czeladnik",answer="PPPN"}}
     s.items={
         {name=L["Scout's Bow"],weapon=2,info=L["Bow • ranged DPS"],icon=132222,sr={[3]=true},rolls={}},
-        {name=L["Hunter's Glaive"],weapon=6,info="Polearm • +25 Agility",icon=135128,sr={},rolls={}},
-        {name=L["Tracker's Gloves"],armor=2,info="Leather • +16 Agility",icon=132939,sr={[4]=true},rolls={}},
+        {name=L["Hunter's Glaive"],weapon=6,info=L["Polearm • +25 Agility"],icon=135128,sr={},rolls={}},
+        {name=L["Tracker's Gloves"],armor=2,info=L["Leather • +16 Agility"],icon=132939,sr={[4]=true},rolls={}},
         {name=L["Healer's Ring"],profile=2,info=L["Healing +45 • damage +12"],icon=133345,sr={},rolls={}}}
     return s
 end

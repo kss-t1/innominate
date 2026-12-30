@@ -197,7 +197,7 @@ local function leader(f,s)
         end
     end
     local page=math.ceil(i/4)
-    label(f,22,96,139,L["Loot"].."   •   "..#s.items,15)
+    label(f,22,96,139,L["Loot drop"].."   •   "..#s.items,15)
     if #s.items>4 then pages(f,161,90,math.ceil(#s.items/4),page,function(n)s.index=(n-1)*4+1;s.row=1;D.draw()end) end
     for k=(page-1)*4+1,math.min(page*4,#s.items) do
         local v=s.items[k]

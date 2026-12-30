@@ -163,7 +163,7 @@ local registered
 function D.status()
     local s=D.s
     local net=(ns.NetworkControl and not ns.NetworkControl.canReceive()) and L["PAUSED"] or L["on"]
-    ns.print(L["Loot | network: %s | prefix: %s | %s"]:format(net,registered or L["no API"],channel()))
+    ns.print(L["Loot | network: %s | prefix: %s | %s"]:format(net,L[registered or "no API"],channel()))
     ns.print(L["Receiving: %s"]:format(lastRx or L["No transmission from the RL"]))
     if not s then return ns.print(L["No session. RL: /inno loot scan with the loot open."]) end
     if s.test then return ns.print(L["Local test. Type /inno loot stop."]) end
@@ -175,7 +175,7 @@ function D.status()
     end
 end
 local function publish(s,target)
-    local ids,all={},{}
+    local ids,all,dropped={},{},false
     for i,it in ipairs(s.items) do ids[i]=it.id end
     if not send(s,"B|"..table.concat(ids,",").."|"..(s.title.."   /   "..s.boss):gsub("|",""):sub(1,110),target) then return false end
     for i,it in ipairs(s.items) do
@@ -185,7 +185,10 @@ local function publish(s,target)
         end
         all[i]=(it.legendary and "1" or "0")..table.concat(bits)
         -- A throttled item packet is covered by the K repair below; only a whisper reply fails.
-        if not send(s,(it.legendary and "L|" or "I|")..i.."|"..table.concat(bits),target) and target then return false end
+        if not send(s,(it.legendary and "L|" or "I|")..i.."|"..table.concat(bits),target) then
+            if target then return false end
+            dropped=true
+        end
     end
     if target then return true end
     local csv=table.concat(ids,",")
@@ -197,7 +200,7 @@ local function publish(s,target)
         for _,it in ipairs(s.items) do if it.done then return end end
         if #compact+#s.id+1<=250 then
             if not send(s,compact) then warn(L["Copy not sent. If needed, /inno loot resend."]) end
-        end
+        elseif dropped then warn(L["Some item data was not sent. Use /inno loot resend."]) end
     end)
     return true
 end
@@ -270,7 +273,7 @@ local function cancelScan()
     if pendingScan then pendingScan:Cancel(); pendingScan=nil end
 end
 StaticPopupDialogs[prompt]={
-    text="",button1="",button2=CANCEL or L["Cancel"],timeout=0,hideOnEscape=true,
+    text="",button1="",button2="",timeout=0,hideOnEscape=true,
     OnAccept=function(_,token)
         if token==generation and not D.s then D.start() end
     end,
@@ -279,6 +282,7 @@ local function showPrompt(token)
     local dialog=StaticPopupDialogs[prompt]
     dialog.text=L["INNOMINATE   •   Start the loot distribution without SoftRes?\nFor SR, cancel and choose the raid through RL: Scan loot or the SoftRes tab."]
     dialog.button1=L["Without SR"]
+    dialog.button2=CANCEL or L["Cancel"]
     return StaticPopup_Show(prompt,nil,nil,token)
 end
 function D.autoScan()
@@ -362,7 +366,7 @@ function D.start(id)
     end
     local s={id=tostring(ns.now())..tostring(math.floor(GetTime()*1000)%100000),host=true,channel=channel(),
         players=players,leader=leader,me=me,choices={},items={},index=1,view="leader",title=ev and ev.title or L["Group without reservations"],
-        boss=(UnitIsDead and UnitIsDead("target") and UnitName("target") or L["Loot"]) }
+        boss=(UnitIsDead and UnitIsDead("target") and UnitName("target") or L["Loot drop"]) }
     for slot=1,GetNumLootItems() do
         local itemID,link,quality=slotItem(slot)
         if itemID then
@@ -730,7 +734,7 @@ local function packet(from,msg,ch)
         local width=2*count+1
         if n<1 or n>12 or #encoded~=math.ceil(n*width/6) then return end
         if not s or s.id~=id then
-            packet(from,id.."|B|"..csv.."|Podzial lupu",ch)
+            packet(from,id.."|B|"..csv.."|"..L["Loot distribution"],ch)
             s=D.s
         end
         if not s or s.id~=id or not ownerPacket(s,from) or #s.items~=n or #s.players~=count then return end
@@ -908,7 +912,7 @@ end
 local register=(C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix) or RegisterAddonMessagePrefix
 if register then
     local ok,result=pcall(register,prefix)
-    registered=ok and tostring(result) or L["error"]
+    registered=ok and tostring(result) or ns.Lkey("error")
 end
 wire:RegisterEvent("LOOT_OPENED")
 wire:RegisterEvent("LOOT_CLOSED")
