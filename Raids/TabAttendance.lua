@@ -452,7 +452,7 @@ local function raidDetail(id)
             end
         end
         for _,p in ipairs(roster.reserve) do
-            add(p.player,previous[bare(p.player)],"Rezerwa",1000)
+            add(p.player,previous[bare(p.player)],L["Bench"],1000)
         end
     end
     -- Keep actual recorded attendees/corrections visible, even when they
@@ -467,14 +467,14 @@ local function raidDetail(id)
         end
     end
     for _,entry in ipairs(v.seenOnly or {}) do
-        add(entry.player,entry,"Poza skladem",900)
+        add(entry.player,entry,L["Not in the lineup"],900)
     end
     if not v.final and not hasActive then
         for k,st in pairs(standings) do
             local expected=(st.lane=="c" and not st.cant) or st.lane=="b"
                 or (st.lane==nil and (st.status=="y" or st.status=="m" or st.status=="l"))
             if expected and not listed[k] then
-                add(st.player,nil,st.lane=="b" and "Rezerwa" or "Uczestnicy rajdu",st.lane=="b" and 1000 or 1)
+                add(st.player,nil,st.lane=="b" and L["Bench"] or L["Raid participants"],st.lane=="b" and 1000 or 1)
             end
         end
     end
@@ -1320,7 +1320,7 @@ local function drawDetail(pane, d, r, state)
     local section
     local stamp=dayText(d.at).."  "..ns.Time.clock(d.at,true)
     for _, entry in ipairs(d.rows) do
-        local name=entry.group or "Uczestnicy rajdu"
+        local name=entry.group or L["Raid participants"]
         if section~=name then
             section=name
             rows[#rows+1]={header=true,cells={name.."   /   "..stamp}}

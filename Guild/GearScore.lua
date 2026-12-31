@@ -353,6 +353,8 @@ function G.manual(force)
     if not guildScores() then return false,L["Waiting for guild data."] end
     save(me,score,ilvl,"self",profile,nil,ench,fit)
     loginDone=true
+    local spec=force and (specTable() or {})[me]
+    if spec then messageSend("S1;"..spec.code..";"..spec.t) end
     local stamp=now()
     local msg=("GS %d / ilvl %d / %s"):format(score,ilvl,profiles.name(profile))
     local wire=table.concat({WIRE_VERSION,score,ilvl,profile,ench,fit},";")
