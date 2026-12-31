@@ -447,7 +447,7 @@ local function raidDetail(id)
             if not group.reserve then
                 hasActive=true
                 for _,p in ipairs(roster.rows[group.id] or {}) do
-                    add(p.player,previous[bare(p.player)],"Grupa "..group.number,group.number)
+                    add(p.player,previous[bare(p.player)],L["Group %d"]:format(group.number),group.number)
                 end
             end
         end
@@ -461,8 +461,8 @@ local function raidDetail(id)
         if not listed[bare(entry.player)] then
             local n=entry.groupNumber
             local reserve=n==999 or (not n and (entry.group=="Rezerwa" or entry.mark=="x"))
-            local group=reserve and "Rezerwa" or (n and ("Grupa "..n)) or entry.group
-                or (v.final and "Brak danych" or (hasActive and "Poza skladem" or "Uczestnicy rajdu"))
+            local group=reserve and L["Bench"] or (n and L["Group %d"]:format(n)) or entry.group
+                or (v.final and L["No data"] or (hasActive and L["Not in the lineup"] or L["Raid participants"]))
             add(entry.player,entry,group,reserve and 1000 or n or 900)
         end
     end
@@ -865,7 +865,7 @@ local ROSTER_COLUMNS = {
 }
 Tab.ROSTER_COLUMNS = ROSTER_COLUMNS
 
-local ROSTER_HEADER_EN = { ns.Lkey("Player"), ns.Lkey("Mark"), ns.Lkey("Seen (min)"), ns.Lkey("Grupa") }
+local ROSTER_HEADER_EN = { ns.Lkey("Player"), ns.Lkey("Mark"), ns.Lkey("Seen (min)"), ns.Lkey("Group") }
 
 --- A raid's word in the list, and its colour: going on now, starting
 --- soon, final, open (marked, not final yet), or nothing recorded.
@@ -1883,7 +1883,7 @@ Tab.forget = forget
 
 Tab.tab = {
     id      = "attendance",
-    label   = ns.Lkey("Attendance"),
+    label   = ns.Lkey("Raid attendance"),
     group   = "raids",
     icon    = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     order   = 11,

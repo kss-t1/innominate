@@ -74,7 +74,7 @@ local SORTS = {
     [5] = { key = "rank",  label = ns.Lkey("Rank") },
     [6] = { key = "role",  label = ns.Lkey("Role") },
     [7] = { key = "gs",    label = "GS", desc = true },
-    [8] = { key = "spec", label = "Spec" },
+    [8] = { key = "spec", label = ns.Lkey("Spec") },
     [9] = { key = "zone",  label = ns.Lkey("Zone") },
 }
 local SORT_BY_KEY = {}
@@ -922,7 +922,7 @@ end
 --- click on one sorts by it.
 local function headerRow()
     local s, desc = sortState()
-    local cells = { "", "KL", L["Name"], L["Level"], L["Rank"], L["Role"], "GS", "Spec", L["Zone"] }
+    local cells = { "", "KL", L["Name"], L["Level"], L["Rank"], L["Role"], "GS", L["Spec"], L["Zone"] }
 
     for col, def in pairs(SORTS) do
         if def == s then
@@ -1527,7 +1527,7 @@ local function build(pane)
 
     -- Keep the class-specific selector beside the role controls.
     local last = pane.ownButtons[#pane.ownButtons]
-    pane.spec=S.button(pane,L["Spec: %s"]:format("Auto").."  v",160,28)
+    pane.spec=S.button(pane,L["Spec: %s"]:format(L["Auto"]).."  v",160,28)
     pane.spec:SetPoint("LEFT",last,"RIGHT",8,0)
     explain(pane.spec,L["Your specialization"],L["Auto takes the latest raid signup. A manual choice applies only to this character and takes priority."])
     pane.spec:SetScript("OnClick",function(self)

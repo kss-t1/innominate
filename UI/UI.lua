@@ -116,7 +116,7 @@ end
 -- the rest of a group comes after them, A to Z.
 local ORDER = {
     characters = 0, statistics = 1, roster = 2, groupfinder = 3, professions = 4, rankings = 5,
-    raids = 1, groups = 2, builder = 3, attendance = 4, softres = 5, bossProgress = 6, loot = 7,
+    raids = 1, groups = 2, builder = 3, attendance = 4, softres = 5, loot = 7,
     rulesTree = 0, guildCode = 1, lootRules = 2, raidPrep = 3,
     transfer = 0, recruitment = 1, manager = 2, optimization = 3, settings = 4,
 }

@@ -459,7 +459,7 @@ local function characterRows(e, ctx)
 
     rows[#rows + 1] = {
         header = true,
-        cells = { title(e), nil, (e.here or (m and m.online)) and (S.hex.ok.."ONLINE|r") or seenText(e,m) },
+        cells = { title(e), nil, (e.here or (m and m.online)) and (S.hex.ok..L["ONLINE"].."|r") or seenText(e,m) },
         selected = selected == e.guid,
         onClick = function(_, button, frame)
             pick()
