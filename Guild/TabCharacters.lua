@@ -886,7 +886,7 @@ local function build(pane)
     pane.updateGS:SetPoint("LEFT",pane.loadProfessions,"RIGHT",10,0)
     pane.updateGS:SetFrameLevel(pane:GetFrameLevel()+10)
     pane.updateGS:SetScript("OnClick",function()
-        local ok,msg=ns.GS.manual()
+        local ok,msg=ns.GS.manual(true)
         ns.print(msg,ok and ns.C.ok or ns.C.warn)
         pane._mineStamp=nil
         T.refresh(pane)

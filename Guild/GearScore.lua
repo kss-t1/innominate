@@ -341,7 +341,8 @@ function G.recordSignup(item)
 end
 
 local loginDone,waitingCombat,loginAttempts=false,false,0
-function G.manual()
+-- force: the player asked, so send even an unchanged GS (others may have missed it).
+function G.manual(force)
     if ns.Performance.inCombat() then return false,L["GS update is available after combat."] end
     local me=ns.me()
     if not me or not ns.Store.member(me) then return false,L["Waiting for the guild roster."] end
@@ -359,7 +360,7 @@ function G.manual()
     ns.db.sentGS=ns.db.sentGS or {}
     ns.db.sentGS[key]=ns.db.sentGS[key] or {}
     local sent=ns.db.sentGS[key]
-    if sent[me]==wire then return true,L["%s - no changes."]:format(msg) end
+    if not force and sent[me]==wire then return true,L["%s - no changes."]:format(msg) end
     if not lastSent or stamp-lastSent>=120 then
         if messageSend(wire) then
             sent[me]=wire
@@ -468,7 +469,7 @@ if ns.UI and ns.UI.command then
             local ok,msg=G.inspectTarget()
             ns.print(msg, ok and ns.C.ok or ns.C.warn)
         else
-            local ok,msg=G.manual()
+            local ok,msg=G.manual(true)
             ns.print(msg,ok and ns.C.ok or ns.C.warn)
         end
     end)
