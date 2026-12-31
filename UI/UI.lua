@@ -115,10 +115,10 @@ end
 -- The order inside a group, by tab id, for the tabs listed here;
 -- the rest of a group comes after them, A to Z.
 local ORDER = {
-    news = -1, statistics = 0, characters = 1, roster = 2, groupfinder = 3, professions = 4, rankings = 5,
+    characters = 0, statistics = 1, roster = 2, groupfinder = 3, professions = 4, rankings = 5,
     raids = 1, groups = 2, builder = 3, attendance = 4, softres = 5, bossProgress = 6, loot = 7,
     rulesTree = 0, guildCode = 1, lootRules = 2, raidPrep = 3,
-    transfer = 0, recruitment = 1, manager = 2, optimization = 3, news_publish = 3.5, settings = 4,
+    transfer = 0, recruitment = 1, manager = 2, optimization = 3, settings = 4,
 }
 
 -- Where a tab whose file registers no group goes (the Guild Manager's
@@ -128,7 +128,7 @@ local KNOWN = {
 }
 
 -- The tab the window opens on when nothing else is asked for.
-local HOME = "statistics"
+local HOME = "characters"
 
 local WAITING_TEXT = ns.Lkey("Reading the guild roster…")
 
@@ -2256,8 +2256,6 @@ SlashCmdList["FOREVERGUILD"] = function(msg)
         ns.print("Muzyka zostala usunieta z tej wersji addonu.", ns.C.warn)
     elseif cmd == "comms" then
         ns.Comms.report()
-    elseif cmd == "newsdiag" then
-        if ns.newsDiagnostics then ns.newsDiagnostics() end
     elseif cmd == "perf" then
         local sub = (msg:match("^%s*%S+%s+(%S+)") or ""):lower()
         if sub == "watch" then

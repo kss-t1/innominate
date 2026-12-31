@@ -459,7 +459,7 @@ local function characterRows(e, ctx)
 
     rows[#rows + 1] = {
         header = true,
-        cells = { title(e), nil, S.hex.text .. detailText(e, m) .. "|r" },
+        cells = { title(e), nil, (e.here or (m and m.online)) and (S.hex.ok.."ONLINE|r") or seenText(e,m) },
         selected = selected == e.guid,
         onClick = function(_, button, frame)
             pick()
@@ -478,9 +478,17 @@ local function characterRows(e, ctx)
         tooltip = characterTip(e, m, ctx.hereName, ctx.mainName),
     }
 
+    local level=(e.here and UnitLevel and UnitLevel("player")) or (m and m.level) or e.level
+    local rank=m and m.rankName or "-"
+    local class=className((m and m.class) or e.class) or "-"
+    rows[#rows+1]={cells={S.hex.gold..L["Lvl %s"]:format(tostring(level or "-")).."|r",class,
+        L["Rank"].."   "..ns.Distribution.rankText(rank)}}
     local gear=ns.GS.get(e.name)
-    rows[#rows+1]={cells={"GearScore",gear and ("GS "..gear.score.."  /  ilvl "..gear.ilvl.."  /  "..(gear.profile and ns.GearProfiles.name(gear.profile) or "-")) or L["No data"],
-        e.here and L["Update GS for this character"] or L["Log in on this character to update GS"]},
+    local place=ctx.ranks and ctx.ranks.gs[m and m.name or e.name]
+    local gearRank=gear and place and (L["GS ranking"].."   "..S.hex.gold.."#"..place.."|r") or
+        (gear and (ctx.ranks and L["Outside the ranking"] or L["Loading the ranking..."]) or (e.here and L["Update GS"] or L["Log in on this character"]))
+    rows[#rows+1]={cells={"GearScore",gear and (S.hex.gold.."GS "..gear.score.."|r  /  ilvl "..gear.ilvl.."  /  "..(gear.profile and ns.GearProfiles.name(gear.profile) or "-")) or L["No data"],
+        gearRank},
         tooltip=function(tip) ns.GS.tooltip(tip,e.name) end}
     local link = linkText(e, ctx.hereName)
     if link ~= "" then
@@ -549,6 +557,7 @@ local function setColumns(pane, key, columns)
 end
 
 local function showMessage(pane, text)
+    pane.rankBand:Hide()
     pane.list.frame:Hide()
     pane.summary:Hide()
     pane.strip:Hide()
@@ -585,6 +594,158 @@ local function drawStrip(pane, entry, asking)
     pane.strip:Show()
 end
 
+-- Use the guild board's rankings and tie rules. Only prepare these while
+-- My Characters is open, in slices, never once per alt.
+local boards={{"pvp",ns.Lkey("HK")},{"world",ns.Lkey("World HK")},{"craft",ns.Lkey("Crafting")},{"legacy",ns.Lkey("Legacy")},{"quests",ns.Lkey("Quests")}}
+local rankAssets="Interface\\AddOns\\Innominate\\Assets\\"
+local rankIcons={"Ability_DualWield","INV_Misc_Map_01","Trade_BlackSmithing","INV_Misc_Book_09","INV_Scroll_03"}
+local podium={
+    {"Gold",1,.82,.29}, {"Silver",.85,.92,1}, {"Bronze",1,.62,.36},
+}
+local function buildRanks(pane)
+    local band=CreateFrame("Frame",nil,pane)
+    pane.rankBand=band
+    band:SetPoint("TOPLEFT",pane,"TOPLEFT",0,-76)
+    band:SetPoint("TOPRIGHT",pane,"TOPRIGHT",0,-76)
+    band:SetHeight(94)
+    local trophy=band:CreateTexture(nil,"ARTWORK")
+    trophy:SetTexture(rankAssets.."RankingsTrophy.tga")
+    trophy:SetSize(22,22)
+    trophy:SetPoint("TOPLEFT",band,"TOPLEFT",0,0)
+    local title=S.heading(band,L["YOUR PLACES IN THE GUILD"],13)
+    title:SetPoint("LEFT",trophy,"RIGHT",6,0)
+    local note=S.text(band,L["Main + alts"],true)
+    note:SetPoint("RIGHT",band,"TOPRIGHT",-3,-11)
+    local line=S.rule(band)
+    line:SetPoint("LEFT",title,"RIGHT",10,0)
+    line:SetPoint("RIGHT",note,"LEFT",-10,0)
+    band.cards={}
+    for i,cat in ipairs(boards) do
+        local c=CreateFrame("Frame",nil,band,"BackdropTemplate")
+        S.panel(c,true)
+        c.icon=c:CreateTexture(nil,"ARTWORK")
+        c.caption=S.heading(c,L[cat[2]],12)
+        c.caption:SetWordWrap(false)
+        c.caption:SetTextColor(.88,.89,.80)
+        c.value=S.heading(c,"...",26)
+        c.value:SetShadowColor(0,0,0,1)
+        c.value:SetShadowOffset(1,-2)
+        c.value:SetWordWrap(false)
+        c:EnableMouse(true)
+        c:SetScript("OnEnter",function(self)
+            GameTooltip:SetOwner(self,"ANCHOR_TOP")
+            GameTooltip:SetText(L[cat[2]])
+            GameTooltip:AddLine(self.tip or L["Loading the ranking..."],1,.84,.47)
+            GameTooltip:AddLine(L["Guild rankings  /  Main + alts"],.78,.82,.76)
+            GameTooltip:Show()
+        end)
+        c:SetScript("OnLeave",function() GameTooltip:Hide() end)
+        band.cards[i]=c
+    end
+    local function layout()
+        local width=math.max(1,band:GetWidth())
+        local gap=6
+        local step=(width+gap)/#boards
+        local compact=step<158
+        for i,c in ipairs(band.cards) do
+            local x=math.floor((i-1)*step)
+            c:ClearAllPoints()
+            c:SetPoint("TOPLEFT",band,"TOPLEFT",x,-26)
+            c:SetSize(math.max(1,math.floor(i*step)-gap-x),68)
+            c.icon:ClearAllPoints()
+            c.caption:ClearAllPoints()
+            c.value:ClearAllPoints()
+            if compact then
+                c.caption:SetPoint("TOP",c,"TOP",0,-8)
+                c.icon:SetSize(26,26)
+                c.icon:SetPoint("RIGHT",c,"CENTER",-16,-10)
+                c.value:SetPoint("CENTER",c,"CENTER",16,-10)
+            else
+                local shift=math.floor((step-150)/2)
+                c.icon:SetSize(42,42)
+                c.icon:SetPoint("LEFT",c,"LEFT",shift+6,0)
+                c.caption:SetPoint("TOP",c,"TOP",23,-9)
+                c.value:SetPoint("CENTER",c,"CENTER",23,-10)
+            end
+        end
+    end
+    band:SetScript("OnSizeChanged",layout)
+    layout()
+    band:Hide()
+end
+local function paintRanks(pane,ranks)
+    local band=pane.rankBand
+    band:Show()
+    for i,cat in ipairs(boards) do
+        local c=band.cards[i]
+        local n=ranks and ranks[cat[1]]
+        local medal=podium[n]
+        if medal then
+            local r,g,b=medal[2],medal[3],medal[4]
+            c.icon:SetTexture(rankAssets.."RankMedal"..medal[1]..".tga")
+            c.icon:SetTexCoord(0,1,0,1)
+            c:SetBackdropColor(r*.16,g*.14,b*.12,.98)
+            c:SetBackdropBorderColor(r,g,b,1)
+            c.value:SetTextColor(r,g,b)
+        else
+            c.icon:SetTexture("Interface\\Icons\\"..rankIcons[i])
+            c.icon:SetTexCoord(.07,.93,.07,.93)
+            c:SetBackdropColor(.028,.098,.069,.98)
+            c:SetBackdropBorderColor(.67,.53,.26,.72)
+            if n then c.value:SetTextColor(1,.88,.56) else c.value:SetTextColor(.54,.61,.55) end
+        end
+        c.icon:SetAlpha(n and 1 or .42)
+        c.value:SetText(n and ("#"..n) or (ranks and "-" or "..."))
+        c.tip=n and L["Place in the guild: %d"]:format(n) or (ranks and L["No score in this category"] or L["Loading the ranking..."])
+    end
+end
+local function prepareRanks(pane,identity,key)
+    local W,R=ns.UIWork,ns.Rankings
+    if pane.rankIdentity~=identity then pane.rankIdentity=identity;pane.mineRanks=nil end
+    if not W or not R or not ns.UI.isWindowVisible() or ns.UI.currentTab()~="characters" then return end
+    if pane.mineRanks and pane.mineRanks.key==key then return end
+    -- Combine bursts of roster and guild reports into one refresh.
+    if pane.mineRanks and GetTime()-pane.mineRanks.at<10 then
+        if not pane.rankTimer then
+            pane.rankTimer=true
+            C_Timer.After(10-(GetTime()-pane.mineRanks.at)+0.1,function()
+                pane.rankTimer=nil
+                if ns.UI.isWindowVisible() and ns.UI.currentTab()=="characters" then T.refresh(pane) end
+            end)
+        end
+        return
+    end
+    if W.pending("characters",identity) then return end
+    W.start("characters",identity,function()return pane.rankIdentity==identity end,function()
+        local me=ns.me()
+        local m=ns.Store.member(me)
+        local own=m and m.name or me
+        local owner=R.craftOwner(own)
+        local data={gs={},key=key}
+        for _,cat in ipairs(boards) do
+            local id=cat[1]
+            local board=R.standings(id,id=="craft" and "total" or "all",W.checkpoint)
+            for _,row in ipairs(board) do
+                W.checkpoint()
+                if row.name==owner or row.name==own then data[id]=row.place;break end
+                for _,char in ipairs(row.profile and row.profile.characters or {}) do
+                    if char==own then data[id]=row.place;break end
+                end
+                if data[id] then break end
+            end
+        end
+        for _,row in ipairs(R.standings("gs","all",W.checkpoint)) do
+            W.checkpoint()
+            data.gs[row.name]=row.place
+        end
+        return data
+    end,function(result)
+        result.at=GetTime()
+        pane.mineRanks=result
+        pane._mineStamp=nil
+        T.refresh(pane)
+    end)
+end
 local function drawMine(pane, list)
     list = list or (ns.Alts and ns.Alts.mine and ns.Alts.mine() or {})
     if #list == 0 then
@@ -604,10 +765,11 @@ local function drawMine(pane, list)
     end
 
     local ctx = {
-        hereName = hereName, mainName = mainName, direct = {}, missing = {}, other=0, active=pane.scanActive,
+        hereName = hereName, mainName = mainName, ranks=pane.mineRanks, direct = {}, missing = {}, other=0, active=pane.scanActive,
     }
 
     local rows, pick = {}, nil
+    paintRanks(pane,ctx.ranks)
     for i, e in ipairs(list) do
         if i > 1 then
             rows[#rows + 1] = { cells = { "" } }
@@ -626,7 +788,7 @@ local function drawMine(pane, list)
     setColumns(pane, "mine", MINE_COLUMNS)
     pane.list:SetRows(rows)
 
-    local parts = { #list == 1 and L["1 character"] or L["%d characters"]:format(#list) }
+    local parts = { ns.Locale.characterCount(#list) }
     if #ctx.missing>0 then
         parts[#parts+1]=(ctx.active and S.hex.gold or ns.C.warn)
             ..(ctx.active and L["Scan on - open the window: "] or L["Recipes not scanned: "])
@@ -644,7 +806,7 @@ end
 --- Place the list under the controls, over the strip in My Characters.
 local function placeList(pane, withStrip)
     pane.list.frame:ClearAllPoints()
-    pane.list.frame:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -77)
+    pane.list.frame:SetPoint("TOPLEFT", pane.rankBand, "BOTTOMLEFT", 0, -7)
     pane.list.frame:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, withStrip and STRIP_H or 0)
 end
 
@@ -671,13 +833,15 @@ function T.refresh(pane)
     local stamp = tostring(gk) .. ":" .. tostring(rev) .. ":" .. tostring(cfg)
         .. ":" .. tostring(main) .. ":" .. tostring(transfer)
     stamp = stamp .. ":" .. tostring(ns.GS.dataRevision) .. ":" .. tostring(ns.Rankings and ns.Rankings.dataRevision or 0)
+    prepareRanks(pane,tostring(gk)..":"..tostring(me)..":"..tostring(main),stamp)
     if ns.Professions and ns.Professions.scanStatus then
         local revision,left=ns.Professions.scanStatus()
         pane.scanActive=left>0
         stamp=stamp..":"..revision..":"..tostring(pane.scanActive)
     end
     local now = GetTime()
-    if pane._mineStamp == stamp and now - (pane._minePainted or 0) < 30 then return end
+    if pane._mineStamp == stamp and pane._selectedGUID==selected and now - (pane._minePainted or 0) < 30 then return end
+    pane._selectedGUID=selected
     pane._mineStamp, pane._minePainted = stamp, now
     pane.message:Hide()
     pane.list.frame:Show()
@@ -735,9 +899,10 @@ local function build(pane)
     pane.linkStatus:SetPoint("TOPLEFT", pane, "TOPLEFT", 62, -52)
     pane.linkStatus:SetPoint("RIGHT", pane, "RIGHT", -4, 0)
     pane.linkStatus:SetWordWrap(false)
+    buildRanks(pane)
     pane.list = ns.UI.newList(pane)
     columnsKey = nil
-    pane.list.frame:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -77)
+    pane.list.frame:SetPoint("TOPLEFT", pane.rankBand, "BOTTOMLEFT", 0, -7)
     pane.list.frame:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, 32)
     pane.list:SetColumns(MINE_COLUMNS)
     columnsKey = "mine"

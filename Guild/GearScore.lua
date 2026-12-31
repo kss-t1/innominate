@@ -100,6 +100,8 @@ local function save(name, score, ilvl, source, profile, at, ench, fit)
     score, ilvl = valid(score, MAX_SCORE), valid(ilvl, MAX_ILVL)
     if not profiles.known[profile] or not records or not full or not score or score == 0 or not ilvl then return end
     local old, stamp = records[full], at or now()
+    if source=="self" and old and old.source=="self" and old.formula==FORMULA_VERSION
+        and old.score==score and old.ilvl==ilvl and old.profile==profile and old.ench==ench and old.fit==fit then old.at=stamp; return end
     if source=="inspect" and old and old.formula==FORMULA_VERSION and old.source=="guild"
         and stamp-(old.at or 0)<1800 then return end
     if source=="guild" and old and old.formula == FORMULA_VERSION and old.profile==profile
@@ -132,7 +134,7 @@ end
 function G.tooltip(tip, name)
     local entry = G.get(name)
     if not entry then
-        tip:AddLine(L["INNOMINATE GS: no data. Updated on signup or in My Characters."], 0.7, 0.7, 0.7, true)
+        tip:AddLine(L["INNOMINATE GS: no data. Read at login, on signup or in My Characters."], 0.7, 0.7, 0.7, true)
         return
     end
     tip:AddLine(L["GS Classic: %d | average ilvl: %d"]:format(entry.score,entry.ilvl), 0.92, 0.75, 0.36)
@@ -249,9 +251,76 @@ local function messageSend(msg)
     local send = C_ChatInfo and C_ChatInfo.SendAddonMessage or SendAddonMessage
     if not send then return false end
     local ok, result = pcall(send, PREFIX, msg, "GUILD")
-    return ok and result~=false
+    return ok and result~=false and (type(result)~="number" or result==0)
 end
--- No timer, login, equipment or combat-end scans. Signup uses the chosen
+-- Separate per-character display preference. No ticker, queries or echoes.
+local function specTable()
+    local guild=ns.guildKey()
+    if not guild or not ns.db then return end
+    ns.db.rosterSpecs=ns.db.rosterSpecs or {}
+    local all=ns.db.rosterSpecs
+    all[guild]=all[guild] or {}
+    return all[guild]
+end
+local function storeSpec(name,code,stamp)
+    local db=specTable()
+    if not db then return false end
+    local old=db[name]
+    if old and stamp<old.t then return false end
+    db[name]={code=code,t=stamp}
+    if old and old.code==code then return false end
+    if ns.Roster and ns.Roster.invalidateView then ns.Roster.invalidateView() end
+    if ns.Performance.inCombat() then uiPending=true
+    elseif ns.notify then ns.notify("stats") end
+    return true
+end
+function G.mySpec()
+    local db=specTable()
+    local entry=db and db[ns.me()]
+    return entry and entry.code or "AUTO"
+end
+function G.pickSpec(code)
+    local me=ns.me()
+    if not me or not ns.Store.member(me) or (code~="AUTO" and not profiles.allowed(code)) then return false end
+    if code==G.mySpec() then return false end
+    local stamp=now()
+    if not storeSpec(me,code,stamp) then return false end
+    if not messageSend("S1;"..code..";"..stamp) then return true,L["Spec saved only locally."] end
+    return true
+end
+
+-- One pass over the raid records per config revision, only on demand.
+local signupIndex,indexGuild,indexRevision
+function G.rosterSpecs(checkpoint)
+    local C,guild=ns.Config,ns.guildKey()
+    local revision=C.dataRevision()
+    if not signupIndex or guild~=indexGuild or revision~=indexRevision then
+        local active,latest={},{}
+        C.each("E",function(_,e)
+            checkpoint()
+            if not e.removed and not e.cancelled then active[e.id]=true end
+        end)
+        C.each("N",function(key,n,id)
+            checkpoint()
+            if not active[id] or not n.char or not n.gsSpec or n.gsSpec=="UNK" or ns.Raids.isWithdrawn(n) then return end
+            local name=canonical(n.char)
+            if not name then return end
+            local old=latest[name]
+            if not old or n.t>old.t or (n.t==old.t and key>old.key) then
+                latest[name]={code=n.gsSpec,t=n.t,key=key}
+            end
+        end)
+        signupIndex,indexGuild,indexRevision=latest,guild,revision
+    end
+    local db,auto=specTable() or {},signupIndex
+    return function(m)
+        local entry=db[m.name]
+        if not entry or entry.code=="AUTO" then entry=auto[m.name] end
+        if entry and profiles.forClass(m.class,entry.code) then return profiles.name(entry.code) end
+    end
+end
+
+-- Signup uses the chosen
 -- raid profile without changing the character's normal profile preference.
 function G.forSignup(code)
     if not profiles.allowed(code) then return nil,L["Choose a specialization of your class."] end
@@ -271,6 +340,7 @@ function G.recordSignup(item)
     save(item.char,item.gsScore,item.gsLevel,"signup",item.gsSpec,item.t,item.gsEnchant,item.gsFit)
 end
 
+local loginDone,waitingCombat,loginAttempts=false,false,0
 function G.manual()
     if ns.Performance.inCombat() then return false,L["GS update is available after combat."] end
     local me=ns.me()
@@ -279,11 +349,20 @@ function G.manual()
     local profile=profiles.detect("player")
     local score,ilvl,why,_,ench,fit=scanUnit("player",profile)
     if not score or score<1 or not ilvl or ilvl<1 then return false,why or L["No GS."] end
+    if not guildScores() then return false,L["Waiting for guild data."] end
     save(me,score,ilvl,"self",profile,nil,ench,fit)
+    loginDone=true
     local stamp=now()
     local msg=("GS %d / ilvl %d / %s"):format(score,ilvl,profiles.name(profile))
+    local wire=table.concat({WIRE_VERSION,score,ilvl,profile,ench,fit},";")
+    local key=ns.guildKey()
+    ns.db.sentGS=ns.db.sentGS or {}
+    ns.db.sentGS[key]=ns.db.sentGS[key] or {}
+    local sent=ns.db.sentGS[key]
+    if sent[me]==wire then return true,L["%s - no changes."]:format(msg) end
     if not lastSent or stamp-lastSent>=120 then
-        if messageSend(table.concat({WIRE_VERSION,score,ilvl,profile,ench,fit},";")) then
+        if messageSend(wire) then
+            sent[me]=wire
             lastSent=stamp
             return true,L["%s - sent to the guild."]:format(msg)
         end
@@ -324,6 +403,14 @@ ns.on("CHAT_MSG_ADDON",function(prefix,msg,channel,sender)
     local m=ns.Store and ns.Store.member and ns.Store.member(sender)
     if not m then return end
     if ns.me and m.name==ns.me() then return end
+    if msg:sub(1,3)=="S1;" then
+        local code,stamp=msg:match("^S1;(%u%u%u%u?);(%d+)$")
+        stamp=tonumber(stamp)
+        if stamp and stamp>0 and stamp<=now()+30 and (code=="AUTO" or profiles.forClass(m.class,code)) then
+            storeSpec(m.name,code,stamp)
+        end
+        return
+    end
     local ver,score,ilvl,profile,ench,fit=msg:match("^(%d+);(%d+);(%d+);(%u%u%u%u?);([%w_-]+);(%d+)$")
     fit=valid(fit,MAX_SCORE)
     if ver~=WIRE_VERSION or not fit or not ns.Enchants.valid(ench) then return end
@@ -344,8 +431,21 @@ local function registerPrefix()
     local reg=C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix or RegisterAddonMessagePrefix
     if reg then pcall(reg,PREFIX) end
 end
-ns.onReady(registerPrefix)
+-- One login report per UI session. Do not poll on zoning or gear swaps.
+local function loginScan()
+    if loginDone then return end
+    if ns.Performance.inCombat() then waitingCombat=true;return end
+    waitingCombat=false
+    loginAttempts=loginAttempts+1
+    if ns.Access.allowed() and G.manual() then return end
+    if loginAttempts<6 then C_Timer.After(math.min(12,2^loginAttempts),loginScan) end
+end
+ns.onReady(function()
+    registerPrefix()
+    C_Timer.After(3,loginScan)
+end)
 ns.onIfExists("PLAYER_REGEN_ENABLED",function()
+    if waitingCombat and not loginDone then waitingCombat=false;C_Timer.After(1,loginScan) end
     if uiPending and ns.notify then uiPending=nil; ns.notify("stats") end
 end)
 

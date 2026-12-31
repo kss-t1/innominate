@@ -185,7 +185,7 @@ function G.players(ev,withLeader)
             local key=ns.Store.bare(player)
             local prev=result[key]
             if not (ev.withdrawnPlayers and ev.withdrawnPlayers[key]) and (not prev or (prev.reserve and not group.reserve)) then
-                result[key]={player=player, reserve=group.reserve, group=group.label,groupId=group.id,raidLeader=leaderKey==key}
+                result[key]={player=player, reserve=group.reserve, group=group.label,groupId=group.id,groupNumber=group.number,raidLeader=leaderKey==key}
             end
         end
     end

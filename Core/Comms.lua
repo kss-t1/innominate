@@ -47,22 +47,6 @@ C.stats = {
     heard = 0, ignored = {}, lastFrom = nil, lastTag = nil, lastAt = nil,
 }
 
--- News-only transport counters. No scanning or logging of other traffic.
-C.newsWire = {queued=0, sent=0, failed=0, complete=0, incomplete=0,
-    requestsIn=0, chunksIn=0, wholeIn=0, expired=0}
-local nw = C.newsWire
-local function finishNews(item, ok)
-    local g = item.newsGroup
-    if not g then return end
-    item.newsGroup = nil
-    g.remaining = g.remaining - 1
-    if ok then nw.sent=nw.sent+1 else nw.failed=nw.failed+1; g.failed=true end
-    if g.remaining == 0 then
-        g.done = true
-        if g.failed then nw.incomplete=nw.incomplete+1 else nw.complete=nw.complete+1 end
-    end
-end
-
 local queue  = {}
 local tokens = BURST
 
@@ -140,7 +124,7 @@ local function utf8End(s, i, j)
 end
 
 function C.clearPending()
-    for _, item in ipairs(queue) do item.done = true; if item.newsGroup then finishNews(item, false) end end
+    for _, item in ipairs(queue) do item.done = true end
     wipe(queue)
     wipe(partials)
     wipe(partialsBy)
@@ -165,7 +149,7 @@ local function flush()
     end
     if not ns.Access.allowed() then
         -- Drop old queued messages so they cannot leak after a guild switch.
-        for _, item in ipairs(queue) do item.done = true; if item.newsGroup then finishNews(item, false) end end
+        for _, item in ipairs(queue) do item.done = true end
         wipe(queue)
         return
     end
@@ -211,7 +195,6 @@ local function flush()
             table.remove(queue, 1)
             item.done = true
             C.stats.dropped = C.stats.dropped + 1
-            if item.newsGroup then finishNews(item, false) end
         else
             C.stats.sent = C.stats.sent + 1
             table.remove(queue, 1)
@@ -219,7 +202,6 @@ local function flush()
             -- When it actually left: lockdown can hold an item for minutes,
             -- and nothing can answer it before this (Config.compared).
             item.sentAt = GetTime()
-            if item.newsGroup then finishNews(item, true) end
         end
 
         tokens = tokens - 1
@@ -230,14 +212,13 @@ end
 --- has gone or been dropped; item.sentAt, the GetTime() it went, only if
 --- it went; item.replaced if a newer message of its slot took its place),
 --- or nil if there is nowhere to send it.
-local function send(text, urgent, slot, newsGroup)
+local function send(text, urgent, slot)
     if ns.NetworkControl and not ns.NetworkControl.canSend() then return nil end
     if not ns.Access.allowed() or not IsInGuild() then
         return nil
     end
 
-    local item = { text = ns.PROTOCOL .. ";" .. text, urgent = urgent, slot = slot, newsGroup = newsGroup }
-    if newsGroup then nw.queued = nw.queued+1 end
+    local item = { text = ns.PROTOCOL .. ";" .. text, urgent = urgent, slot = slot }
 
     if urgent then
         -- Behind the urgent items already waiting, so they still leave in
@@ -305,7 +286,6 @@ local function unqueue(slot)
         if item.slot == slot then
             table.remove(queue, i)
             item.done, item.replaced = true, true
-            if item.newsGroup then finishNews(item, false) end
             any = true
         end
     end
@@ -336,9 +316,7 @@ function C.sendLarge(tag, payload, channel, _, urgent, slot)
     end
 
     if #(ns.PROTOCOL .. ";" .. tag .. ";" .. payload) <= DIRECT_MAX then
-        local group = tag == "F" and {remaining=1} or nil
-        local item = send(tag .. ";" .. payload, urgent, slot, group)
-        if item then item.newsTransfer=group end
+        local item = send(tag .. ";" .. payload, urgent, slot)
         return item
     end
 
@@ -351,17 +329,15 @@ function C.sendLarge(tag, payload, channel, _, urgent, slot)
 
     msgSeq = msgSeq % 99999 + 1
     local id, last = tostring(msgSeq), nil
-    local group = tag == "F" and {remaining=#chunks} or nil
 
     for i, chunk in ipairs(chunks) do
-        last = send("K;" .. id .. ";" .. i .. ";" .. #chunks .. ";" .. tag .. ";" .. chunk, urgent, slot, group)
+        last = send("K;" .. id .. ";" .. i .. ";" .. #chunks .. ";" .. tag .. ";" .. chunk, urgent, slot)
         if not last then
             return nil
         end
         C.stats.chunksSent = C.stats.chunksSent + 1
     end
     C.stats.largeSent = C.stats.largeSent + 1
-    if last then last.newsTransfer=group end
 
     return last
 end
@@ -401,7 +377,7 @@ local function onChunk(sender, rest, channel)
         return
     end
 
-    if tag == "F" then nw.chunksIn=nw.chunksIn+1 end
+    if tag == "F" then return end
 
     -- Ignore old version-audit snapshots before allocating chunk buffers.
     if tag == "V" then
@@ -468,7 +444,6 @@ local function expirePartials()
 
     for key, p in pairs(partials) do
         if now - p.last > CHUNK_TTL then
-            if p.tag == "F" then nw.expired=nw.expired+1 end
             dropPartial(key)
             C.stats.chunksExpired = C.stats.chunksExpired + 1
         end
@@ -660,10 +635,6 @@ dispatch = function(tag, rest, channel, sender)
     elseif tag == "K" then
         onChunk(sender, rest, channel)
     elseif handlers[tag] then
-        if tag == "F" then
-            nw.wholeIn=nw.wholeIn+1
-            if rest == "?" then nw.requestsIn=nw.requestsIn+1 end
-        end
         -- One handler's error is reported and the others still run.
         for _, fn in ipairs(handlers[tag]) do
             safeCall(fn, rest, sender, channel)

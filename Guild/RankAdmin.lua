@@ -1,14 +1,12 @@
--- INNOMINATE / Guild rank administration, native chat confirmation for WoW Forever.
--- The actual rank lives on Blizzard's guild server. This module does not
--- modify or forge guild roster records or bypass guild permissions.
--- Prepare a native slash command; only the player submits it with Enter.
+-- INNOMINATE 1.15.0 / One secure guild command per player click.
 local _, ns = ...
+local L = ns.L
 local A = {}
 ns.RankAdmin = A
 
-local CLOCK_LIMIT = 60
+local CLOCK_LIMIT = 6
 local MAX_RANK_STEPS = 12
-local MAX_MACRO = 255
+
 local active = nil
 local dialog
 
@@ -71,28 +69,23 @@ end
 
 local function validName(name)
     if type(name) ~= "string" or #name < 2 or #name > 48 then return false end
-    if name:find("[\r\n%z\1-\31\127]") or name:match("^%s") or name:match("%s$") then
+    if name:find("[/%[%]|;]") or name:find("[\r\n%z\1-\31\127]") or name:match("^%s") or name:match("%s$") then
         return false
     end
     return true
 end
 
 -- For a target at rank 9, moving to rank 8 requires ONE /gpromote.
--- Multiple steps are sent only on a deliberately confirmed user click.
 function A.commandFor(name, oldRank, desiredRank)
     oldRank, desiredRank = tonumber(oldRank), tonumber(desiredRank)
     if not validName(name) or not oldRank or not desiredRank or oldRank == desiredRank then
-        return nil, "Nieprawidlowa nazwa lub ranga."
+        return nil, L["Invalid name or rank."]
     end
     local steps = math.abs(desiredRank - oldRank)
-    if steps < 1 or steps > MAX_RANK_STEPS then return nil, "Zbyt wiele poziomow rangi na jedno polecenie." end
+    if steps < 1 or steps > MAX_RANK_STEPS then return nil, L["Too many rank levels for one command."] end
     local kind = desiredRank < oldRank and "promote" or "demote"
     local line = (kind == "promote" and "/gpromote " or "/gdemote ") .. name
-    local lines = {}
-    for i = 1, steps do lines[i] = line end
-    local command = table.concat(lines, "\n")
-    if #command > MAX_MACRO then return nil, "Za dluga komenda. Zmien range etapami." end
-    return command, kind, steps
+    return line, kind, steps
 end
 
 local function currentRank(name)
@@ -109,8 +102,7 @@ local function currentRank(name)
             end
         end
     end
-    local m = member(name)
-    return m and tonumber(m.rankIndex) or nil
+    return nil
 end
 
 local function requestRoster()
@@ -123,78 +115,71 @@ end
 
 local function stopTracking(message, warn)
     active = nil
+    if dialog and not inCombat() then
+        dialog.apply:SetAttribute("macrotext", nil)
+        dialog:Hide()
+    end
     if message then say(message, warn) end
 end
 
--- Prepare the native chat command outside combat.
-local function canPrepare(command)
-    return dialog ~= nil and not inCombat() and type(command) == "string"
+local function ready(a)
+    local me = rankOfMe()
+    return a and not a.sent and not inCombat() and me and me < a.old and me < a.desired
+        and hasRight(a.kind) and currentRank(a.name) == a.old
 end
 
-local function commandName(name)
-    -- Forever guild commands use the full character name (including surname),
-    -- not a synthetic roster realm suffix.
-    return ns.Store.bare(name)
+local function arm()
+    local a = active
+    if not ready(a) then
+        stopTracking(L["Check the rank and rights in the guild window (J)."], true)
+        return
+    end
+    dialog.apply:SetAttribute("macrotext", a.command)
+    dialog.label:SetText(a.kind == "promote" and L["Promote 1 step"] or L["Demote 1 step"])
+    dialog.desc:SetText(L["%s\nTarget: %s   |   Steps left: %d\nOne click changes the rank by one step."]:format(ns.Store.bare(a.name), a.label, math.abs(a.desired-a.old)))
+    dialog:Show()
 end
 
 local function verify()
-    if not active or not active.sent then return end
-    local r = currentRank(active.name)
-    if r == active.desired then
-        stopTracking("Ranga gildyjna " .. short(active.name) .. " zostala potwierdzona: " .. active.label .. ".")
-        return
-    end
-    local direction = active.desired < active.old and -1 or 1
-    if type(r) == "number" and (r - active.desired) * direction > 0 then
-        stopTracking("Ranga zmienila sie poza wybrany cel. Otworz menu ponownie.", true)
-        return
-    end
-    if type(r) == "number" and (r - active.old) * direction > 0 then
-        -- A real change occurred, but the target is several steps away.
-        -- A new hardware click is needed for every further rank level.
-            active.old = r
-        active.sent = false
-        active.command = (active.kind == "promote" and "/gpromote " or "/gdemote ")
-            .. commandName(active.name)
-        if not canPrepare(active.command) then
-            stopTracking("Awans czesciowo potwierdzony; nie mozna przygotowac kolejnego kroku. Otworz menu ponownie.", true)
-            return
-        end
-        if dialog then
-            dialog.desc:SetText(short(active.name) .. "\nPozostalo "
-                .. math.abs(active.desired - r) .. " stopien/stopnie do rangi " .. active.label
-                .. ".\nKliknij, aby wyswietlic komende do samodzielnego wpisania.")
-            dialog:Show()
-        end
-        say("Zmiana jednego stopnia zostala potwierdzona. Kliknij ponownie, aby kontynuowac.")
+    local a = active
+    if not a or not a.sent then return end
+    local r = currentRank(a.name)
+    if not r or r == a.old then return end
+    if r ~= a.old + (a.kind == "promote" and -1 or 1) then
+        stopTracking(L["Unexpected rank change. Check the guild list (J)."], true)
+    elseif r == a.desired then
+        stopTracking(L["Rank confirmed for %s: %s."]:format(short(a.name), a.label))
+    elseif inCombat() then
+        stopTracking(L["One step confirmed. Continue after combat."], true)
+    else
+        a.old, a.sent = r, false
+        arm()
     end
 end
 
 local function startTracking()
-    if not active or active.sent then return end
-    active.sent = true
-    active.started = GetTime()
-    active.elapsed = 0
-    active.lastRequest = 0
-    if dialog then dialog:Hide() end
-    say("Podjeto probe wykonania komendy dla " .. short(active.name)
-        .. ". Wpisz komende samodzielnie lub uzyj natywnego okna gildii. Czekam na potwierdzenie serwera.")
-    requestRoster()
-    local attempt, started = active, active.started
+    local a = active
+    if not a or a.sent then return end
+    local token = {}
+    a.sent = token
+    dialog:Hide()
+    dialog.apply:SetAttribute("macrotext", nil)
+    say(L["Checking the rank: %s."]:format(short(a.name)))
     ns.Performance.after("Timer RankAdmin confirmation", CLOCK_LIMIT, function()
-        if active ~= attempt or not active.sent or active.started ~= started then return end
+        if active ~= a or a.sent ~= token then return end
         verify()
-        if active ~= attempt or not active.sent or active.started ~= started then return end
-        local cmd = active.command
-        stopTracking("Serwer nie potwierdzil zmiany rangi. Sprawdz uprawnienia lub uzyj oryginalnego okna gildii. Komenda: " .. cmd, true)
+        if active == a and a.sent == token then
+            stopTracking(L["No confirmation. Check the rank under J before retrying. Manual command: %s"]:format(a.command), true)
+        end
     end)
-
+    requestRoster()
+    verify()
 end
 
 local function makeDialog()
     if dialog then return dialog end
     if inCombat() then return nil end
-    local f = CreateFrame("Frame", "InnominateRankSecureConfirm", UIParent, "BackdropTemplate")
+    local f = CreateFrame("Frame", "InnominateRankSecureConfirm", UIParent, "BackdropTemplate,SecureHandlerStateTemplate")
     f:SetSize(480, 192)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
     f:SetFrameStrata("DIALOG")
@@ -209,7 +194,7 @@ local function makeDialog()
 
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOP", f, "TOP", 0, -16)
-    title:SetText("INNOMINATE - ZMIANA RANGI")
+    title:SetText(L["INNOMINATE - RANK CHANGE"])
     f.title = title
 
     local desc = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -220,8 +205,14 @@ local function makeDialog()
     desc:SetJustifyV("MIDDLE")
     f.desc = desc
 
-    -- Prefill chat; never submit the command from addon code.
-    local apply = CreateFrame("Button", nil, f, "BackdropTemplate")
+    local apply = CreateFrame("Button", nil, f, "SecureActionButtonTemplate,BackdropTemplate")
+    apply:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+    apply:SetAttribute("type", "macro")
+    apply:SetAttribute("useOnKeyDown", false)
+    f:SetAttribute("_onstate-combat", [[
+        if newstate == "locked" then self:Hide() end
+    ]])
+    RegisterStateDriver(f, "combat", "[combat] locked; free")
     apply:SetSize(196, 29)
     apply:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 24, 20)
     apply:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8", edgeFile="Interface\\Tooltips\\UI-Tooltip-Border", edgeSize=10})
@@ -229,16 +220,15 @@ local function makeDialog()
     apply:SetBackdropBorderColor(0.76, 0.63, 0.26, 0.94)
     local label = apply:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     label:SetPoint("CENTER")
-    label:SetText("Pokaz komende")
-    apply:SetScript("OnClick", function()
-        if not active or active.sent or inCombat() then return end
-        if not hasRight(active.kind) or currentRank(active.name) ~= active.old then
-            stopTracking("Ranga lub uprawnienia sie zmienily. Otworz menu ponownie.", true)
-            f:Hide()
-            return
+    f.label = label
+    apply:SetScript("PreClick", function(self)
+        if inCombat() or not active then return end
+        if not ready(active) or self:GetAttribute("macrotext") ~= active.command then
+            stopTracking(L["The rank or rights changed. Open the menu again."], true)
         end
-        say("Wpisz samodzielnie na czacie: " .. active.command)
-        startTracking()
+    end)
+    apply:SetScript("PostClick", function(_, button, down)
+        if button == "LeftButton" and not down and not inCombat() then startTracking() end
     end)
 
     local cancel = CreateFrame("Button", nil, f, "BackdropTemplate")
@@ -251,10 +241,9 @@ local function makeDialog()
     cancel:SetBackdropBorderColor(0.45, 0.39, 0.22, 0.85)
     local cancelLabel = cancel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     cancelLabel:SetPoint("CENTER")
-    cancelLabel:SetText("Anuluj")
+    cancelLabel:SetText(L["Cancel"])
     cancel:SetScript("OnClick", function()
-        if active and not active.sent then active = nil end
-        f:Hide()
+        if not inCombat() then stopTracking() end
     end)
 
     f.apply = apply
@@ -266,76 +255,63 @@ end
 
 function A.prepare(name, desiredRank, desiredName)
     if active and active.sent then
-        say("Poczekaj na potwierdzenie poprzedniej zmiany rangi.", true)
+        say(L["Wait for the previous rank change to be confirmed."], true)
         return
     end
     if inCombat() then
-        say("Zmiana rangi jest dostepna poza walka.", true)
+        say(L["Rank changes are available out of combat."], true)
         return
     end
     local current = member(name)
     if not A.canChoose(current) then
-        say("Nie masz praw do zmiany rangi tej postaci.", true)
+        say(L["You have no rights to change this character's rank."], true)
         return
     end
     local meRank = rankOfMe()
     local oldRank = tonumber(current.rankIndex)
     desiredRank = tonumber(desiredRank)
     if not desiredRank or desiredRank <= meRank or desiredRank == oldRank then
-        say("Nieprawidlowa docelowa ranga.", true)
+        say(L["Invalid target rank."], true)
         return
     end
-    local command, kind, steps = A.commandFor(current.name, oldRank, desiredRank)
+    local command, kind = A.commandFor(ns.Store.bare(current.name), oldRank, desiredRank)
     if not command then
-        say("Nie moge przygotowac polecenia: " .. tostring(kind), true)
+        say(L["Cannot prepare the command: %s"]:format(tostring(kind)), true)
         return
     end
     if not hasRight(kind) then
-        say("Twoja ranga gildyjna nie ma prawa do tej operacji.", true)
+        say(L["Your guild rank has no right to do this."], true)
         return
     end
     local f = makeDialog()
     if not f then
-        say("Nie mozna utworzyc przycisku podczas walki.", true)
+        say(L["Cannot create the button during combat."], true)
         return
     end
-    -- Send ONE rank step per genuine click; the client may ignore later
-    -- lines in a multi-line guild macro. After roster confirmation the
-    -- next step is offered as a fresh click.
-    local oneStep = (kind == "promote" and "/gpromote " or "/gdemote ")
-        .. commandName(current.name)
-    active = {name=current.name, old=oldRank, desired=desiredRank, label=desiredName,
-        command=oneStep, kind=kind, steps=steps}
-    if not canPrepare(oneStep) then
-        active = nil
-        say("Nie mozna przygotowac komendy gildii. Sprobuj recznego /gpromote lub /gdemote.", true)
-        return
-    end
-    f.desc:SetText(short(current.name) .. "\n" .. (current.rankName or "Ranga " .. oldRank)
-        .. "  >  " .. desiredName .. "  (" .. steps .. " stopien/stopnie)\n"
-        .. "Kliknij, aby wyswietlic komende. Wpisz ja samodzielnie na czacie.")
-    f:Show()
+    active = {name=current.name, old=oldRank, desired=desiredRank,
+        label=desiredName or tostring(desiredRank), command=command, kind=kind}
+    arm()
 end
 
 function A.choose(anchor, target)
     if not A.canChoose(target) then return end
     local meRank = rankOfMe()
-    local title = "Ranga gildii: " .. short(target.name)
+    local title = L["Guild rank: %s"]:format(short(target.name))
     local options = {}
     for _, rank in ipairs(ns.Store.ranks() or {}) do
         local index = tonumber(rank.index)
         if index and index > meRank and index > 0 then
-            local desired = rank.name or ("Ranga "..index)
+            local desired = rank.name or L["Rank %d"]:format(index)
             local command, kind = A.commandFor(target.name, target.rankIndex, index)
             options[#options + 1] = {
                 label = (index == target.rankIndex and "* " or "  ") .. desired,
                 disabled = index == target.rankIndex or not command or not hasRight(kind) or inCombat(),
-                tip = "Zmien range z INNOMINATE. Wymaga osobnego klikniecia zatwierdzajacego.",
+                tip = L["Change the rank from INNOMINATE. Confirm each step separately."],
                 onClick = function() A.prepare(target.name, index, desired) end,
             }
         end
     end
-    if #options == 0 then options[1] = {label = "Brak dostepnych rang", disabled = true} end
+    if #options == 0 then options[1] = {label = L["No ranks available"], disabled = true} end
     ns.UI.actionMenu(anchor, title, options)
 end
 
@@ -357,18 +333,22 @@ function A.openGuild()
         local ok = pcall(ToggleFriendsFrame, 3)
         if ok then return end
     end
-    say("Otworz oryginalne okno gildii klawiszem J, by nadac uprawnienia rangom.", true)
+    say(L["Open the original guild window with J to give ranks their rights."], true)
 end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("GUILD_ROSTER_UPDATE")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
-events:SetScript("OnEvent", function(_, event, culprit, protectedCall)
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:SetScript("OnEvent", function(_, event)
     if event == "GUILD_ROSTER_UPDATE" then
         if active and active.sent then verify() end
-    elseif event == "PLAYER_REGEN_DISABLED" and dialog and dialog:IsShown() then
-        if active and not active.sent then active = nil end
-        dialog:Hide()
-        say("Okno zmian rang zamkniete na czas walki.", true)
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        if active and not active.sent then
+            active = nil
+            say(L["Rank change cancelled for combat."], true)
+        end
+    elseif dialog and not active then
+        stopTracking()
     end
 end)

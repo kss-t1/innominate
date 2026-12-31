@@ -6,10 +6,9 @@ liter, których nie ma w czcionkach klienta).
 
 Zawiera m.in.: listę członków, Moje postacie i alty, profesje i receptury,
 rankingi, statystyki, szukanie drużyny (grupy na dungeony, levelowanie i PvP
-z zapisami), zapisy na rajdy, grupy rajdowe, planer rajdów, frekwencję, SoftRes, podział łupów, postępy bossów,
+z zapisami), zapisy na rajdy, grupy rajdowe, planer rajdów, frekwencję, SoftRes, podział łupów,
 GearScore z raportem enchantów, rekrutację, kodeks, drzewo rang, zasady
-rozdawania łupu i wymogi na rajd, aktualności Zakonu oraz zarząd
-gildii.
+rozdawania łupu i wymogi na rajd oraz zarząd gildii.
 
 ## Instalacja
 
@@ -35,7 +34,6 @@ Lista zmian każdej wersji jest w opisie jej wydania.
 | `/inno roster` | Lista członków gildii |
 | `/inno altsdiag` | Sprawdź synchronizację altów |
 | `/inno altsrepair` | Ponów publikację powiązania aktywnej postaci |
-| `/inno newsdiag` | Diagnostyka synchronizacji aktualności |
 | `/inno prof` | Profesje i receptury |
 | `/inno profrefresh` | Ręczne odświeżenie moich profesji (4 min) |
 | `/inno rankingi` | Rankingi Zakonu |
@@ -48,8 +46,8 @@ Lista zmian każdej wersji jest w opisie jej wydania.
 | `/inno softres` | SoftRes |
 | `/inno loot` | Podział łupów |
 | `/inno loot test` | Próba podziału łupów bez prawdziwego łupu |
-| `/inno loot scan` / `resend` / `stop` / `reset` | RL + Master Looter: skan łupu, ponowna wysyłka, koniec sesji, reset okna |
-| `/inno loot request` / `status` | Gracz: poproś RL o okno wyborów; stan sesji |
+| `/inno loot scan` / `resend` / `stop` / `reset` | Lider rajdu lub party + Master Looter: skan łupu, ponowna wysyłka, koniec sesji, reset okna |
+| `/inno loot request` / `status` | Gracz: poproś lidera o okno wyborów; stan sesji |
 | `/inno export` | Eksport grup rajdowych na stronę |
 | `/inno gs` | GearScore |
 | `/inno gs profile [spec]` | Profil specjalizacji do oceny GS |

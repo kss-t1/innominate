@@ -793,6 +793,7 @@ local function derive(e, signups, places, recs)
                 player = player, mark = mark, first = saw and saw.first, last = saw and saw.last,
                 chars = saw and saw.chars or {}, status = status, lane = lane,
                 group = reserve and "Rezerwa" or (eventGroups[k] and eventGroups[k].group),
+                groupNumber = reserve and 999 or (eventGroups[k] and eventGroups[k].groupNumber),
             }
         end
     end
@@ -853,6 +854,14 @@ local function viewOf(id, e, f, signups, places, recs, now)
     local auto = fold((f and f.final) and f.marks or d.marks)
     local fixes = fold(f and f.fixes or {})
 
+    -- Finalized event groups are removed from the planner. Resolve the
+    -- saved membership through current alt links just like the marks.
+    local saved = {}
+    for name,n in pairs(f and f.final and f.lineupNumbers or {}) do
+        local player=ns.Alts.playerOf(ns.Store.canonical(name))
+        local k=bare(player)
+        if not saved[k] or n<saved[k].number then saved[k]={player=player,number=n} end
+    end
     local out = {
         id = id, title = (e and e.title) or (f and f.title) or "", at = (e and e.at) or (f and f.at),
         dur = e and e.dur or nil, team = (f and f.final and f.team) or (e and e.team) or (f and f.team),
@@ -878,7 +887,7 @@ local function viewOf(id, e, f, signups, places, recs, now)
             player = (fx and fx.player) or (a and a.player) or row.player, mark = mark,
             auto = a and a.mark or nil, fix = fx and fx.mark or nil,
             first = row.first, last = row.last, chars = row.chars or {}, status = row.status, lane = row.lane,
-            group = row.group, records = d.marks[k],
+            group = row.group, groupNumber = saved[k] and saved[k].number or row.groupNumber, records = d.marks[k],
         }
         out.players[#out.players + 1] = entry
         out.marks[entry.player] = mark
@@ -894,16 +903,22 @@ local function viewOf(id, e, f, signups, places, recs, now)
     -- invent a presence mark before it has actually been approved.
     local indexed = {}
     for _,v in ipairs(out.players) do indexed[bare(v.player)] = true end
+    for key,slot in pairs(saved) do
+        if not indexed[key] then
+            out.players[#out.players+1]={player=slot.player,chars={},groupNumber=slot.number}
+            indexed[key]=true
+        end
+    end
     for key, row in pairs(d.rows or {}) do
         if not indexed[key] and row.group then
             out.players[#out.players+1] = { player=row.player, chars=row.chars or {},
-                mark=nil, group=row.group, status=row.status, lane=row.lane }
+                mark=nil, group=row.group, groupNumber=row.groupNumber, status=row.status, lane=row.lane }
         end
     end
     table.sort(out.players,function(a,b) return a.player < b.player end)
     if f and f.final then
         for k, row in pairs(d.rows) do
-            if not keys[k] and row.first then
+            if not keys[k] and not saved[k] and row.first then
                 out.seenOnly[#out.seenOnly + 1] = { player = row.player, first = row.first, last = row.last,
                     chars = row.chars or {} }
             end
@@ -954,46 +969,37 @@ function Attendance.summary(opts)
         end
     end)
 
-    local signups, places, recs = partsOf(nil)
-    local byPlayer = {}
-    local totalFinalized = 0 -- guild-wide (or selected team), never per player
-
-    local ids = {}
-    for id in pairs(events) do
-        ids[#ids + 1] = id
-    end
-    for id, f in pairs(finals) do
-        if not events[id] and not eventItem(id) and f.at >= from and f.at <= now then
-            ids[#ids + 1] = id
-        end
-    end
-
-    for _, id in ipairs(ids) do
-        local e, f = events[id], finals[id]
-        local view = viewOf(id, e, f, signups[id], places[id], recs[id], now)
-        -- Do not count any draft observations in guild attendance totals.
-        -- An authorised raid leader must explicitly finalise the event.
-        if view.final and (team == nil or view.team == team) then
-            totalFinalized = totalFinalized + 1
-            for _, p in ipairs(view.players) do
-                -- Planner-only entries may be present without an approved
-                -- mark; never count them as participation or index nil.
-                local m = p.mark
-                if m == "p" or m == "l" or m == "e" or m == "a" or m == "x" or m == "n" then
-                    local k = bare(p.player)
-                    local s = byPlayer[k]
-                    if not s then
-                        s = { player = p.player, events = 0, p = 0, l = 0, e = 0, a = 0, x = 0, noAnswer = 0 }
-                        byPlayer[k] = s
-                    end
-                    s.events = s.events + 1
-                    if m == "n" then
-                        s.noAnswer = s.noAnswer + 1
-                    else
-                        s[m] = s[m] + 1
-                    end
+    -- A reset is the same realm-calendar Wednesday used by Duplicates.
+    -- Keep unrelated custom events separate if no raid type is known.
+    local buckets,byPlayer,totalFinalized={},{},0
+    for id,f in pairs(finals) do
+        local e=events[id]
+        if f.final and (team==nil or f.team==team) and
+            (e or (not eventItem(id) and f.at>=from and f.at<=now)) then
+            local kind=ns.Raids.typeOf(f.raidType and f or e or f)
+            local at=e and e.at or f.at
+            local reset=ns.Time.dayNumber(at)-(ns.Time.realm(at).wday-4)%7
+            local key=kind and (kind.key..":"..reset) or ("event:"..id)
+            if not buckets[key] then buckets[key]={};totalFinalized=totalFinalized+1 end
+            local bucket=buckets[key]
+            -- A manual correction wins within its outing. Between outings
+            -- keep the strongest result once per linked player.
+            local marks=fold(f.marks)
+            for k,fix in pairs(fold(f.fixes)) do marks[k]=fix end
+            for k,row in pairs(marks) do
+                if RANK[row.mark] and (not bucket[k] or RANK[row.mark]<RANK[bucket[k].mark]) then
+                    bucket[k]=row
                 end
             end
+        end
+    end
+    for _,bucket in pairs(buckets) do
+        for k,row in pairs(bucket) do
+            local s=byPlayer[k] or {player=row.player,events=0,p=0,l=0,e=0,a=0,x=0,noAnswer=0}
+            byPlayer[k]=s
+            s.events=s.events+1
+            local field=row.mark=="n" and "noAnswer" or row.mark
+            s[field]=s[field]+1
         end
     end
 
@@ -1087,8 +1093,20 @@ local function putFinal(id, opts, cb)
         team = nil,
         final = (opts.final or (f and f.final)) and true or false,
         marks = opts.marks or (f and f.marks) or {},
+        lineupNumbers = f and f.lineupNumbers,
+        raidType = f and f.raidType,
         fixes = fixes,
     }
+    if opts.final then
+        local kind=ns.Raids.typeOf(e)
+        item.raidType=kind and kind.code or item.raidType
+        local numbers={}
+        for name,n in pairs(item.lineupNumbers or {}) do numbers[name]=n end
+        for name,row in pairs(opts.rows or {}) do
+            if row.groupNumber and not numbers[name] then numbers[name]=row.groupNumber end
+        end
+        item.lineupNumbers=numbers
+    end
     if f and not opts.final then
         item.team = f.team
     elseif e then
@@ -1261,7 +1279,7 @@ function Attendance.finalize(id, cb, force)
     local signups, places, recs = partsOf(id)
     local d = derive(e, signups[id], places[id], recs[id])
 
-    return putFinal(id, { final = true, marks = d.marks }, function(saved, reason)
+    return putFinal(id, { final = true, marks = d.marks, rows = d.rows }, function(saved, reason)
         if saved and ns.EventGroups and ns.EventGroups.cleanupFinalized then
             ns.EventGroups.cleanupFinalized()
         end

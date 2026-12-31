@@ -113,3 +113,12 @@ ns.L = setmetatable({}, {
 function ns.Lkey(key)
     return key
 end
+
+function Locale.characterCount(n)
+    if n == 1 then return ns.L["1 character"] end
+    local units, lastTwo = n % 10, n % 100
+    if Locale.active() == "pl" and units >= 2 and units <= 4 and (lastTwo < 12 or lastTwo > 14) then
+        return ("%d postacie"):format(n)
+    end
+    return ns.L["%d characters"]:format(n)
+end

@@ -67,37 +67,70 @@ local function loaded(id,ok)
 end
 ns.onIfExists("GET_ITEM_INFO_RECEIVED",loaded)
 ns.onIfExists("ITEM_DATA_LOAD_RESULT",loaded)
+local S=ns.Skin
+local rowH,viewH=53,424
+local function itemScroll(f)
+    if f.itemScroll then return f.itemScroll end
+    local scroll=CreateFrame("ScrollFrame",nil,f)
+    scroll:SetPoint("TOPLEFT",f,"TOPLEFT",246,-102-f.bannerSpace)
+    scroll:SetSize(550,viewH)
+    local content=CreateFrame("Frame",nil,scroll)
+    content.pool,content.bannerSpace={},0
+    content:SetSize(550,viewH)
+    scroll:SetScrollChild(content)
+    scroll.child=content
+    local bar=S.scrollBar(f,scroll)
+    bar:SetPoint("TOPLEFT",scroll,"TOPRIGHT",6,0)
+    bar:SetHeight(viewH)
+    local function wheel(_,delta)
+        S.scrollTo(scroll,S.scrollOffset(scroll)-delta*rowH)
+    end
+    for _,part in ipairs({scroll,bar,bar.thumb}) do
+        part:EnableMouseWheel(true)
+        part:SetScript("OnMouseWheel",wheel)
+    end
+    f:HookScript("OnHide",function()
+        if bar.thumb.grab then bar.thumb:GetScript("OnMouseUp")(bar.thumb) end
+    end)
+    f.itemScroll=scroll
+    return scroll
+end
 function D.catalog(pane)
     local w=D.widgets
     local f=D.browser or D.window(830,614)
     D.browser=f
     local raids=index()
-    local r,b,page=1,1,1
+    local r,b=1,1
+    local scroll=itemScroll(f)
+    local content=scroll.child
     local title=(pane.raidTitle or ""):lower()
     if title:find("onyxia",1,true) then r=3 elseif title:find("hyjal",1,true) then r=2 end
-    local function paint()
+    local function paint(resetPosition)
+        local offset=resetPosition==true and 0 or S.scrollOffset(scroll)
+        w.reset(content)
         pending={}
         w.reset(f)
         w.strip(f,8,8,814,45,.045,.107,.077)
         w.label(f,20,19,700,ns.L["RESERVATION CATALOG"],17)
         w.button(f,770,16,38,"X",function() f:Hide() end,true,"danger")
         for i,a in ipairs(raids) do
-            w.button(f,18+(i-1)*266,62,260,a.title,function()r=i;b=1;page=1;paint()end,true,r==i and "primary" or nil)
+            w.button(f,18+(i-1)*266,62,260,a.title,function()r=i;b=1;paint(true)end,true,r==i and "primary" or nil)
         end
         for i,v in ipairs(raids[r]) do
-            w.button(f,18,100+(i-1)*31,218,v.name,function()b=i;page=1;paint()end,true,b==i and "primary" or nil)
+            w.button(f,18,100+(i-1)*31,218,v.name,function()b=i;paint(true)end,true,b==i and "primary" or nil)
         end
         local ids=raids[r][b].ids
-        for i=(page-1)*8+1,math.min(#ids,page*8) do
-            local y=102+((i-1)%8)*53
+        content:SetHeight(math.max(viewH,#ids*rowH))
+        for i=1,#ids do
+            local y=(i-1)*rowH
             local it=D.item(ids[i])
             if not it.link then pending[it.id]=true end
-            w.strip(f,246,y,564,50)
-            w.icon(f,252,y+5,40,it)
-            w.label(f,303,y+3,338,it.name)
-            w.label(f,303,y+24,335,"#"..it.id.."   "..it.info)
+            w.strip(content,0,y,550,50)
+            w.icon(content,6,y+5,40,it)
+            w.label(content,57,y+3,329,it.name)
+            w.label(content,57,y+24,329,"#"..it.id.."   "..it.info)
             for j=1,2 do
-                w.button(f,648+(j-1)*79,y+10,73,"SR "..j,function()
+                w.button(content,392+(j-1)*79,y+10,73,"SR "..j,function()
                     pane.items[j]:SetText(tostring(it.id))
                     f:Hide()
                 end,not it.legendary)
@@ -105,11 +138,11 @@ function D.catalog(pane)
         end
         w.label(f,19,551,479,ns.L["* Some drops unconfirmed. SR 1 / SR 2 fills in the ID."])
         w.label(f,19,576,740,ns.L["Confirm with \"Save reservations\" on the chosen event."])
-        w.button(f,510,541,95,ns.L["Previous"],function()page=page-1;paint()end,page>1)
-        w.button(f,613,541,95,ns.L["Refresh"],paint)
-        w.button(f,716,541,95,ns.L["Next"],function()page=page+1;paint()end,page*8<#ids)
+        w.label(f,510,551,191,ns.L["Items: %d"]:format(#ids))
+        w.button(f,716,541,95,ns.L["Refresh"],function() paint(false) end)
         f:Show()
+        S.scrollTo(scroll,offset)
     end
     repaint=paint
-    paint()
+    paint(true)
 end
