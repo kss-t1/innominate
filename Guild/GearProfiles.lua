@@ -190,6 +190,11 @@ P.names={
  ARM="Arms",FUR="Fury",PRO="Protection",UNK="Undetermined"
 }
 function P.name(code) return L[P.names[code]] end
+function P.forClass(class,code)
+    if class=="DRUID" and code=="BEAR" then return true end
+    for _,id in ipairs(trees[class] or {}) do if code==id then return true end end
+    return false
+end
 function P.choices()
     local list,class=options("player")
     if class=="DRUID" then return {"BAL","CAT","BEAR","RST"} end

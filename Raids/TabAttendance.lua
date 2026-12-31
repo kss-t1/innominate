@@ -5,7 +5,7 @@
 
     Players  per player (alts folded in): raids, present, late, left
              early, absent, no answer, excused and the share attended,
-             for all raids or one team.
+             for all raids in the selected period.
     Raids    the raid going on now, then the last 90 days, newest first;
              beside it each player's mark (a correction shows with *)
              and how they signed up.
@@ -38,7 +38,6 @@ local BODY_Y          = -(VIEW_H + 6)
 local FILTER_H        = 22
 local PLAYERS_LIST_Y  = -(FILTER_H + 6)
 local DAY_W, DAY_GAP  = 60, 4
-local TEAM_W          = 150
 local PILL_ROOM       = 12              -- kept clear between the views and the pill
 
 -- The Raids view: the list of raids, then the raid picked, from the top:
@@ -86,7 +85,6 @@ local STANDING_TEXT = {
     l = ns.Lkey("Late"), n = "Rezerwa",
 }
 
-local ARROW_DOWN = "Interface\\Buttons\\Arrow-Down-Up"
 
 -- The tab's words, in English (keys: ns.Lkey, or another area's constant).
 -- TEXT.X reads them in the player's language, looked up on every read: at
@@ -99,7 +97,6 @@ local TEXT_EN = {
     CREATE          = ns.Lkey("Officers with Raid leader create them in Raid Signups."),
     NEXT            = ns.Lkey("The next: %s, %s."),
     NO_PLAYERS      = ns.Lkey("Nobody's attendance in the last %d days."),
-    NO_PLAYERS_TEAM = ns.Lkey("Nobody's attendance for %s in the last %d days."),
     SO_FAR          = ns.Lkey("Nothing here so far."),
     NO_RAIDS        = ns.Lkey("None in the last 90 days."),
     PICK            = ns.Lkey("Pick a raid on the left."),
@@ -111,7 +108,6 @@ local TEXT_EN = {
     NOBODY_RECORDED = ns.Lkey("Not recorded: nobody with Raid leader recorded it."),
     RECORDS_GONE    = ns.Lkey("Its records are gone: they're kept 7 days after the raid."),
     MEMBER_NOTE     = ns.Lkey("Officers with Raid leader correct attendance."),
-    ALL_TEAMS       = ns.Lkey("All teams"),
     PLAYERS         = ns.Lkey("%d players"),
     ONE_PLAYER      = ns.Lkey("1 player"),
     FINALIZE        = ns.Lkey("Finalize"),
@@ -154,14 +150,12 @@ local TEXT = setmetatable({}, {
 })
 Tab.TEXT = TEXT
 
--- This session's choices: the view, the Players view's period and raid
--- team (nil: all), the raid picked (and whether the player picked it, or
+-- This session's choices: the view, the Players view's period, the raid picked (and whether the player picked it, or
 -- the tab did: the first listed, the one going on now once there is one),
 -- the Add player row open, and the last change's result ({ ok, text,
 -- expires }).
 local view     = "players"
 local days     = 30
-local team     = nil
 local selected = nil
 local chosen   = false
 local adding   = false
@@ -309,24 +303,6 @@ local function forget()
     end
 end
 
---- The raid teams this viewer sees (A to Z; hidden ones only for those
---- who build them, as everywhere else), and the one with this id.
-local function teams()
-    local me = ns.me()
-
-    return ns.Store.groups(ns.Store.member(me) ~= nil and ns.Store.can(me, "build"))
-end
-
-local function teamOf(list, id)
-    for _, g in ipairs(list) do
-        if g.id == id then
-            return g
-        end
-    end
-
-    return nil
-end
-
 --- The raids the Raids view lists, as of now: { live = { ... }, past =
 --- { ... }, next }, each { id, title, at, dur, team, state = "soon" |
 --- "live" | "ended", final, corrected, recorded }. Live: from SOON before
@@ -471,32 +447,34 @@ local function raidDetail(id)
             if not group.reserve then
                 hasActive=true
                 for _,p in ipairs(roster.rows[group.id] or {}) do
-                    add(p.player,previous[bare(p.player)],group.label,group.number)
+                    add(p.player,previous[bare(p.player)],L["Group %d"]:format(group.number),group.number)
                 end
             end
         end
         for _,p in ipairs(roster.reserve) do
-            add(p.player,previous[bare(p.player)],"Rezerwa",1000)
+            add(p.player,previous[bare(p.player)],L["Bench"],1000)
         end
     end
     -- Keep actual recorded attendees/corrections visible, even when they
     -- were not selected; never invent absence for waiting signups.
     for _,entry in ipairs(v.players or {}) do
         if not listed[bare(entry.player)] then
-            local reserve=entry.group=="Rezerwa" or entry.mark=="x"
-            local group=reserve and "Rezerwa" or (entry.group or (hasActive and "Poza skladem" or "Uczestnicy rajdu"))
-            add(entry.player,entry,group,reserve and 1000 or (hasActive and 900 or 1))
+            local n=entry.groupNumber
+            local reserve=n==999 or (not n and (entry.group=="Rezerwa" or entry.mark=="x"))
+            local group=reserve and L["Bench"] or (n and L["Group %d"]:format(n)) or entry.group
+                or (v.final and L["No data"] or (hasActive and L["Not in the lineup"] or L["Raid participants"]))
+            add(entry.player,entry,group,reserve and 1000 or n or 900)
         end
     end
     for _,entry in ipairs(v.seenOnly or {}) do
-        add(entry.player,entry,"Poza skladem",900)
+        add(entry.player,entry,L["Not in the lineup"],900)
     end
     if not v.final and not hasActive then
         for k,st in pairs(standings) do
             local expected=(st.lane=="c" and not st.cant) or st.lane=="b"
                 or (st.lane==nil and (st.status=="y" or st.status=="m" or st.status=="l"))
             if expected and not listed[k] then
-                add(st.player,nil,st.lane=="b" and "Rezerwa" or "Uczestnicy rajdu",st.lane=="b" and 1000 or 1)
+                add(st.player,nil,st.lane=="b" and L["Bench"] or L["Raid participants"],st.lane=="b" and 1000 or 1)
             end
         end
     end
@@ -775,7 +753,7 @@ local function addLine(tip, text, colour, wrap)
     tip:AddLine(text, colour[1], colour[2], colour[3], wrap)
 end
 
-local function playerTooltip(s, teamName)
+local function playerTooltip(s)
     return function(tip)
         tip:AddLine(playerName(s.player))
         local chars = ns.Alts.charactersOf(s.player)
@@ -787,17 +765,11 @@ local function playerTooltip(s, teamName)
             addLine(tip, L["Characters: %s"]:format(table.concat(names, ", ")), S.colour.dim, true)
         end
 
-        local period
-        if teamName then
-            period = s.events == 1 and L["1 raid in the last %d days (%s)"]:format(days, teamName)
-                or L["%d raids in the last %d days (%s)"]:format(s.events, days, teamName)
-        else
-            period = s.events == 1 and L["1 raid in the last %d days"]:format(days)
-                or L["%d raids in the last %d days"]:format(s.events, days)
-        end
+        local period = s.events == 1 and L["1 raid in the last %d days"]:format(days)
+            or L["%d raids in the last %d days"]:format(s.events, days)
         addLine(tip, period, S.colour.text)
         if s.totalEvents then
-            addLine(tip, ("Zatwierdzone rajdy w okresie: %d (wspolny mianownik)"):format(s.totalEvents), S.colour.dim)
+            addLine(tip, L["Raids after merging dates: %d"]:format(s.totalEvents), S.colour.dim)
         end
         local parts = {}
         for _, m in ipairs(COUNT_ORDER) do
@@ -814,11 +786,12 @@ local function playerTooltip(s, teamName)
         else
             addLine(tip, "Brak zatwierdzonych rajdow do rozliczenia.", S.colour.dim)
         end
+        addLine(tip, L["The same raid from Wednesday to Tuesday counts once. Taking part counts before bench."], S.colour.gold, true)
         addLine(tip, TEXT.COUNTED, S.colour.dim, true)
     end
 end
 
-local function playerRow(s, me, teamName)
+local function playerRow(s, me)
     local name = playerName(s.player)
     local isMe = bare(s.player) == me
     if isMe then
@@ -831,30 +804,8 @@ local function playerRow(s, me, teamName)
             number(s.x), pctText(s.pct),
         },
         selected = isMe,
-        tooltip = playerTooltip(s, teamName),
+        tooltip = playerTooltip(s),
     }
-end
-
-local function teamLabel(list)
-    local g = team and teamOf(list, team)
-
-    return g and g.name or TEXT.ALL_TEAMS
-end
-
-local function teamMenu(anchor)
-    local list = teams()
-    local items = {
-        { label = TEXT.ALL_TEAMS, onClick = function() Tab.setTeam(nil) end },
-    }
-    for _, g in ipairs(list) do
-        local id = g.id
-        items[#items + 1] = {
-            label = g.visible and g.name or L["%s (hidden)"]:format(g.name),
-            onClick = function() Tab.setTeam(id) end,
-        }
-    end
-
-    return ns.UI.actionMenu(anchor, L["Raid team"], items)
 end
 
 local function drawPlayers(pane, state)
@@ -864,30 +815,20 @@ local function drawPlayers(pane, state)
         S.setSelected(b, b.days == days)
     end
 
-    -- A team since deleted (or hidden from us): every team again.
-    local list = teams()
-    if team and not teamOf(list, team) then
-        team = nil
-    end
-    local teamName = team and teamLabel(list) or nil
-    p.team:SetText(teamLabel(list))
-
-    local summary = cached("players", days .. ":" .. tostring(team), function()
-        return ns.Attendance.summary({ days = days, team = team })
+    local summary = cached("players", tostring(days), function()
+        return ns.Attendance.summary({ days = days })
     end)
 
     translated(PLAYER_HEADER, PLAYER_HEADER_EN)
     local me = bare(ns.Alts.myPlayer() or "")
     local rows = { { header = true, cells = PLAYER_HEADER } }
     for _, s in ipairs(summary) do
-        rows[#rows + 1] = playerRow(s, me, teamName)
+        rows[#rows + 1] = playerRow(s, me)
     end
     if #summary == 0 then
         local why
         if state == "asking" then
             why = TEXT.SO_FAR
-        elseif teamName then
-            why = TEXT.NO_PLAYERS_TEAM:format(teamName, days)
         else
             why = TEXT.NO_PLAYERS:format(days)
         end
@@ -899,7 +840,9 @@ local function drawPlayers(pane, state)
     if state == "asking" then
         p.count:SetText(dim(TEXT.ASKING))
     else
-        p.count:SetText(#summary == 1 and TEXT.ONE_PLAYER or TEXT.PLAYERS:format(#summary))
+        local players=#summary==1 and TEXT.ONE_PLAYER or TEXT.PLAYERS:format(#summary)
+        local total=summary[1] and summary[1].totalEvents
+        p.count:SetText(total and (L["Raids for attendance: %d   |   Reset: Wed - Tue   |   %s"]:format(total,players)) or players)
     end
 end
 
@@ -918,11 +861,11 @@ local ROSTER_COLUMNS = {
     { fill = true },                      -- the player
     { width = 82 },                       -- the mark ("Left early *")
     { width = 72, justify = "RIGHT" },    -- seen, minutes from the start
-    { width = 72 },                       -- signed up as
+    { width = 98 },                       -- saved group
 }
 Tab.ROSTER_COLUMNS = ROSTER_COLUMNS
 
-local ROSTER_HEADER_EN = { ns.Lkey("Player"), ns.Lkey("Mark"), ns.Lkey("Seen (min)"), ns.Lkey("Signed up") }
+local ROSTER_HEADER_EN = { ns.Lkey("Player"), ns.Lkey("Mark"), ns.Lkey("Seen (min)"), ns.Lkey("Group") }
 
 --- A raid's word in the list, and its colour: going on now, starting
 --- soon, final, open (marked, not final yet), or nothing recorded.
@@ -989,7 +932,7 @@ local function raidRow(r)
     local id = r.id
 
     return {
-        cells = { dayText(r.at), r.title, hex .. L[word] .. "|r" },
+        cells = { dayText(r.at), ns.Time.clock(r.at,true).."  "..r.title, hex .. L[word] .. "|r" },
         selected = id == selected,
         onClick = function()
             Tab.select(id)
@@ -1149,10 +1092,6 @@ local function detailLines(d, r, now)
     end
     if d.dur then
         parts[#parts + 1] = ns.Time.span(d.dur * 60)
-    end
-    local g = d.team and teamOf(teams(), d.team)
-    if g then
-        parts[#parts + 1] = g.name
     end
     local when = table.concat(parts, " · ")
 
@@ -1379,11 +1318,12 @@ local function drawDetail(pane, d, r, state)
     local me = bare(ns.Alts.myPlayer() or "")
     local rows = { { header = true, cells = translated({}, ROSTER_HEADER_EN) } }
     local section
+    local stamp=dayText(d.at).."  "..ns.Time.clock(d.at,true)
     for _, entry in ipairs(d.rows) do
-        local name=entry.group or "Uczestnicy rajdu"
+        local name=entry.group or L["Raid participants"]
         if section~=name then
             section=name
-            rows[#rows+1]={header=true,cells={name}}
+            rows[#rows+1]={header=true,cells={name.."   /   "..stamp}}
         end
         rows[#rows + 1] = rosterRow(entry, d, manage, me, list.frame)
     end
@@ -1448,7 +1388,7 @@ local function drawRaids(pane, state, raids)
     for i, x in ipairs(raids.past) do
         if x.final and (i == 1 or not raids.past[i - 1].final) then
             local count = #raids.past - i + 1
-            rows[#rows + 1] = { header = true, cells = { L["APPROVED RAIDS (%d)"]:format(count) } }
+            rows[#rows + 1] = { header = true, cells = { L["APPROVED RUNS (%d)"]:format(count) } }
         end
         rows[#rows + 1] = raidRow(x)
     end
@@ -1499,7 +1439,7 @@ local function drawPill(pane)
         tip = {
             (e and e.title or L["A raid"]) .. (e and (" · " .. ns.Time.format(e.at)) or ""),
             L["%s, %s seen so far."]:format(samplesText(rec.n),
-                rec.seen == 1 and L["1 character"] or L["%d characters"]:format(rec.seen)),
+                ns.Locale.characterCount(rec.seen)),
             L["Sent to the guild when someone new is seen, every 15 minutes, and when the raid ends."],
         }
     elseif why then
@@ -1650,26 +1590,10 @@ local function buildPlayers(pane)
         p.dayButtons[i] = b
     end
 
-    -- The raid team: a menu of every team, A to Z.
-    local teamX = #DAYS * (DAY_W + DAY_GAP) + 6
-    p.team = S.button(p, TEXT.ALL_TEAMS, TEAM_W, FILTER_H)
-    p.team:SetPoint("TOPLEFT", p, "TOPLEFT", teamX, 0)
-    p.team.label:ClearAllPoints()
-    p.team.label:SetPoint("LEFT", p.team, "LEFT", 8, 0)
-    p.team.label:SetPoint("RIGHT", p.team, "RIGHT", -20, 0)
-    p.team.label:SetWordWrap(false)
-    p.team.arrow = p.team:CreateTexture(nil, "OVERLAY")
-    p.team.arrow:SetSize(12, 12)
-    p.team.arrow:SetPoint("RIGHT", p.team, "RIGHT", -6, -1)
-    pcall(p.team.arrow.SetTexture, p.team.arrow, ARROW_DOWN)
-    p.team:SetScript("OnClick", function(self)
-        teamMenu(self)
-    end)
-
     -- Both ends on the filter row's middle: a RIGHT on p itself would
     -- put the line's middle at the middle of the whole view.
     p.count = S.text(p, "", true)
-    p.count:SetPoint("LEFT", p.team, "RIGHT", 10, 0)
+    p.count:SetPoint("LEFT", p.dayButtons[#DAYS], "RIGHT", 10, 0)
     p.count:SetPoint("RIGHT", p, "TOPRIGHT", -2, -FILTER_H / 2)
     p.count:SetJustifyH("RIGHT")
     p.count:SetWordWrap(false)
@@ -1931,16 +1855,6 @@ function Tab.setDays(n)
     end
 end
 
-function Tab.team()
-    return team
-end
-
---- A raid team's id, or nil for every raid.
-function Tab.setTeam(id)
-    team = tonumber(id)
-    redraw()
-end
-
 function Tab.selected()
     return selected
 end
@@ -1967,47 +1881,13 @@ end
 Tab.build, Tab.refresh = build, function(pane) return refresh(pane) end
 Tab.forget = forget
 
--- Two lazily created sub-pages. Only the visible one is refreshed.
-local function buildCombined(pane)
-    pane.raidPages = {}
-    pane.raidView = "attendance"
-    pane.raidButtons = {}
-    local choices = {{"attendance", "OBECNOSC NA RAJDACH"}, {"bosses", "POSTEPY BOSSOW"}}
-    for i,item in ipairs(choices) do
-        local id = item[1]
-        local btn = S.button(pane, item[2], i == 1 and 214 or 185, 26)
-        btn:SetPoint("TOPLEFT",pane,"TOPLEFT",(i-1)*223,0)
-        btn:SetScript("OnClick",function()
-            pane.raidView = id
-            ns.UI.showTab("attendance")
-        end)
-        pane.raidButtons[id] = btn
-    end
-end
-local function refreshCombined(pane)
-    local selected = pane.raidView or "attendance"
-    for id,btn in pairs(pane.raidButtons) do S.setSelected(btn,id == selected) end
-    for id,child in pairs(pane.raidPages) do if id ~= selected then child:Hide() end end
-    local child = pane.raidPages[selected]
-    local def = selected == "bosses" and ns.BossProgressTab or Tab
-    if not child then
-        child = CreateFrame("Frame",nil,pane)
-        child:SetPoint("TOPLEFT",pane,"TOPLEFT",0,-35)
-        child:SetPoint("BOTTOMRIGHT",pane,"BOTTOMRIGHT",0,0)
-        pane.raidPages[selected] = child
-        def.build(child)
-    end
-    child:Show()
-    def.refresh(child)
-end
--- Keep Tab.build and Tab.refresh available for existing raid tools/tests.
 Tab.tab = {
     id      = "attendance",
-    label   = ns.Lkey("Attendance"),
+    label   = ns.Lkey("Raid attendance"),
     group   = "raids",
     icon    = "Interface\\Icons\\INV_Misc_PocketWatch_01",
     order   = 11,
-    build   = buildCombined,
-    refresh = refreshCombined,
+    build   = Tab.build,
+    refresh = Tab.refresh,
 }
 ns.UI.registerTab(Tab.tab)

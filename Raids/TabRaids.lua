@@ -57,6 +57,10 @@ local CELL_GAP   = 6     -- UI.newList's space between cells, and its rows' inse
 -- The event list: a third of the pane, within these; wider than
 -- CARDS_FROM, the pane lists events as cards.
 local LEFT_MIN, LEFT_MAX = 176, 236
+local function eventWidth(w)
+    local base=math.min(LEFT_MAX,math.max(LEFT_MIN,math.floor(w*.28)))
+    return math.max(LEFT_MIN,base-math.min(36,math.max(0,math.floor((w-700)*.16))))
+end
 local CARDS_FROM         = 900
 local CARD_H, CARD_GAP   = 64, 6
 
@@ -618,7 +622,7 @@ end
 function T.layout(W, H, opts)
     local o = opts or {}
     local L = {}
-    local leftW = math.min(LEFT_MAX, math.max(LEFT_MIN, math.floor(W * 0.28)))
+    local leftW = eventWidth(W)
     L.leftW, L.cards = leftW, W > CARDS_FROM
 
     -- Left: Past raids and New event, the events, the note under them.
@@ -2722,7 +2726,8 @@ function T.apply(pane, opts)
         v.note:Show(); place(v.note, L.noteBox, root)
         v.save:Show(); place(v.save, L.save, root)
 
-        local signedW = math.floor((L.rw - LIST_GAP) * 0.50)
+        local gained=math.min(LEFT_MAX,math.max(LEFT_MIN,math.floor(W*.28)))-L.leftW
+        local signedW = math.floor((L.rw - LIST_GAP - gained) * 0.50) + gained
         local confW = L.rw - LIST_GAP - signedW
         local signedX = L.x0
         local confX = L.x0 + signedW + LIST_GAP
@@ -2758,7 +2763,8 @@ function T.apply(pane, opts)
 
         local bodyTop = L.details.y + LINE_H + GAP + 44
         local titleY = bodyTop
-        local signedW = math.floor((L.rw - LIST_GAP) * 0.54)
+        local gained=math.min(LEFT_MAX,math.max(LEFT_MIN,math.floor(W*.28)))-L.leftW
+        local signedW = math.floor((L.rw - LIST_GAP - gained) * 0.54) + gained
         local manageW = L.rw - LIST_GAP - signedW
         local manageX = L.x0 + signedW + LIST_GAP
         -- Reserve actions occupy their own line, independent of the number of signups.
@@ -3748,7 +3754,7 @@ local function refresh(pane)
 
     local note, lines = noteText()
     local W = paneSize(pane)
-    local leftW = math.min(LEFT_MAX, math.max(LEFT_MIN, math.floor(W * 0.28)))
+    local leftW = eventWidth(W)
     local L = T.apply(pane, { manage = manage, noteLines = #lines > 0 and noteLines(lines, leftW) or 0 })
     w.note:SetText(note)
     w.note:SetShown(note ~= "")

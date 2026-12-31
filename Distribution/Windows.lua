@@ -136,6 +136,44 @@ local function pages(f,x,y,n,page,fn)
     label(f,x+36,y+3,56,page.." / "..n)
     button(f,x+82,y,28,">",move(1),page<n)
 end
+-- Dungeon preview. The leader explicitly chooses the event before publishing.
+local partyPicker
+function D.partyMenu(options,drops)
+    local f=partyPicker or D.window(550,354)
+    partyPicker=f
+    f.items=options
+    local function draw(page)
+        reset(f)
+        strip(f,10,5,530,40)
+        label(f,20,14,450,L["PARTY   /   MASTER LOOTER   /   %d players"]:format(GetNumGroupMembers()),16)
+        button(f,494,11,36,"X",function() f:Hide() end,true,"danger")
+        label(f,22,55,500,gold..L["Loot from the ML threshold: %d   •   Choose an event to send the windows."]:format(#drops))
+        label(f,22,81,505,drops[1] and (drops[1]..(#drops>1 and ("  +"..(#drops-1)) or "")) or red..L["No loot from the ML threshold. Scan again."])
+        local n=#options-1
+        if n==0 then
+            label(f,22,130,505,L["No events with locked SoftRes."])
+            label(f,22,158,505,L["Lock changes in Assign your loot and scan again."])
+        end
+        for i=(page-1)*5+1,math.min(n,page*5) do
+            local opt=options[i]
+            button(f,20,112+((i-1)%5)*32,510,opt.label,function()
+                f:Hide()
+                opt.onClick()
+            end,#drops>0 and not opt.disabled,"primary")
+        end
+        if n>5 then pages(f,21,282,math.ceil(n/5),page,draw) end
+        button(f,155,282,145,L["Scan again"],D.scanRaidLoot)
+        button(f,308,282,222,L["Send without SoftRes"],function()
+            f:Hide()
+            options[#options].onClick()
+        end,#drops>0,"danger")
+        label(f,20,319,510,muted..L["Keep the WoW loot open. The item award is real."])
+        f:Show()
+        f:Raise()
+    end
+    draw(1)
+    return f
+end
 local function reserves(it)
     local n=0
     for _ in pairs(it.sr) do n=n+1 end
@@ -327,14 +365,14 @@ function D.draw(quiet)
     local f=D.frame or D.window(980,638)
     D.frame=f; reset(f)
     strip(f,10,5,960,48,.045,.107,.077)
-    label(f,22,19,535,s.view=="leader" and L["LOOT MASTER"] or L["LOOT DISTRIBUTION"],18)
+    label(f,22,19,535,(s.party and L["PARTY"].."   /   " or "")..(s.view=="leader" and L["LOOT MASTER"] or L["LOOT DISTRIBUTION"]),18)
     if s.host then
         if s.view=="leader" and not s.test then
             if s.lost or s.changedLoot then button(f,431,16,145,L["New scan"],D.restartScan)
             elseif not s.closed then button(f,431,16,145,L["Send again"],D.resend) end
             button(f,583,16,137,L["Show choices"],function()D.draw()end)
         end
-        button(f,729,16,169,s.view=="player" and L["RL panel"] or L["My choices"],function()
+        button(f,729,16,169,s.view=="player" and (s.party and L["ML panel"] or L["RL panel"]) or L["My choices"],function()
             s.view=s.view=="leader" and "player" or "leader";D.draw()
         end)
     end
@@ -369,6 +407,7 @@ function D.open(mode,id)
         return D.draw()
     end
     if mode=="test" then D.s=D.practice();D.draw();return end
+    if not id and IsInGroup() and not IsInRaid() and UnitIsGroupLeader("player") then return D.scanRaidLoot() end
     local ev=id and ns.Raids.event(id)
     UI.confirm(L["Read the open loot and start a session?"].."\n"..(ev and ev.title or L["No reservations • choose an event in the SoftRes tab to use SR."]),function() D.start(id) end)
 end

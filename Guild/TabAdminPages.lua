@@ -178,9 +178,9 @@ UI.registerTab({
         if pane.pauseHidden then pane.pauseHidden:Sync() end
         if pane.fullStop then pane.fullStop:Sync() end
         if pane.transferStatus then
-            pane.transferStatus:SetText(ns.settings.disableAllTransfers and "Transmisja: CALKOWICIE WYLACZONA"
-                or (ns.settings.pauseTransfersWhenHidden and "Transmisja: tylko przy otwartym panelu"
-                or "Transmisja: normalna"))
+            pane.transferStatus:SetText(ns.settings.disableAllTransfers and ns.L["Transmission: COMPLETELY OFF"]
+                or (ns.settings.pauseTransfersWhenHidden and ns.L["Sync only with the panel open (except loot)"]
+                or ns.L["Transmission: normal"]))
         end
     end,
 })

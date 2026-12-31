@@ -7,6 +7,12 @@ local wire=CreateFrame("Frame")
 local bare=ns.Store.bare
 local function warn(t) ns.print(t,ns.C.warn) end
 local function raid() return IsInRaid and IsInRaid() end
+local function party()
+    if raid() or not IsInGroup() then return false end
+    local n=GetNumGroupMembers()
+    return n>=2 and n<=5
+end
+local function grouped() return raid() or party() end
 local function channel()
     if LE_PARTY_CATEGORY_INSTANCE and LE_PARTY_CATEGORY_HOME and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
         and not IsInGroup(LE_PARTY_CATEGORY_HOME) then return "INSTANCE_CHAT" end
@@ -110,7 +116,8 @@ local function senderPlayer(players,raw)
         local full=p.full or normalized(bare(p.name))
         local first=full:match("^%S+")
         local dashed=full:gsub(" ","-")
-        local matches=name==full or name==dashed or base==full or name==first
+        local compact=full:gsub(" ","")
+        local matches=name==compact or normalized(bare(raw))==compact or name==full or name==dashed or base==full or name==first
             or name:sub(1,#dashed+1)==dashed.."-"
         if not matches and first and name:sub(1,#first+1)==first.."-" then
             local suffix=name:sub(#first+2)
@@ -129,9 +136,13 @@ local function ownerPacket(s,from)
     local p=senderPlayer(s.players,from)
     return p and p.guid==s.ownerGUID and UnitGUID(p.unit)==p.guid
 end
+-- Active loot is independent of background guild synchronization.
+local function disabled()
+    return ns.settings and ns.settings.disableAllTransfers==true
+end
 local function send(s,body,target)
-    if ns.NetworkControl and not ns.NetworkControl.canSend() then return false end
-    if s.test or not IsInGroup() then return false end
+    if disabled() then return false end
+    if s.test or not IsInGroup() or (s.party and (not party() or s.channel~=channel())) then return false end
     local fn=(C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
     local msg=s.id.."|"..body
     if not fn or #msg>250 then return false end
@@ -162,8 +173,12 @@ local lastRx
 local registered
 function D.status()
     local s=D.s
-    local net=(ns.NetworkControl and not ns.NetworkControl.canReceive()) and L["PAUSED"] or L["on"]
+    local net=disabled() and L["PAUSED"] or L["on"]
     ns.print(L["Loot | network: %s | prefix: %s | %s"]:format(net,L[registered or "no API"],channel()))
+    if party() then
+        local u=master()
+        ns.print(L["Party: %d | ML: %s | ML is the leader: %s"]:format(GetNumGroupMembers(),u and UnitName(u) or L["none"],(u and UnitIsGroupLeader(u)) and L["yes"] or L["no"]))
+    end
     ns.print(L["Receiving: %s"]:format(lastRx or L["No transmission from the RL"]))
     if not s then return ns.print(L["No session. RL: /inno loot scan with the loot open."]) end
     if s.test then return ns.print(L["Local test. Type /inno loot stop."]) end
@@ -174,33 +189,55 @@ function D.status()
         ns.print(L["Player: %d/%d items. %s"]:format(s.received,#s.items,s.received==#s.items and L["Show the window: /inno loot"] or L["Ask the RL for /inno loot resend"]))
     end
 end
-local function publish(s,target)
-    local ids,all,dropped={},{},false
-    for i,it in ipairs(s.items) do ids[i]=it.id end
-    if not send(s,"B|"..table.concat(ids,",").."|"..(s.title.."   /   "..s.boss):gsub("|",""):sub(1,110),target) then return false end
+local function validLoot(s)
+    if s.lost or s.changedLoot or GetNumLootItems()<1 then return false end
+    for _,it in ipairs(s.items) do
+        if it.done or GetLootSlotLink(it.slot)~=it.link then return false end
+    end
+    return true
+end
+local function sameGroup(s)
+    if #s.players~=GetNumGroupMembers() or s.channel~=channel() then return false end
+    local units={}
+    for i,p in ipairs(s.players) do
+        local guid=UnitGUID(p.unit)
+        if not ns.usable(guid) then return false end
+        units[guid]=p.unit
+    end
+    for _,p in ipairs(s.players) do if not units[p.guid] then return false end end
+    for _,p in ipairs(s.players) do p.unit=units[p.guid] end
+    return true
+end
+local function publish(s)
+    local ids,all={},{}
     for i,it in ipairs(s.items) do
+        ids[i]=it.id
         local bits={}
         for k,p in ipairs(s.players) do
             bits[k]=(it.sr[k] and "1" or "0")..(D.canUse(it,p) and "1" or "0")
         end
         all[i]=(it.legendary and "1" or "0")..table.concat(bits)
-        -- A throttled item packet is covered by the K repair below; only a whisper reply fails.
-        if not send(s,(it.legendary and "L|" or "I|")..i.."|"..table.concat(bits),target) then
-            if target then return false end
-            dropped=true
+    end
+    local csv=table.concat(ids,",")
+    local header="B|"..csv.."|"..(s.title.." / "..s.boss):gsub("|",""):sub(1,100)
+    local compact="K|"..#s.players.."|"..csv.."|"..packMask(table.concat(all))
+    local frames={header}
+    if #compact+#s.id+1<=250 then frames[2]=compact
+    else
+        for i=1,#all,6 do
+            frames[#frames+1]="J|"..#s.players.."|"..i.."|"..packMask(table.concat(all,"",i,math.min(i+5,#all)))
         end
     end
-    if target then return true end
-    local csv=table.concat(ids,",")
-    local compact="K|"..#s.players.."|"..csv.."|"..packMask(table.concat(all))
+    local function broadcast()
+        for _,msg in ipairs(frames) do if not send(s,msg) then return false end end
+        return true
+    end
     s.publishCount=(s.publishCount or 0)+1
     local version=s.publishCount
+    if not broadcast() then return false end
     C_Timer.After(1.5,function()
-        if D.s~=s or s.closed or s.lost or s.publishCount~=version or InCombatLockdown() or not authorized() then return end
-        for _,it in ipairs(s.items) do if it.done then return end end
-        if #compact+#s.id+1<=250 then
-            if not send(s,compact) then warn(L["Copy not sent. If needed, /inno loot resend."]) end
-        elseif dropped then warn(L["Some item data was not sent. Use /inno loot resend."]) end
+        if D.s~=s or s.closed or s.publishCount~=version or InCombatLockdown() or not authorized() then return end
+        if validLoot(s) and sameGroup(s) and not broadcast() then warn(L["Copy failed. /inno loot resend"]) end
     end)
     return true
 end
@@ -226,6 +263,7 @@ function D.resend()
         return warn(L["Resending needs open loot and the RL's active choices."])
     end
     if s.nextSend and GetTime()<s.nextSend then return warn(L["Wait 3 seconds."]) end
+    if not sameGroup(s) then return warn(L["The lineup changed. Start a new session."]) end
     local current=roster()
     if not current or #current~=#s.players then return warn(L["Check the lineup and start a new session."]) end
     for i,p in ipairs(current) do
@@ -242,7 +280,8 @@ end
 local scanButton,scanMenu,scanOptions,lootOpen
 local function scanLabel()
     if scanButton then
-        scanButton.label:SetText(stale(D.s) and L["RL: New scan"] or D.s and L["RL: Send again"] or L["RL: Scan loot / SoftRes"])
+        local role=party() and L["Party: "] or "RL: "
+        scanButton.label:SetText(role..(stale(D.s) and L["New scan"] or D.s and L["Send again"] or L["Scan loot / SoftRes"]))
     end
 end
 function D.finish()
@@ -256,13 +295,23 @@ function D.finish()
 
     if D.frame then D.frame:Hide() end
 end
+local function source(slot)
+    if not GetLootSourceInfo then return end
+    local ok,guid=pcall(GetLootSourceInfo,slot)
+    if not ok then return end
+    if ns.usable(guid) and type(guid)=="string" and guid~="" then return guid end
+end
 local function slotItem(slot)
     local link=GetLootSlotLink(slot)
     local id=link and tonumber(link:match("item:(%d+)"))
-    if not id then return end
     local _,_,_,fourth,quality=GetLootSlotInfo(slot)
     if type(quality)~="number" then quality=fourth end
     if type(quality)=="number" and quality>=(GetLootThreshold and GetLootThreshold() or 2) then
+        if not id then
+            local kind=GetLootSlotType and GetLootSlotType(slot)
+            if kind and kind==(LOOT_SLOT_ITEM or 1) then return nil,nil,nil,true end
+            return
+        end
         return id,link,quality
     end
 end
@@ -286,20 +335,21 @@ local function showPrompt(token)
     return StaticPopup_Show(prompt,nil,nil,token)
 end
 function D.autoScan()
+    if party() then return not (ns.db and ns.db.manualPartyLoot) end
     return not (ns.db and ns.db.manualRaidLoot)
 end
 function D.toggleScan()
     if not ns.db then return end
-    ns.db.manualRaidLoot=D.autoScan()
-    if not D.autoScan() and raid() then
+    if party() then ns.db.manualPartyLoot=D.autoScan() else ns.db.manualRaidLoot=D.autoScan() end
+    if not D.autoScan() and grouped() then
         cancelScan()
         generation=generation+1
         if scanMenu and scanMenu.items==scanOptions then scanMenu:Hide() end
     end
-    ns.print(D.autoScan() and L["Auto: opening the loot shows the raid choice."] or L["Manual: click RL: Scan loot / SoftRes."])
+    ns.print(D.autoScan() and L["Automatic scan on. Open the loot and choose the event."] or L["Automatic scan off. Click Scan loot."])
 end
-local function opened(token)
-    if raid() and not D.autoScan() then return end
+local function opened(token,attempt)
+    if grouped() and not D.autoScan() then return end
     if token~=generation or InCombatLockdown() or not IsInGroup() or not authorized() then return end
     if D.s and not (D.s.host and D.s.lost) then return end
     for i=1,GetNumLootItems() do
@@ -307,16 +357,19 @@ local function opened(token)
             if D.s then
                 D.draw()
                 warn(L["Loot opened again. Click RL: New scan."])
-            elseif raid() then D.scanRaidLoot()
+            elseif grouped() then D.scanRaidLoot()
             elseif not showPrompt(token) then warn(L["Use /inno loot."]) end
             return
         end
+    end
+    if (attempt or 0)<4 then
+        C_Timer.After(0.35,function() opened(token,(attempt or 0)+1) end)
     end
 end
 function D.start(id)
     StaticPopup_Hide(prompt)
     if D.s then return D.draw() end
-    if ns.NetworkControl and not ns.NetworkControl.canSend() then return warn(L["Transmission is off in the INNOMINATE settings."]) end
+    if disabled() then return warn(L["Transmission is off in the INNOMINATE settings."]) end
     if not authorized() then return warn(L["A session is opened by the group leader who is Master Looter."]) end
     if InCombatLockdown() then return warn(L["Wait until combat ends."]) end
     local ev=id and ns.Raids.event(id)
@@ -364,13 +417,15 @@ function D.start(id)
             end
         end
     end
-    local s={id=tostring(ns.now())..tostring(math.floor(GetTime()*1000)%100000),host=true,channel=channel(),
+    local s={party=party(),id=tostring(ns.now())..tostring(math.floor(GetTime()*1000)%100000),host=true,channel=channel(),
         players=players,leader=leader,me=me,choices={},items={},index=1,view="leader",title=ev and ev.title or L["Group without reservations"],
         boss=(UnitIsDead and UnitIsDead("target") and UnitName("target") or L["Loot drop"]) }
     for slot=1,GetNumLootItems() do
-        local itemID,link,quality=slotItem(slot)
+        local itemID,link,quality,missing=slotItem(slot)
+        if missing then return warn(L["WoW gave no link in slot %d. Scan again in a moment."]:format(slot)) end
         if itemID then
             local it=D.item(itemID)
+            it.source=source(slot)
             it.slot,it.link,it.sr,it.rolls=slot,link,{},{}
             it.legendary=it.legendary or quality==5
             if it.legendary and not s.attendanceRead then
@@ -400,6 +455,13 @@ function D.start(id)
 
     wire:RegisterEvent("LOOT_SLOT_CLEARED")
     if not publish(s) then D.finish();return warn(L["Communication error. Start the session again."]) end
+    if grouped() then
+        C_Timer.After(5,function()
+            if D.s==s and not s.closed and not s.opened and #s.players>1 then
+                warn(L["Nobody confirmed the window. Check /inno loot status for the RL and a player."])
+            end
+        end)
+    end
     if ev then
         local hits,seen=0,{}
         for _,it in ipairs(s.items) do
@@ -415,10 +477,10 @@ function D.start(id)
 end
 -- Explicit fallback independent of the delayed automatic popup.
 local function manualScan(id,choose)
-    if not raid() or not UnitIsGroupLeader("player") then return warn(L["Only the raid leader can scan loot."]) end
+    if not grouped() or not UnitIsGroupLeader("player") then return warn(L["Only the group leader can scan loot."]) end
     if InCombatLockdown() then return warn(L["Wait until combat ends."]) end
     if not ns.Access.allowed() then return warn(L["INNOMINATE guild access is required."]) end
-    if not authorized() then return warn(L["Make the raid leader the Master Looter."]) end
+    if not authorized() then return warn(L["Make the group leader the Master Looter."]) end
     if GetNumLootItems()<1 then return warn(L["Open the boss loot window and scan again."]) end
     local s=D.s
     if stale(s) then return D.restartScan() end
@@ -433,9 +495,10 @@ local function manualScan(id,choose)
     StaticPopup_Hide(prompt)
     if not choose then return D.start(id) end
     local token=generation
+    local isParty=party()
     local options={}
     local function run(eventId)
-        if token~=generation then return warn(L["The loot window changed. Scan again."]) end
+        if token~=generation or isParty~=party() then return warn(L["The loot window changed. Scan again."]) end
         manualScan(eventId,false)
     end
     -- Only build full signup views when a raid is selected in D.start.
@@ -454,9 +517,20 @@ local function manualScan(id,choose)
             options[#options+1]={label="SR: "..ev.title.." / "..ns.Time.format(ev.at).." / "..(active and own.group or L["Not in the lineup"]),
                 disabled=not active, onClick=function() run(eventId) end}
     end
-    options[#options+1]={label=L["Send without SoftRes"],onClick=function() run(nil) end}
+    options[#options+1]={label=L["Send without SoftRes"],onClick=function()
+        ns.UI.confirm(L["Send the loot WITHOUT reservations? To use SR, cancel, lock changes and choose the raid."],function() run(nil) end)
+    end}
     scanOptions=options
-    scanMenu=ns.UI.actionMenu(scanButton or UIParent,L["Loot distribution - choose the raid"],options)
+    if isParty then
+        local drops={}
+        for slot=1,GetNumLootItems() do
+            local itemID,link=slotItem(slot)
+            if itemID then drops[#drops+1]=link end
+        end
+        scanMenu=D.partyMenu(options,drops)
+    else
+        scanMenu=ns.UI.actionMenu(scanButton or UIParent,L["Loot distribution - choose the raid"],options)
+    end
 end
 function D.scanRaidLoot()
     manualScan(nil,true)
@@ -519,6 +593,7 @@ function D.submit(s)
     if s~=D.s or s.closed then return end
     for i=1,#s.items do if not s.choices[i] then return warn(L["Choose an option for each item."]) end end
     local a=table.concat(s.choices)
+    if s.party and (not party() or not sameGroup(s)) then return warn(L["The party lineup changed. A new scan is needed."]) end
     if s.host then
         if not D.accept(s,s.players[s.me],a) then return warn(L["Choice not allowed."]) end
         s.view="leader"
@@ -528,6 +603,7 @@ function D.submit(s)
 end
 function D.closeVotes(s)
     if not s.host or s~=D.s or s.closed then return end
+    if stale(s) then return warn(L["Outdated list. Choose New scan."]) end
     s.closed=true
     if not s.test then send(s,"C") end
     D.draw()
@@ -622,7 +698,7 @@ function D.award(s,i,player)
         D.victory(s,i,player,it.rolls[player.index])
         return
     end
-    if InCombatLockdown() or not authorized() or s.lost or GetLootSlotLink(it.slot)~=it.link then
+    if InCombatLockdown() or not authorized() or stale(s) or (s.party and (not party() or not sameGroup(s))) or GetLootSlotLink(it.slot)~=it.link then
         return warn(L["The loot window or permissions changed. Award stopped."])
     end
     if not GetMasterLootCandidate or not GiveMasterLoot then return warn(L["The client has no Master Loot functions."]) end
@@ -657,34 +733,30 @@ function D.announceWinner(s,i)
     D.draw(true)
     D.victory(s,i,p,score)
 end
--- A participant can request a private retransmission from the raid leader.
+-- A participant can request a retransmission from the group leader.
 -- Accept only the current leader/ML and roster members of the active session.
-local requestAt=-100
+local waiting,lastReply
 function D.request()
-    if not raid() or UnitIsGroupLeader("player") or InCombatLockdown() or not ns.Access.allowed() then
-        return warn(L["Requests are only for raid members after combat."])
+    if not grouped() or UnitIsGroupLeader("player") or InCombatLockdown() or not ns.Access.allowed() then
+        return warn(L["Requests are only for group members after combat."])
     end
     if D.s and (D.s.test or D.s.host) then return warn(L["End the test or your own session."]) end
-    if GetTime()-requestAt<5 then return warn(L["Wait 5 seconds."]) end
-    for i=1,GetNumGroupMembers() do
-        local u="raid"..i
-        if UnitIsGroupLeader(u) then
-            local gm=ns.Store.memberByGUID(UnitGUID(u))
-            local name=gm and bare(gm.name) or (GetUnitName and GetUnitName(u,true)) or UnitName(u)
-            if not ns.usable(name) then break end
-            requestAt=GetTime()
-            if send({id="0"},"Q",name) then
-                return ns.print(L["Asked the RL for the loot window. No window? /inno loot status"])
-            end
-            return warn(L["Request not sent. Check transmission."])
-        end
-    end
-    warn(L["No raid leader found."])
+    if waiting then return ns.print(L["Fetching the loot from the RL."]) end
+    if not send({id="0",channel=channel()},"Q") then return warn(L["Request not sent. Check transmission."]) end
+    local token={}
+    waiting=token
+    ns.print(L["Request sent on the group channel."])
+    C_Timer.After(4,function()
+        if waiting~=token then return end
+        waiting=nil
+        warn(L["No complete reply from the RL. /inno loot status - %s"]:format(lastRx or L["No transmission from the RL"]))
+    end)
 end
 local function received(s)
     D.draw()
+    waiting=nil
     if not s.ack and D.frame and D.frame:IsShown() then
-        s.ack=send(s,"H",s.owner)
+        s.ack=send(s,"H")
     end
 end
 local function packet(from,msg,ch)
@@ -692,8 +764,36 @@ local function packet(from,msg,ch)
     if not id then return end
     local s=D.s
     local direct=ch=="WHISPER"
-    if direct and s and s.host and not s.test then
-        if not raid() or s.channel~=channel() then return end
+    if id=="0" and body=="Q" and (direct or ch==channel()) and grouped() and UnitIsGroupLeader("player") and ns.Access.allowed() then
+        if lastReply and GetTime()-lastReply<1 then return end
+        local players=s and s.host and not s.test and s.players or roster()
+        if not players or not senderPlayer(players,from) then return end
+        lastReply=GetTime()
+        local reason
+        if not s or not s.host or s.test then reason=L["The RL has not started a session. /inno loot scan is needed."]
+        elseif s.closed then reason=L["The RL closed the choices."]
+        elseif not authorized() or InCombatLockdown() then reason=L["The RL must be ML and out of combat."]
+        elseif not validLoot(s) then reason=L["Old list. The RL must reopen the loot and check the scan."]
+        elseif not sameGroup(s) then reason=L["The lineup changed. The RL must start a new session."]
+        elseif not publish(s) then reason=L["Send error on the RL's side."] end
+        if reason then
+            warn(reason)
+            send({id="0",channel=channel()},"Z|"..reason)
+        end
+        return
+    end
+    if id=="0" and waiting and ch==channel() and body:sub(1,2)=="Z|" then
+        local players=roster()
+        local p=players and senderPlayer(players,from)
+        if p and UnitIsGroupLeader(p.unit) and UnitGUID(p.unit)==p.guid then
+            waiting=nil
+            lastRx=body:sub(3):gsub("|","")
+            warn(lastRx)
+        end
+        return
+    end
+    if (direct or (ch==channel() and body=="H")) and s and s.host and not s.test then
+        if not grouped() or s.channel~=channel() then return end
         local p=senderPlayer(s.players,from)
         if not p or UnitGUID(p.unit)~=p.guid or p.index==s.me then return end
         if body=="H" and id==s.id then
@@ -704,16 +804,6 @@ local function packet(from,msg,ch)
             end
             return
         end
-        if id=="0" and body=="Q" then
-            if s.closed or stale(s) or InCombatLockdown() or not authorized() then return end
-            if p.lastQuery and GetTime()-p.lastQuery<5 then return end
-            p.lastQuery=GetTime()
-            if #s.players~=GetNumGroupMembers() then return end
-            for _,member in ipairs(s.players) do if UnitGUID(member.unit)~=member.guid then return end end
-            for _,it in ipairs(s.items) do if it.done or GetLootSlotLink(it.slot)~=it.link then return end end
-            if not publish(s,from) then warn(L["Private send failed to %s"]:format(from)) end
-            return
-        end
         if not body:match("^A|[SNGP]+$") then return end
         ch=channel()
     elseif direct then
@@ -721,6 +811,21 @@ local function packet(from,msg,ch)
         ch=channel()
     end
     if ch~=channel() then lastRx=L["Other channel: %s"]:format(tostring(ch));return end
+    if body:sub(1,2)=="J|" then
+        if not s or s.id~=id or s.host or s.test or s.closed or not ownerPacket(s,from) then return end
+        local count,start,encoded=body:match("^J|(%d+)|(%d+)|([%w_%-]+)$")
+        start=tonumber(start)
+        if tonumber(count)~=#s.players or (start~=1 and start~=7) or start>#s.items then return end
+        local width=2*#s.players+1
+        local n=math.min(6,#s.items-start+1)
+        if #encoded~=math.ceil(n*width/6) then return end
+        local bits=unpackMask(encoded)
+        for k=0,n-1 do
+            local pos=k*width+1
+            packet(from,id.."|"..(bits:sub(pos,pos)=="1" and "L" or "I").."|"..(start+k).."|"..bits:sub(pos+1,pos+width-1),ch)
+        end
+        return
+    end
     if body:sub(1,2)=="K|" then
         if s and (s.host or s.test or (s.id==id and (s.closed or s.received==#s.items))) then return end
         local count,csv,encoded=body:match("^K|(%d+)|([%d,]+)|([%w_%-]+)$")
@@ -750,6 +855,7 @@ local function packet(from,msg,ch)
     local csv,title=body:match("^B|([%d,]+)|(.*)$")
     if csv then
         if s and (s.host or s.test) then if s.test then warn(L["A solo test is running. /inno loot stop, then /inno loot request."]) end;return end
+        if s and s.id==id and s.owner==from and not waiting then return end
         lastRx=L["Start from %s"]:format(from)
         if not ns.Access.allowed() then lastRx=L["No guild access"];return end
         local u=master()
@@ -777,11 +883,11 @@ local function packet(from,msg,ch)
         end
         if s and s.id==id and s.ownerGUID==guid then
             if direct then s.direct=true end
-            if not s.closed and not s.submitted and s.received==#s.items then received(s) end
+            if waiting and not s.closed and s.received==#s.items then s.ack=nil;received(s) end
             return
         end
         if s and D.frame then D.hidePopup(); D.frame:Hide() end
-        local t={id=id,direct=direct,ownerGUID=guid,owner=from,channel=ch,players=people,me=me,title=title:gsub("|",""),items={},choices={},view="player",received=0}
+        local t={party=party(),id=id,direct=direct,ownerGUID=guid,owner=from,channel=ch,players=people,me=me,title=title:gsub("|",""),items={},choices={},view="player",received=0}
         for number in csv:gmatch("%d+") do
             if #t.items>=12 or #number>8 then return end
             local it=D.item(tonumber(number)); it.sr={};it.rolls={}
@@ -803,7 +909,7 @@ local function packet(from,msg,ch)
     end
     if s.host then
         local a=body:match("^A|([SNGP]+)$")
-        if not a or s.closed then return end
+        if not a or s.closed or stale(s) or (s.party and not sameGroup(s)) then return end
         local p=senderPlayer(s.players,from)
         if p and UnitGUID(p.unit)==p.guid and D.accept(s,p,a) then
             if s.view=="leader" and s.counter then
@@ -911,8 +1017,16 @@ local function systemRoll(s,msg)
 end
 local register=(C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix) or RegisterAddonMessagePrefix
 if register then
-    local ok,result=pcall(register,prefix)
-    registered=ok and tostring(result) or ns.Lkey("error")
+    local function ensurePrefix()
+        local check=C_ChatInfo and C_ChatInfo.IsAddonMessagePrefixRegistered or IsAddonMessagePrefixRegistered
+        if check and check(prefix) then registered="OK";return end
+        local ok,result=pcall(register,prefix)
+        registered=ok and tostring(result) or ns.Lkey("error")
+    end
+    ensurePrefix()
+    if ns.onReady then ns.onReady(function()
+        if registered=="false" or registered==ns.Lkey("error") or (C_ChatInfo and C_ChatInfo.IsAddonMessagePrefixRegistered) then ensurePrefix() end
+    end) end
 end
 wire:RegisterEvent("LOOT_OPENED")
 wire:RegisterEvent("LOOT_CLOSED")
@@ -923,12 +1037,39 @@ wire:SetScript("OnEvent",function(_,e,a,b,c,d)
         if not IsInGroup() or not UnitIsGroupLeader("player") then return end
         cancelScan()
         lootOpen=true
-        if raid() then
-            if not authorized() then return end
+        if grouped() then
+            if not authorized() then
+                if party() and ns.Access.allowed() then warn(L["Party: make the leader the Master Looter."]) end
+                return
+            end
             -- Button visibility never requires a loot slot read.
             showScan()
-            if stale(D.s) then D.draw(true);return end
-            if not D.autoScan() or InCombatLockdown() then return end
+            if stale(D.s) then
+                local s=D.s
+                D.draw(true)
+                local token=generation
+                C_Timer.After(0.3,function()
+                    if token~=generation or s~=D.s or not s.lost or s.changedLoot or s.pending or s.closed or not authorized() or InCombatLockdown() then return end
+                    if not sameGroup(s) then return end
+                    local n=0
+                    for i=1,GetNumLootItems() do if slotItem(i) then n=n+1 end end
+                    if n~=#s.items then return end
+                    for _,it in ipairs(s.items) do
+                        if it.done or not it.source or source(it.slot)~=it.source or GetLootSlotLink(it.slot)~=it.link then return end
+                    end
+                    s.lost=nil
+                    wire:RegisterEvent("LOOT_SLOT_CLEARED")
+                    scanLabel()
+                    D.resend()
+                    D.draw(true)
+                end)
+                return
+            end
+            if not D.autoScan() then return end
+            if InCombatLockdown() then
+                if party() then wire:RegisterEvent("PLAYER_REGEN_ENABLED") end
+                return
+            end
         end
         local token=generation
         local function check()
@@ -939,7 +1080,12 @@ wire:SetScript("OnEvent",function(_,e,a,b,c,d)
         if C_Timer.NewTimer then pendingScan=C_Timer.NewTimer(0.15,check)
         else C_Timer.After(0.15,check) end
         return
+    elseif e=="PLAYER_REGEN_ENABLED" then
+        wire:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        if lootOpen and party() then opened(generation) end
+        return
     elseif e=="LOOT_CLOSED" then
+        wire:UnregisterEvent("PLAYER_REGEN_ENABLED")
         cancelScan()
         lootOpen=false
         wire:UnregisterEvent("LOOT_SLOT_CLEARED")
@@ -950,15 +1096,15 @@ wire:SetScript("OnEvent",function(_,e,a,b,c,d)
         StaticPopup_Hide(prompt)
         if D.s and D.s.host and not D.s.test and not D.s.lost then
             D.s.lost=true
-            warn(L["The WoW loot closed. End the session and open the loot again before a new scan."])
+            warn(L["The WoW loot closed. Open the same corpse. If the list stays old, choose New scan."])
             D.draw(true)
         end
         return
     end
     if e=="CHAT_MSG_ADDON" then
         if ns.usable(a) and a==prefix and ns.usable(b) and ns.usable(c) and ns.usable(d) then
-            if ns.NetworkControl and not ns.NetworkControl.canReceive() then
-                if b:match("^%d+|B|") then lastRx=L["Transmission paused"];warn(L["Loot receiving paused. Turn on transmission or open the INNOMINATE panel and ask the RL to resend."]) end
+            if disabled() then
+                if b:match("^%d+|B|") then lastRx=L["Transmission paused"];warn(L["Loot receiving paused. Turn on transmission and ask the RL to resend."]) end
                 return
             end
             local ok,err=pcall(packet,d,b,c)

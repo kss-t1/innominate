@@ -5,7 +5,7 @@ local S, UI, SR = ns.Skin, ns.UI, ns.SoftRes
 local T = {}
 local selectedId, shownEvent, chosenGroup = nil, nil, nil
 local status = ""
-local bossKey,waiting,queued=0,{},false
+local waiting,queued={},false
 
 local function eligible()
     local events = {}
@@ -30,7 +30,7 @@ local function groupOptions(ev)
     local out = { {key="all",label="Wszystkie grupy"} }
     if ev and ns.EventGroups then
         for _,g in ipairs(ns.EventGroups.forEvent(ev)) do
-            out[#out+1] = {key=g.id,label=g.label}
+            if not g.reserve then out[#out+1] = {key=g.id,label=g.label} end
         end
     end
     return out
@@ -58,8 +58,14 @@ ns.onIfExists("GET_ITEM_INFO_RECEIVED",loaded)
 ns.onIfExists("ITEM_DATA_LOAD_RESULT",loaded)
 
 local function drawClaims(pane,ev,positions)
+    local compact=(pane:GetWidth() or 960)<810
+    if pane.compactSR~=compact then
+        pane.compactSR=compact
+        pane.list:SetColumns(compact and {{fill=true},{width=42,justify="CENTER"},{width=142},{width=104},{width=80},{width=78}}
+            or {{fill=true},{width=68,justify="CENTER"},{width=186},{width=124},{width=125},{width=116}})
+    end
     local buckets,ordered={},{}
-    local claims=SR.claimants(ev and ev.id)
+    local claims=SR.claimants(ev and ev.id,ev)
     for id,players in pairs(claims) do
         local keep={}
         for _,r in ipairs(players) do
@@ -78,52 +84,52 @@ local function drawClaims(pane,ev,positions)
                 ordered[#ordered+1]=b
             end
             b.items[#b.items+1]={id=id,players=keep,hasRL=keep[1].leader==true}
+            if keep[1].leader then b.hasRL=true end
             b.count=b.count+#keep
         end
     end
-    table.sort(ordered,function(a,b)return a.src.order<b.src.order end)
-    if not buckets[bossKey] then bossKey=0 end
-    pane.boss:SetText(bossKey==0 and L["All bosses"] or buckets[bossKey].src.name)
-    pane.boss:SetEnabled(#ordered>0)
-    pane.sources=ordered
+    -- Keep bosses grouped, with the leader's reserved drops first.
+    table.sort(ordered,function(a,b)
+        if a.hasRL~=b.hasRL then return a.hasRL==true end
+        return a.src.order<b.src.order
+    end)
     local rows={}
     for _,bucket in ipairs(ordered) do
         local src=bucket.src
-        if bossKey==0 or bossKey==src.order then
-            table.sort(bucket.items,function(a,b)
-                if a.hasRL~=b.hasRL then return a.hasRL end
-                if #a.players~=#b.players then return #a.players>#b.players end
-                return a.id<b.id
-            end)
-            rows[#rows+1]={header=true,fillColor={0.31,0.24,0.09,0.58},
-                cells={src.name.."    |cffb1bda8"..src.raid.."|r",nil,
-                    [3]=L["Items: %d"]:format(#bucket.items),[4]=L["Reservations: %d"]:format(bucket.count)}}
-            for j,entry in ipairs(bucket.items) do
-                local id,n=entry.id,#entry.players
-                local label=itemLabel(id)
-                local bg=j%2==1 and {0.08,0.21,0.16,0.55} or {0.035,0.11,0.09,0.55}
-                for k,r in ipairs(entry.players) do
-                    local member=ns.Store.member(r.player)
-                    local name=UI.classColoured(r.player,member and member.class)
-                    local pct=SR.attendanceText(r.player)
-                    local lead=r.leader and "|cffffcf58RL|r  " or ""
-                    rows[#rows+1]={highlight=true,fillColor=bg,cells={
-                        k==1 and label or "",
-                        k==1 and ((n>1 and "|cffffbf68" or "|cff88dfa4")..n.."|r") or "",
-                        lead..name.."   |cffaccab6"..pct.."|r",
-                        ns.Distribution.rankText(r.rank),r.group.."   |cff98b0a6SR "..r.slot.."|r"},
-                        tooltip=function(tip)
-                            if tip.SetHyperlink then pcall(tip.SetHyperlink,tip,"item:"..id) end
-                            tip:AddLine(src.name.."   /   #"..id,1,0.82,0.35)
-                            tip:AddLine(lead..name.."   /   "..r.group.."   /   SR "..r.slot,1,1,1)
-                            tip:AddLine(L["90-day attendance: %s"]:format(pct),0.65,0.85,0.68)
-                        end}
-                end
+        table.sort(bucket.items,function(a,b)
+            if a.hasRL~=b.hasRL then return a.hasRL end
+            if #a.players~=#b.players then return #a.players>#b.players end
+            return a.id<b.id
+        end)
+        rows[#rows+1]={header=true,fillColor={0.31,0.24,0.09,0.58},
+            cells={src.name.."    |cffb1bda8"..src.raid.."|r",nil,
+                [3]=L["Items: %d"]:format(#bucket.items),[5]=L["Reservations: %d"]:format(bucket.count)}}
+        for j,entry in ipairs(bucket.items) do
+            local id,n=entry.id,#entry.players
+            local label=itemLabel(id)
+            local bg=j%2==1 and {0.08,0.21,0.16,0.55} or {0.035,0.11,0.09,0.55}
+            for k,r in ipairs(entry.players) do
+                local char=r.char or r.player
+                local member=ns.Store.member(char)
+                local name=UI.classColoured(char,member and member.class)
+                if r.leader then name="|cffff6969[RL]|r  "..name end
+                local spec=r.gsSpec and ns.GearProfiles.name(r.gsSpec) or "-"
+                local group=compact and r.group:gsub("^Grupa ","G") or r.group
+                rows[#rows+1]={highlight=true,fillColor=bg,cells={
+                    k==1 and label or "",
+                    k==1 and ((n>1 and "|cffffbf68" or "|cff88dfa4")..n.."|r") or "",
+                    name,spec,ns.Distribution.rankText(r.rank),group.."   |cff98b0a6SR "..r.slot.."|r"},
+                    tooltip=function(tip)
+                        if tip.SetHyperlink then pcall(tip.SetHyperlink,tip,"item:"..id) end
+                        tip:AddLine(src.name.."   /   #"..id,1,0.82,0.35)
+                        tip:AddLine(name.."   /   "..spec.."   /   "..r.group.."   /   SR "..r.slot,1,1,1)
+                        tip:AddLine(L["90-day attendance: %s"]:format(SR.attendanceText(r.player)),0.65,0.85,0.68)
+                    end}
             end
         end
     end
     if #rows>0 then
-        table.insert(rows,1,{header=true,cells={L["Item"],L["Claims"],L["Player / 90-day attendance"],L["Rank"],L["Group / SR"]}})
+        table.insert(rows,1,{header=true,cells={L["Item"],compact and L["How many"] or L["Claims"],L["Player"],L["Specialization"],L["Rank"],compact and L["Gr. / SR"] or L["Group / SR"]}})
     else
         rows[1]={cells={ev and L["No reservations in the chosen group."] or L["No raids available."]}}
     end
@@ -135,11 +141,12 @@ local function refresh(pane)
     local id=ev and ev.id
     waiting={}
     pane.raidTitle=ev and ev.title
-    pane.scanMode:SetText(ns.Distribution.autoScan() and L["RL scan: AUTO"] or L["RL scan: MANUAL"])
+    local party=IsInGroup() and not IsInRaid()
+    local mode=ns.Distribution.autoScan() and "|cff76ff98"..L["SCAN ON"].."|r" or "|cffff856e"..L["SCAN OFF"].."|r"
+    pane.scanMode:SetText((party and L["Party"] or L["Raid"]).."  •  "..L["Automatic scan: %s"]:format(mode))
     local positions=ev and ns.EventGroups.players(ev) or {}
     if shownEvent ~= id then
         shownEvent=id
-        bossKey=0
         pane.list:ScrollToTop()
         chosenGroup="all"
         local a,b=SR.mine(id)
@@ -149,10 +156,17 @@ local function refresh(pane)
     end
     pane.choose:SetText(ev and (ev.title.."  -  "..ns.Time.format(ev.at)) or "Brak dostepnych rajdow")
     local groups=groupOptions(ev)
+    -- First entry represents all groups. A single active roster needs no filter.
+    local multiple=#groups>2
+    pane.group:SetShown(multiple)
+    if not multiple and chosenGroup~="all" then
+        chosenGroup="all"
+        pane.list:ScrollToTop()
+    end
     local activeGroup=groups[1]
     for _,g in ipairs(groups) do if g.key==chosenGroup then activeGroup=g;break end end
     chosenGroup=activeGroup.key
-    pane.group:SetText("Grupa: "..activeGroup.label)
+    pane.group:SetText(activeGroup.label)
     local state, denyReason, assigned = SR.status(id, ns.me())
     local ready=ev and ns.Config.compared() or false
     pane.save:SetEnabled(ready and state == "open")
@@ -165,8 +179,7 @@ local function refresh(pane)
     pane.note:SetText(L["Choose up to 2 different items before reservations lock. Both SR slots have the same priority."])
     local own=assigned or positions[ns.Store.bare(ns.Alts.playerOf(ns.me())) or ""]
     local ownGroup=own and own.group or L["not assigned"]
-    pane.raidDetails:SetText(ev and ("RAJD: "..ev.title.."  /  "..ns.Time.format(ev.at)..
-        "    |    FILTR: "..activeGroup.label.."  |  TWOJA: "..ownGroup) or "Brak wybranego rajdu")
+    pane.raidDetails:SetText(ev and (L["Your group: %s"]:format(ownGroup)..(multiple and "    |    "..L["Filter: %s"]:format(activeGroup.label) or "")) or L["No raid selected"])
     local stateText
     if state == "locked" then
         stateText = S.hex.olympus.."REZERWACJE ZABLOKOWANE|r ("..(denyReason or "blokada")..")"
@@ -189,29 +202,30 @@ local function build(pane)
     pane.title=S.heading(pane,"PRZYPISZ SWOJ LUP",16)
     pane.title:SetPoint("TOPLEFT",pane,"TOPLEFT",2,-2)
 
-    local function tool(label,x,fn)
-        local b=S.button(pane,label,132,24)
-        b:SetPoint("TOPRIGHT",pane,"TOPRIGHT",x,0)
-        b:SetScript("OnClick",fn)
-        return b
-    end
-    tool(L["Loot catalog"],-284,function() ns.Distribution.catalog(pane) end)
-    pane.scanMode=tool(L["RL scan"],-142,function()
+    local catalog=S.button(pane,"|TInterface\\Icons\\INV_Misc_Book_09:18:18|t  |cffffda72"..L["LOOT CATALOG"].."|r",192,29,"primary")
+    catalog:SetPoint("TOPRIGHT",pane,"TOPRIGHT",0,0)
+    catalog:SetScript("OnClick",function() ns.Distribution.catalog(pane) end)
+    pane.scanMode=S.button(pane,"",278,29)
+    pane.scanMode:SetPoint("RIGHT",catalog,"LEFT",-12,0)
+    pane.scanMode:SetScript("OnClick",function()
         ns.Distribution.toggleScan()
         UI.refresh()
     end)
     pane.scanMode:HookScript("OnEnter",function(self)
         GameTooltip:SetOwner(self,"ANCHOR_TOP")
-        GameTooltip:SetText(L["Loot scan: RL + Master Looter"])
-        GameTooltip:AddLine(L["AUTO: opening the loot shows the raid choice."],1,1,1)
-        GameTooltip:AddLine(L["MANUAL: click the button by the loot or type /inno loot scan."],1,1,1)
-        GameTooltip:AddLine(L["Click to change the mode. The setting is saved."],1,0.83,0.4)
+        GameTooltip:SetText(L["Automatic scan for the leader with Master Loot"])
+        if ns.Distribution.autoScan() then
+            GameTooltip:AddLine(L["Opening the loot shows the event choice."],1,1,1)
+            GameTooltip:AddLine(L["Click to turn off the automatic scan."],1,0.83,0.4)
+        else
+            GameTooltip:AddLine(L["To start the distribution, click Scan loot."],1,1,1)
+            GameTooltip:AddLine(L["Click to turn on the automatic scan."],1,0.83,0.4)
+        end
         GameTooltip:Show()
     end)
-    pane.scanMode:HookScript("OnLeave",function()GameTooltip:Hide()end)
-    tool(L["Loot distribution"],0,function() ns.Distribution.open("",selectedId) end)
-    pane.choose=S.button(pane,"Wybierz rajd",350,24)
-    pane.choose:SetPoint("TOPLEFT",pane.title,"BOTTOMLEFT",0,-12)
+    pane.scanMode:HookScript("OnLeave",function() GameTooltip:Hide() end)
+    pane.choose=S.button(pane,L["Choose raid"],390,25)
+    pane.choose:SetPoint("TOPLEFT",pane.title,"BOTTOMLEFT",0,-17)
     pane.choose:SetScript("OnClick",function(self)
         local options={}
         for _,ev in ipairs(eligible()) do
@@ -222,31 +236,16 @@ local function build(pane)
         if #options==0 then options[1]={label="Brak rajdow",disabled=true} end
         UI.actionMenu(self,"Rezerwacje: wybierz rajd",options)
     end)
-    pane.group=S.button(pane,"Grupa: Wszystkie",195,24)
+    pane.group=S.button(pane,L["All groups"],195,24)
     pane.group:SetPoint("LEFT",pane.choose,"RIGHT",8,0)
     pane.group:SetScript("OnClick",function(self)
         local ev=selectedEvent(eligible())
         local options={}
         for _,g in ipairs(groupOptions(ev)) do
             local key=g.key
-            options[#options+1]={label=g.label,onClick=function() chosenGroup=key;bossKey=0;pane.list:ScrollToTop();UI.refresh() end}
+            options[#options+1]={label=g.label,onClick=function() chosenGroup=key;pane.list:ScrollToTop();UI.refresh() end}
         end
         UI.actionMenu(self,"Filtr grup rajdowych",options)
-    end)
-    pane.boss=S.button(pane,L["All bosses"],212,24)
-    pane.boss:SetPoint("LEFT",pane.group,"RIGHT",8,0)
-    pane.boss:SetScript("OnClick",function(self)
-        local function choose(key)
-            bossKey=key
-            pane.list:ScrollToTop()
-            UI.refresh()
-        end
-        local opts={{label=L["All bosses"],onClick=function()choose(0)end}}
-        for _,b in ipairs(pane.sources or {}) do
-            local src=b.src
-            opts[#opts+1]={label=src.name.."  /  "..src.raid.."  ("..b.count..")",onClick=function()choose(src.order)end}
-        end
-        UI.actionMenu(self,L["Bosses with reservations"],opts)
     end)
     pane.explain=S.text(pane,L["Pick an item from the catalog, or click the field and Shift+click, paste a link or type an ID."],true)
     pane.explain:SetPoint("TOPLEFT",pane.choose,"BOTTOMLEFT",0,-13)
@@ -320,13 +319,21 @@ local function build(pane)
     end)
     pane.lock=S.button(pane,"Blokuj zmiany",148,25,"danger")
     pane.lock:SetPoint("LEFT",pane.clear,"RIGHT",8,0)
-    -- Both controls are visible without opening the loot window.
-    local request=S.button(pane,L["Player: /inno loot request"],196,25,"primary")
-    request:SetPoint("LEFT",pane.lock,"RIGHT",10,0)
-    request:SetScript("OnClick",function() ns.Distribution.request() end)
-    local scan=S.button(pane,"RL: /inno loot scan",170,25,"primary")
-    scan:SetPoint("LEFT",request,"RIGHT",8,0)
-    scan:SetScript("OnClick",function() ns.Distribution.scanRaidLoot() end)
+    local function lootAction(text,x,tip,fn)
+        local b=S.button(pane,text,142,25,"primary")
+        b:SetPoint("LEFT",pane.save,"LEFT",x,0)
+        b:SetScript("OnClick",fn)
+        b:HookScript("OnEnter",function(self)
+            GameTooltip:SetOwner(self,"ANCHOR_TOP")
+            GameTooltip:SetText(text)
+            GameTooltip:AddLine(tip,1,1,1,true)
+            GameTooltip:Show()
+        end)
+        b:HookScript("OnLeave",function() GameTooltip:Hide() end)
+        return b
+    end
+    lootAction(L["Scan loot"],618,L["Leader with Master Loot: open the loot, then choose the event."],function() ns.Distribution.scanRaidLoot() end)
+    lootAction(L["Call loot"],466,L["Player: ask the leader to resend the choice window."],function() ns.Distribution.request() end)
     pane.lock:SetScript("OnClick",function()
         local ev=selectedEvent(eligible())
         if not ev then return end
@@ -358,7 +365,7 @@ local function build(pane)
     pane.list=UI.newList(pane)
     pane.list.frame:SetPoint("TOPLEFT",pane.raidDetails,"BOTTOMLEFT",0,-7)
     pane.list.frame:SetPoint("BOTTOMRIGHT",pane,"BOTTOMRIGHT",0,0)
-    pane.list:SetColumns({{fill=true},{width=79,justify="CENTER"},{width=206},{width=140},{width=165}})
+    pane.compactSR=nil
     pane.list:SetVirtualized(true)
 end
 T.tab={id="softres",label="Przypisz swoj lup",short="SoftRes",group="raids",

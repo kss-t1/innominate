@@ -84,7 +84,7 @@
       note ends [(E1:<enchants>)][ (OS:<T|H|D>)][(GS5:<spec>:<gs>:<ilvl>:<fit>) | (GS4:<spec>:<gs>:<ilvl>)]
     M,<id>,<t>,<by>,<c|b|->,<start>,<player>
     W,<id>,<t>,<by>,<start>,<n>,<first:last|->,<Name=first:last:count~...>
-    F,<id>,<t>,<by>,<start>,<team|->,<1|0>,<marks>,<fixes>,<title>
+    F,<id>,<t>,<by>,<start>,<team|->,<1|0>,<marks>,<fixes>,<title>[,G1<type><group codes>:<extra names>]
     L,<t>,<by>,<guid|->,<main|->,<alts>
     D,<created>,<t>,<by>,<instance|->,<event|->,<o|c>,<drops>,<bosses>
     U,<created>,<looter>,<ref>,<t>,<by>,<drop>
@@ -979,6 +979,45 @@ end
 --- Text is cleaned (Store.clean), never refused; only a missing field,
 --- an empty one that is required or a number out of range makes an item
 --- malformed. normalize(key, normalize(key, x)) is the same item.
+-- Optional final attendance snapshot. Encode one symbol per sorted
+-- player already present in marks/fixes, plus names without a mark.
+function Raid.lineupSet(raw)
+    if type(raw)~="table" then return nil end
+    local out,n={},0
+    for name,v in pairs(raw) do
+        if Raid.validBare(name) and type(v)=="number" and (v==999 or isInt(v,1,35)) then
+            n=n+1
+            if n>Raid.MARKS*2 then return nil end
+            out[name]=v
+        end
+    end
+    return n>0 and out or nil
+end
+function Raid.lineupNames(marks,fixes)
+    local names={}
+    for name in pairs(marks) do names[#names+1]=name end
+    for name in pairs(fixes) do if not marks[name] then names[#names+1]=name end end
+    table.sort(names)
+    return names
+end
+function Raid.finalTitle(item)
+    local title=item.title or ""
+    if not item.lineupNumbers and not item.raidType then return title end
+    local slots=item.lineupNumbers or {}
+    local extra,chars={},{}
+    for name in pairs(slots) do
+        if not item.marks[name] and not item.fixes[name] then extra[#extra+1]=name end
+    end
+    table.sort(extra)
+    local names=Raid.lineupNames(item.marks,item.fixes)
+    for _,name in ipairs(extra) do names[#names+1]=name end
+    for i,name in ipairs(names) do
+        local n=slots[name] or 0
+        chars[i]=n==999 and "*" or ("0123456789abcdefghijklmnopqrstuvwxyz"):sub(n+1,n+1)
+    end
+    return title..",G1"..(item.raidType or "-")..table.concat(chars)..":"..table.concat(extra,"~")
+end
+
 local function normalize(key, raw, wire)
     if type(key) ~= "string" or type(raw) ~= "table" then
         return nil
@@ -1173,6 +1212,8 @@ local function normalize(key, raw, wire)
 
         return {
             id = which, at = at, title = clean(raw.title, Raid.TITLE), team = team, final = raw.final and true or false,
+            lineupNumbers = raw.final and Raid.lineupSet(raw.lineupNumbers) or nil,
+            raidType = raw.final and type(raw.raidType)=="string" and raw.raidType:match("^[BHO]$") or nil,
             marks = Raid.markSet(raw.marks, Raid.MARK), fixes = Raid.markSet(raw.fixes, Raid.FIX), t = t, by = raw.by,
         }
     end
@@ -1317,7 +1358,7 @@ function Raid.encodeRaid(kind, item, t, by, nm)
 
     return table.concat({ "F", item.id, t, by, ("%d"):format(item.at - created),
         item.team and ("%d"):format(item.team) or "-", item.final and "1" or "0", Raid.marksText(item.marks),
-        Raid.marksText(item.fixes), item.title or "" }, ",")
+        Raid.marksText(item.fixes), Raid.finalTitle(item) }, ",")
 end
 
 --- The wire form, or with nm = bare the form clients compare (see bare).
@@ -1570,8 +1611,8 @@ function Raid.decodeRaid(kind, rest)
     end
 
     if kind == "F" then
-        -- The title is last and taken whole.
-        local at, team, final, marks, fixes, title = tail:match("^(%-?%d+),([1-9%-]),([01]),([^,]*),([^,]*),(.*)$")
+        -- Legacy records end at the title. G1 stores the planner snapshot.
+        local at, team, final, marks, fixes, title = tail:match("^(%-?%d+),([%d%-]+),([01]),([^,]*),([^,]*),(.*)$")
         local m = at and Raid.decodeMarks(marks, Raid.MARK)
         local f = m and Raid.decodeMarks(fixes, Raid.FIX)
         if not f then
@@ -1579,10 +1620,29 @@ function Raid.decodeRaid(kind, rest)
         end
 
         local key = Raid.finalKey(id)
-
+        local label,code,chars,extra=title:match("^([^,]*),G1([BHO%-])([0-9a-z*]*):(.*)$")
+        local slots
+        if label then
+            if final~="1" then return nil end
+            title=label
+            slots={}
+            local names=Raid.lineupNames(m,f)
+            local seen={}
+            for _,name in ipairs(splitList(extra,"~")) do
+                if #names>=Raid.MARKS*4 or not Raid.validBare(name) or m[name] or f[name] or seen[name] then return nil end
+                seen[name]=true
+                names[#names+1]=name
+            end
+            if #chars~=#names then return nil end
+            for i,name in ipairs(names) do
+                local c=chars:sub(i,i)
+                if c~="0" then slots[name]=c=="*" and 999 or tonumber(c,36) end
+            end
+        end
+        if team~="-" and not tonumber(team) then return nil end
         return key, normalize(key, {
             t = t, by = by, at = Raid.startOf(at, id), team = team ~= "-" and team or nil, final = final == "1",
-            marks = m, fixes = f, title = title,
+            marks = m, fixes = f, title = title, lineupNumbers=slots, raidType=code,
         }, true)
     end
 

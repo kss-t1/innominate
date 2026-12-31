@@ -32,11 +32,12 @@ local function columnsFor(nameWidth)
     return {
         S.ROLE_COLUMN,
         { width = 23, justify = "CENTER" },
-        { width = nameWidth },
+        { width = nameWidth - math.max(0,208-nameWidth) },
         { width = 40, justify = "CENTER" },
-        { width = 102 },
+        { width = nameWidth<220 and 78 or 102 },
         { width = 70 },
         { width = 64, justify = "CENTER" }, -- INNOMINATE GS (standalone)
+        { width = nameWidth<220 and 94 or 122 },
         { fill = true },
     }
 end
@@ -73,7 +74,8 @@ local SORTS = {
     [5] = { key = "rank",  label = ns.Lkey("Rank") },
     [6] = { key = "role",  label = ns.Lkey("Role") },
     [7] = { key = "gs",    label = "GS", desc = true },
-    [8] = { key = "zone",  label = ns.Lkey("Zone") },
+    [8] = { key = "spec", label = ns.Lkey("Spec") },
+    [9] = { key = "zone",  label = ns.Lkey("Zone") },
 }
 local SORT_BY_KEY = {}
 for col, s in pairs(SORTS) do
@@ -452,7 +454,7 @@ local function memberMenu(rowFrame, e, ctx)
     if ns.RankAdmin and ns.RankAdmin.canChoose(m) then
         items[#items + 1] = {
             label = "Zmien range gildyjna...",
-            tip = "Wybierz range i potwierdz ja zabezpieczonym przyciskiem INNOMINATE. Bez okna gildii.",
+            tip = L["Promote or demote one step per click. Out of combat only."],
             onClick = function() ns.RankAdmin.choose(anchor, m) end,
         }
     end
@@ -755,7 +757,7 @@ local function memberRow(e, tag, role, known, ctx)
 
     local row = {
         cells    = { icon, classIconString(m.class), name, m.level and tostring(m.level) or "", m.rankName or "", roleCell,
-            ns.GS and ns.GS.format(m.name) or "-", where },
+            ns.GS and ns.GS.format(m.name) or "-", e.spec or "-", where },
         -- Your own row; with Mains only, your player's while you are on
         -- one of its alts (whose own row it stands for).
         selected = isMe or (ctx.mainsOnly and ctx.links.mainOf[ctx.me] == m.name),
@@ -872,6 +874,8 @@ local function sortValue(e, key)
         -- Uses the same effective role as the actual roster cell, even
         -- during a just-saved local role update. Unknown roles sort last.
         return e.sortRoleOrder, e.sortRoleOrder == nil
+    elseif key == "spec" then
+        return e.spec, e.spec==nil
     elseif key == "zone" then
         -- Offline members show "offline", not where they logged out; a
         -- player on an alt (Mains only), the alt's zone.
@@ -918,7 +922,7 @@ end
 --- click on one sorts by it.
 local function headerRow()
     local s, desc = sortState()
-    local cells = { "", "KL", L["Name"], L["Level"], L["Rank"], L["Role"], "GS", L["Zone"] }
+    local cells = { "", "KL", L["Name"], L["Level"], L["Rank"], L["Role"], "GS", L["Spec"], L["Zone"] }
 
     for col, def in pairs(SORTS) do
         if def == s then
@@ -936,7 +940,7 @@ local function headerRow()
             end
         end,
         tooltip = function(tip)
-            tip:AddLine("Kliknij KL (klasa), nazwe, poziom, range, role, GS lub kraine, aby sortowac.", 1, 1, 1)
+            tip:AddLine(L["Click CL (class), name, level, rank, role, GS, spec or realm to sort."], 1, 1, 1)
             tip:AddLine(L["Click again to reverse."], S.colour.dim[1], S.colour.dim[2], S.colour.dim[3])
         end,
     }
@@ -1401,6 +1405,7 @@ local function refresh(pane, forced)
 
     ns.UIWork.start("roster", key, valid, function()
     local checkpoint = ns.UIWork.checkpoint
+    local specOf = ns.GS.rosterSpecs(checkpoint)
     ctx.links = linksOf(members, checkpoint)
     -- The players to list: every member, or with Mains only every one
     -- who is no linked alt (an alt is its main's row then).
@@ -1423,6 +1428,7 @@ local function refresh(pane, forced)
         checkpoint()
         local tag = e.m.tag or Store.tagOf(e.m.name)
         local role, known = shownRole(e.m.name, tag.role, ctx.known)
+        e.spec = specOf(e.m)
         e.sortTag = tag
         e.sortRoleValue = role
         e.sortRoleKnown = known
@@ -1461,9 +1467,11 @@ local function refresh(pane, forced)
     end
 
     local online, total = memberTotals(members)
-    return {rows=rows, counts=counts, online=online, total=total}
+    return {rows=rows, counts=counts, online=online, total=total, spec=mine and specOf(mine)}
     end, function(result)
     local paintStart = ns.Performance.begin()
+    pane.spec:SetText((ns.GS.mySpec()=="AUTO" and L["Auto: %s"] or L["Spec: %s"]):format(result.spec or "-").."  v")
+    pane.spec:SetEnabled(mine~=nil)
     pane.list:SetRows(result.rows)
     pane.counts:SetText(countsLine(result.counts, ctx.known, result.online, result.total))
     pane.hint:SetText("")
@@ -1517,11 +1525,26 @@ local function build(pane)
         x = x + 60
     end
 
-    -- Progress of a role change, or why the buttons are off. At the
-    -- window's narrowest (the 606 px pane) one line here is about 280 px:
-    -- the longer failure reasons need two, and a failure is the
-    -- part the player has to read. Centred on the buttons when it is one.
+    -- Keep the class-specific selector beside the role controls.
     local last = pane.ownButtons[#pane.ownButtons]
+    pane.spec=S.button(pane,L["Spec: %s"]:format(L["Auto"]).."  v",160,28)
+    pane.spec:SetPoint("LEFT",last,"RIGHT",8,0)
+    explain(pane.spec,L["Your specialization"],L["Auto takes the latest raid signup. A manual choice applies only to this character and takes priority."])
+    pane.spec:SetScript("OnClick",function(self)
+        local items={}
+        local current=ns.GS.mySpec()
+        local function option(code,label)
+            items[#items+1]={label=(current==code and "* " or "")..label,onClick=function()
+                local changed,info=ns.GS.pickSpec(code)
+                if info then ns.print(info) end
+                if changed then redraw() end
+            end}
+        end
+        option("AUTO",L["Auto (signups)"])
+        for _,code in ipairs(ns.GearProfiles.choices()) do option(code,ns.GearProfiles.name(code)) end
+        ns.UI.actionMenu(self,L["Your spec"],items)
+    end)
+    last=pane.spec
     pane.status = S.text(pane, "", true)
     pane.status:SetPoint("TOPLEFT", last, "TOPRIGHT", 10, (STATUS_HEIGHT - 28) / 2)
     pane.status:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -2, 0)

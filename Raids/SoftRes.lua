@@ -219,7 +219,7 @@ function SR.reservations(id,ev,groups)
         local a,b=SR.parse(n.note)
         if position and not position.reserve and not ns.Raids.isWithdrawn(n)
             and (a>0 or b>0) then
-            latest[key]={char=n.char,player=player,a=a,b=b,leader=position.raidLeader,signed=n.signed or n.t}
+            latest[key]={char=n.char,gsSpec=n.gsSpec,player=player,a=a,b=b,leader=position.raidLeader,signed=n.signed or n.t}
         end
     end
     for key,entry in pairs(latest) do
@@ -227,14 +227,14 @@ function SR.reservations(id,ev,groups)
         local score,rank=SR.priority(player)
         for slot,item in ipairs({a,b}) do
             if item>0 and (slot==1 or b~=a) and SR.quality(item)~=5 then
-                out[#out+1]={item=item,slot=slot,player=player,char=entry.char,
+                out[#out+1]={item=item,slot=slot,player=player,char=entry.char,gsSpec=entry.gsSpec,
                     leader=entry.leader,priority=score,rank=rank,signed=entry.signed, key=key}
             end
         end
     end
     table.sort(out,function(a,b)
         if a.item~=b.item then return a.item<b.item end
-        if a.leader~=b.leader then return not not a.leader end
+        if (not not a.leader)~=(not not b.leader) then return not not a.leader end
         if a.priority~=b.priority then return a.priority<b.priority end
         if a.signed~=b.signed then return (tonumber(a.signed) or 0)<(tonumber(b.signed) or 0) end
         return a.player<b.player
