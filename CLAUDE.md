@@ -124,7 +124,7 @@ command is unfamiliar, ask instead of guessing.
   `/wow/addons/innominate` page is a different, unused project.
 - Release numbers follow our own tags (`vX.Y.Z`, semver from the last
   tag), never the zip developer's numbering or `-beta` suffixes.
-- The latest release is v1.14.0. The next release bumps `## Version:` in
+- The latest release is v1.14.1. The next release bumps `## Version:` in
   `Innominate.toc`; its notes cover the changes since the previous tag.
 - Code lives in feature folders (`Core/`, `UI/`, `Data/`, `Raids/`,
   `Distribution/`, `Professions/`, `Guild/`, `Finder/`), a feature's logic and its tab
