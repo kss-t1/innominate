@@ -57,7 +57,10 @@ show it again. If the plan changes while fixing, stop and show it again.
 ## 5. Push, open a PR and report
 
 - Commit with a message that explains why, push the branch and open a PR to
-  `main`. Don't merge it.
+  `main`.
+- Leave the PR open for review: end the report by offering
+  `review loop <PR>` (the `review` skill) and wait. Don't start the review or
+  merge the PR until the user says so.
 - Report the PR link, what the cause was and what changed.
 - **What to check in game**, step by step: the exact scenario that triggered
   the bug and what should happen now. The fix can't be tested from here, so
