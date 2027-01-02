@@ -315,6 +315,19 @@ local function slotItem(slot)
         return id,link,quality
     end
 end
+-- A session with no unfinished item in the open loot belongs to another
+-- corpse. Its pending award or roll can no longer complete, so neither counts.
+local function leftover(s)
+    if not s or s.test then return false end
+    if not s.host then return true end
+    for slot=1,GetNumLootItems() do
+        local link,guid=GetLootSlotLink(slot),source(slot)
+        for _,it in ipairs(s.items) do
+            if link and not it.done and it.link==link and (not guid or not it.source or guid==it.source) then return false end
+        end
+    end
+    return true
+end
 local prompt="INNOMINATE_LOOT_START"
 local generation=0
 local pendingScan
@@ -351,13 +364,10 @@ end
 local function opened(token,attempt)
     if grouped() and not D.autoScan() then return end
     if token~=generation or InCombatLockdown() or not IsInGroup() or not authorized() then return end
-    if D.s and not (D.s.host and D.s.lost) then return end
     for i=1,GetNumLootItems() do
         if slotItem(i) then
-            if D.s then
-                D.draw()
-                warn(L["Loot opened again. Click RL: New scan."])
-            elseif grouped() then D.scanRaidLoot()
+            if D.s and not leftover(D.s) then return end
+            if grouped() then D.scanRaidLoot()
             elseif not showPrompt(token) then warn(L["Use /inno loot."]) end
             return
         end
@@ -483,8 +493,9 @@ local function manualScan(id,choose)
     if not authorized() then return warn(L["Make the group leader the Master Looter."]) end
     if GetNumLootItems()<1 then return warn(L["Open the boss loot window and scan again."]) end
     local s=D.s
-    if stale(s) then return D.restartScan() end
-    if s then
+    local old=leftover(s)
+    if stale(s) and not old then return D.restartScan() end
+    if s and not old then
         if s.test or not s.host or s.closed or s.lost then
             D.draw()
             return warn(L["End the previous session before scanning (/inno loot stop)."])
@@ -493,7 +504,10 @@ local function manualScan(id,choose)
     end
     generation=generation+1
     StaticPopup_Hide(prompt)
-    if not choose then return D.start(id) end
+    if not choose then
+        if old then D.finish() end
+        return D.start(id)
+    end
     local token=generation
     local isParty=party()
     local options={}
@@ -1063,11 +1077,10 @@ wire:SetScript("OnEvent",function(_,e,a,b,c,d)
                     D.resend()
                     D.draw(true)
                 end)
-                return
             end
             if not D.autoScan() then return end
             if InCombatLockdown() then
-                if party() then wire:RegisterEvent("PLAYER_REGEN_ENABLED") end
+                wire:RegisterEvent("PLAYER_REGEN_ENABLED")
                 return
             end
         end
@@ -1082,7 +1095,7 @@ wire:SetScript("OnEvent",function(_,e,a,b,c,d)
         return
     elseif e=="PLAYER_REGEN_ENABLED" then
         wire:UnregisterEvent("PLAYER_REGEN_ENABLED")
-        if lootOpen and party() then opened(generation) end
+        if lootOpen and grouped() then opened(generation) end
         return
     elseif e=="LOOT_CLOSED" then
         wire:UnregisterEvent("PLAYER_REGEN_ENABLED")

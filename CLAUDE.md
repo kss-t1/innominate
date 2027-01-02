@@ -131,6 +131,12 @@ command is unfamiliar, ask instead of guessing.
   together. `Innominate.toc` lists every file in load order: a new file goes
   in its feature's folder and into the `.toc` (a missing entry silently
   doesn't load in game).
+- Normal play must never need a slash command: raid leaders don't know the
+  addon in depth, so it recovers by itself or offers a visible button.
+  Commands are for developers testing and diagnosing.
+- The loot distribution (`Distribution/`) was poorly designed by the previous
+  developer. Question its design decisions instead of treating them as
+  intended, and say so when one causes friction.
 - Keep README.md up to date when commands or user-facing features change.
 - Don't add per-version notes or readme `.txt` files.
 - There is no Lua interpreter installed; check syntax with a Lua parser

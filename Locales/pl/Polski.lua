@@ -1468,7 +1468,6 @@ PL["Check the lineup and start a new session."] = "Sprawdz sklad i rozpocznij no
 PL["The lineup changed. Start a new session."] = "Zmieniony sklad. Rozpocznij nowa sesje."
 PL["The loot changed. Start a new session."] = "Lup ulegl zmianie. Rozpocznij nowa sesje."
 PL["Could not resend. Check the network settings."] = "Nie udalo sie ponowic transmisji. Sprawdz ustawienia sieci."
-PL["Loot opened again. Click RL: New scan."] = "Lup ponownie otwarty. Kliknij RL: Nowy skan."
 PL["Use /inno loot."] = "Uzyj /inno loot."
 PL["Transmission is off in the INNOMINATE settings."] = "Transmisja wylaczona w ustawieniach INNOMINATE."
 PL["A session is opened by the group leader who is Master Looter."] = "Sesje otwiera lider grupy z funkcja Master Looter."
