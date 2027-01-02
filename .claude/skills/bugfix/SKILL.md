@@ -1,6 +1,6 @@
 ---
 name: bugfix
-description: Fix a bug in the INNOMINATE addon end to end - state it, find the root cause, plan, get approval, fix, commit and push to main, and say what to check in game. Use when the user reports a bug or runs /bugfix.
+description: Fix a bug in the INNOMINATE addon end to end - state it, find the root cause, plan, get approval, fix on a new branch, push and open a PR, and say what to check in game. Use when the user reports a bug or runs /bugfix.
 ---
 
 # Bugfix
@@ -39,21 +39,26 @@ Show the user a short plan:
 - **Why it is correct:** not just "it works".
 - **Not changing:** what stays out of scope.
 
-Wait for the user's go-ahead. If they comment, revise and show it again.
+Wait for an explicit go-ahead before changing any code. A question, a
+complaint or a new requirement is not one: answer it, revise the plan and
+show it again. If the plan changes while fixing, stop and show it again.
 
-## 4. Fix
+## 4. Fix on a new branch
 
+- Always create a new branch from an up-to-date `origin/main`
+  (`bugfix-<short-name>`); never fix a bug on `main`.
 - Change only what the plan says; follow the coding principles in
   `CLAUDE.md`.
 - Visible text goes through `L[...]` with the Polish in
   `Locales/pl/Polski.lua`.
 - Syntax-check every changed Lua file with a Lua parser (no Lua interpreter
   is installed).
-- Commit with a message that explains why, then push to `main`.
 
-## 5. Report
+## 5. Push, open a PR and report
 
-- What the cause was and what changed (commit hash).
+- Commit with a message that explains why, push the branch and open a PR to
+  `main`. Don't merge it.
+- Report the PR link, what the cause was and what changed.
 - **What to check in game**, step by step: the exact scenario that triggered
   the bug and what should happen now. The fix can't be tested from here, so
   say so.

@@ -17,8 +17,8 @@ more code will come from them.
 - After each task you are asked to do, create a commit and push it to `main`.
 - Only when explicitly asked for a pull request: create a branch and open a PR
   instead of pushing to `main`.
-- New features always go on a new feature branch with a PR (the `feature`
-  skill), never straight to `main`.
+- New features and bug fixes always go on a new branch with a PR (the
+  `feature` and `bugfix` skills), never straight to `main`.
 
 ## Shared instructions
 
